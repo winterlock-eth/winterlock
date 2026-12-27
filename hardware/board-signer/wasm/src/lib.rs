@@ -1,6 +1,6 @@
-//! Virtual diagnostic board. The browser supplies a simulated partition, buttons,
-//! display and framed link. The host can inspect all its bytes. Use synthetic
-//! test data only. This board cannot sign or unlock credentials.
+//! The virtual board: the board's payment signer in WebAssembly. The host supplies a simulated
+//! partition, the buttons, the display and the framed link. It can read every byte of the
+//! partition and press every button, so a key made here is a test key and no more.
 
 #![forbid(unsafe_code)]
 // as in the logic crate: `%` reads as the alignment rule it is

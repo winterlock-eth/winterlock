@@ -3,7 +3,7 @@ name         = "winterlock-board-wasm"
 version      = "0.5.1"
 edition      = "2024"
 rust-version = "1.88"
-description  = "Virtual diagnostic board with a simulated NOR flash and a browser host."
+description  = "The board's payment signer in WebAssembly, with a simulated NOR flash and a browser host. For tests."
 license      = "MIT"
 publish      = false
 
