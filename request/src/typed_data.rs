@@ -1,7 +1,14 @@
 //! EIP-712 hashing from the JSON the extension sends. What is shown comes from the same walk that
 //! hashes it, so a field that isn't in the types can't appear and can't hide.
+use alloc::{
+    borrow::ToOwned,
+    collections::{BTreeMap, BTreeSet},
+    format,
+    string::{String, ToString},
+    vec,
+    vec::Vec,
+};
 use serde_json::{Map, Value};
-use std::collections::{BTreeMap, BTreeSet};
 use winterlock_core::{
     U256,
     flat_owner::{Address, Word},
@@ -131,7 +138,7 @@ fn encode_type(types: &Types, primary: &str) -> Result<String, Refusal> {
         }
     }
     found.remove(primary);
-    Ok(std::iter::once(primary)
+    Ok(core::iter::once(primary)
         .chain(found)
         .map(|name| {
             let fields: Vec<_> = types[name].iter().map(|(f, k)| format!("{k} {f}")).collect();
@@ -235,7 +242,7 @@ impl Walk<'_> {
             }
             "address" => {
                 let a: Address = hex_bytes(v)?.try_into().map_err(|_| UNREADABLE)?;
-                (winterlock_core::abi::word_address(&a), crate::checksummed(&a))
+                (winterlock_core::abi::word_address(&a), hex::checksum(&a))
             }
             _ if self.types.contains_key(kind) => return self.hash_struct(path, kind, v, depth + 1),
             _ => {

@@ -90,6 +90,18 @@ function grant(name, g, options = {}) {
 const grantRequest = (g, options) => manage(1, [
   u(g.holder, 1), u(g.profile ?? 1, 1), u(g.row, 16), head(g.head), u(g.flags ?? (g.retire ? 1 : 0) + (g.allow ? 2 : 0), 1), g.holder ? g.material : zeroHash, g.scope, u(g.rights, 1),
 ], options)
+// Kind 09, for a device without the wallet's words: it makes the key and proves its possession.
+// The manager grants the key elsewhere (kind 01, holder 3) with the same statement and deadline.
+const enrolRequest = (g, options) => manage(9, [u(g.profile ?? 1, 1), u(g.row, 16), head(g.head), g.scope, u(g.rights, 1)], options)
+function enrol(name, g, options = {}) {
+  const chain = options.chain ?? SEPOLIA, stamp = rootStamp(chain), made = key('made by a device without the words')
+  const k = { profile: ids[g.profile ?? 1], material: made, scope: g.scope, rights: g.rights }
+  accepted.push({
+    name, request: enrolRequest(g, options), made,
+    statements: [{ op: 2, digest: statement(chain, 2, 0n, stamp, editBody(g.row, g.head, k, DEADLINE)) }],
+    registration: register(chain, g.row, g.head, k, stamp, fact(1, F), fact(2, k.profile)),
+  })
+}
 const own = { holder: 0, row: DEVICE, head: EMPTY, scope: safe, rights: 24 }
 const used = { digest: key('head'), epoch: 3n, writes: 2n }
 for (const chain of [11155111, 421614, 84532]) grant(`first payment key on ${chain}`, own, { chain })
@@ -108,6 +120,14 @@ grant('first payment key of type 4, allowing the type', { ...own, profile: 4, al
 grant('payment key of type 4 held by the computer, allowing the type', { ...own, holder: 1, profile: 4, material: key('computer, type 4'), allow: true })
 grant('replacement of type 4 that retires first, allowing the type', { ...own, profile: 4, head: used, retire: true, allow: true })
 grant('shared Safe, type 4, allowing the type', { ...own, profile: 4, row: TEAM, head: used, scope: shared, rights: 8, allow: true })
+for (const chain of [11155111, 421614, 84532]) enrol(`payment key of a device without the words on ${chain}`, { ...own, profile: 4 }, { chain })
+enrol('payment key of type 1 of a device without the words', own)
+enrol('payment key of a device without the words, after a retirement', { ...own, profile: 4, head: { digest: zeroHash, epoch: 4n, writes: 0n } })
+enrol('payment key of a device without the words for a shared Safe', { ...own, profile: 4, row: TEAM, head: used, scope: shared, rights: 8 })
+const other = { ...own, holder: 3, profile: 4, material: key('made by a device without the words') }
+grant('payment key held by another device, allowing the type', { ...other, allow: true })
+grant('payment key held by another device that replaces the others', { ...other, head: used, retire: true })
+grant('payment key held by another device for a shared Safe', { ...other, row: TEAM, head: used, scope: shared, rights: 8 })
 
 const simple = (name, kind, parts, op, row, body, options = {}) => accepted.push({
   name, request: manage(kind, parts, options), ...(options.made && { made: options.made }),
@@ -222,6 +242,15 @@ refuse("allowing the manager's own key type", 'always allowed', grantRequest({ .
 refuse("allowing the manager's own key type for the computer's key", 'always allowed', grantRequest({ ...own, holder: 1, material: key('computer'), head: used, retire: true, allow: true }))
 refuse('allowing a key type for a guardian', 'guardian', grantRequest({ holder: 2, profile: 2, row: GUARDIAN, head: EMPTY, material: key('guardian'), scope: zeroAddress, rights: 32, allow: true }))
 refuse('unknown flag in a grant', 'complete', grantRequest({ ...own, profile: 4, flags: 4 }))
+refuse("another device's key that isn't named", 'who should hold it', grantRequest({ ...own, holder: 3, profile: 4, material: zeroHash }))
+refuse("another device's key that is the manager's", 'who should hold it', grantRequest({ ...own, holder: 3, profile: 4, material: genesis }))
+refuse('unknown holder', 'complete', grantRequest({ ...own, holder: 4, profile: 4, material: key('computer') }))
+refuse('one-time key of a device without the words', 'key type', enrolRequest({ ...own, profile: 3 }))
+refuse('guardian row on a device without the words', 'place', enrolRequest({ ...own, profile: 4, row: GUARDIAN, scope: shared, rights: 32 }))
+refuse('manager rights on a device without the words', 'rights', enrolRequest({ ...own, profile: 4, rights: 3 }))
+refuse('message rights for a shared Safe on a device without the words', 'rights', enrolRequest({ ...own, profile: 4, row: TEAM, scope: shared, rights: 24 }))
+refuse("another Safe as the wallet's own on a device without the words", 'own Safe', enrolRequest({ ...own, profile: 4, scope: shared }))
+refuse('expired, on a device without the words', 'expired', enrolRequest({ ...own, profile: 4 }, { deadline: NOW }))
 // Type 4 is for payment keys, and a payment key has type 1 or 4.
 const successor4 = [head(used), u(2n, 8), u(4, 1), key('successor')]
 refuse('manager of type 4', 'only for payment keys', manage(4, [u(1n, 8), u(3n, 8)], { profile: 4 }))
