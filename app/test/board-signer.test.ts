@@ -46,6 +46,7 @@ describe.skipIf(!BOARD_REQUIRED && !BOARD_BUILT)('the board on a cable', () => {
     expect((await board.client.status()).busy).toBe(true)
     board.choosePin()
     await done
+    board.leave()
     expect(await board.client.status()).toMatchObject({ state: 'unlocked', busy: false, keys: [] })
 
     // Its key and the proof of it, checked as a phone's reply is.
@@ -105,15 +106,22 @@ describe.skipIf(!BOARD_REQUIRED && !BOARD_BUILT)('the board on a cable', () => {
     // A person's no, another request meanwhile, and the wallet's own cancellation.
     const no = failure(board.client.reply(enrolment()))
     await Promise.resolve()
-    expect(await failure(board.client.reply(enrolment()))).toEqual([4, 'The board is busy with another request: finish or reject it on the board.'])
+    const busy = [4, 'Finish what the board’s screen shows first, then try again.']
+    expect(await failure(board.client.reply(enrolment()))).toEqual(busy)
     board.press('left')
     expect(await no).toEqual([8, 'Rejected on the board: nothing was signed.'])
+    board.leave()
     const stop = new AbortController()
     const cancelled = failure(board.client.reply(enrolment(), { signal: stop.signal }))
     await Promise.resolve()
     stop.abort()
     expect(await cancelled).toEqual([9, 'Cancelled: the board signed nothing.'])
+    // The board says so too, and takes no other request until the person has read it.
+    expect((await board.client.status()).busy).toBe(true)
+    expect(await failure(board.client.reply(enrolment()))).toEqual(busy)
+    board.leave()
     expect(await failure(board.client.reply(enrolment(), { timeoutMs: 20 }))).toEqual([9, 'Cancelled: the board signed nothing.'])
+    board.leave()
     expect(await board.client.status()).toMatchObject({ busy: false, keys: [] })
     expect(board.client.busy).toBe(false)
   })
@@ -127,8 +135,9 @@ describe.skipIf(!BOARD_REQUIRED && !BOARD_BUILT)('the board on a cable', () => {
     await Promise.resolve()
     board.approve()
     stop.abort()
-    expect(await lost).toEqual(['lost', 'The board’s answer didn’t arrive. Try again: the board gives the same answer once more.'])
+    expect(await lost).toEqual(['lost', 'The board’s answer didn’t arrive. Finish on the board, then try again: it gives the same answer once more.'])
     board.passes = () => true
+    board.leave()
     const { material } = await checkReply(core, request, (await approved(board, request)).reply)
     expect((await board.client.status()).keys).toMatchObject([{ material, signatures: 1 }])
   })

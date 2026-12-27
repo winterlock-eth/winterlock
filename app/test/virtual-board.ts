@@ -61,14 +61,24 @@ export class VirtualBoard implements Transport {
     return this.board.text().split('\n').map((line: string) => line.trim())
   }
 
-  /** The PIN's digits, then the question after them. */
+  private until(shown: (screen: string[]) => boolean, press: () => void) {
+    for (let i = 0; !shown(this.screen); i++) {
+      if (i > 60) throw new Error(`the board doesn't get there: ${this.screen.join(' / ')}`)
+      press()
+    }
+  }
+
+  /** The PIN, whose digits each start at a random one. */
   pin() {
-    for (const digit of PIN) {
-      for (let i = 0; i < digit; i++) this.board.button(RIGHT)
+    for (const item of [...PIN, 'OK']) {
+      this.until(screen => screen.join(' ').includes(`[${item}]`), () => this.board.button(RIGHT))
       this.board.button(BOTH)
     }
-    this.board.button(LEFT)
-    this.board.button(BOTH)
+  }
+
+  /** Leaves what the board shows after a request, for its home screen. */
+  leave() {
+    this.until(screen => screen[0].startsWith('Winterlock'), () => this.board.button(this.screen.at(-1)!.includes('hold both: ok') ? BOTH : RIGHT))
   }
 
   /** Goes through a setup that the client asked for. */
@@ -82,11 +92,10 @@ export class VirtualBoard implements Transport {
   /** Reads a request to its last page and approves it there. Returns the pages. */
   approve(): string[][] {
     const pages = [this.screen]
-    while (!this.screen.at(-1)!.endsWith('hold both: approve')) {
-      if (pages.length > 60) throw new Error(`the board shows no last page: ${this.screen.join(' / ')}`)
+    this.until(screen => screen.at(-1)!.endsWith('hold both: approve'), () => {
       this.board.button(RIGHT)
       pages.push(this.screen)
-    }
+    })
     this.board.button(BOTH)
     return pages
   }
@@ -104,5 +113,6 @@ export async function boardReady() {
   await Promise.resolve()
   board.choosePin()
   await done
+  board.leave()
   return board
 }

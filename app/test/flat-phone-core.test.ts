@@ -474,6 +474,7 @@ withBoard('a board makes a key, the phone with the words grants it, and the boar
       const reply = board.client.reply(request)
       await Promise.resolve()
       board.approve()
+      board.leave()
       return checkReply(core, request, await reply)
     }
     const until = await deadline()

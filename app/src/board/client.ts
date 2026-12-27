@@ -4,7 +4,8 @@
 //
 // SETUP, SIGN and ENROL wait for a person at the board, then for the chip: some seconds for a
 // signature, about half a minute for a key. An AbortSignal, or WAIT_MS, sends CANCEL. Once the
-// person has approved, the board finishes and answers with its result, cancelled or not.
+// person has approved, the board finishes and answers with its result, cancelled or not. After each
+// of them the board is busy until the person has left what it shows, a cancellation too.
 //
 // While the board computes it doesn't read the port, and bytes sent then may be lost: the short
 // requests (STATUS, CANCEL) are asked again after a timeout.
@@ -29,7 +30,7 @@ export class BoardError extends Error {
 
   static say(code: Failure, text: string): string {
     switch (code) {
-      case CODE.BUSY: return 'The board is busy with another request: finish or reject it on the board.'
+      case CODE.BUSY: return 'Finish what the board’s screen shows first, then try again.'
       case CODE.LOCKED: return 'The board is locked: enter your PIN on the board.'
       case CODE.NOT_SET_UP: return 'The board isn’t set up yet: choose a PIN on it first.'
       case CODE.REJECTED: return 'Rejected on the board: nothing was signed.'
@@ -38,7 +39,7 @@ export class BoardError extends Error {
       case 'timeout': return `The board doesn’t answer (${text}). Check the cable, or restart the board.`
       case 'disconnected': return `The board’s link closed (${text}).`
       case 'restarted': return 'The board restarted: whatever it was doing was dropped. Enter the PIN on the board, then try again.'
-      case 'lost': return 'The board’s answer didn’t arrive. Try again: the board gives the same answer once more.'
+      case 'lost': return 'The board’s answer didn’t arrive. Finish on the board, then try again: it gives the same answer once more.'
       default: return `The board says: ${text}`
     }
   }
@@ -64,7 +65,8 @@ export interface BoardKey {
 export interface BoardStatus {
   version: string
   state: typeof STATES[number]
-  /** a request waits for the person at the board */
+  /** it would take no request now: a setup waits, or an unlocked board shows another screen than its
+   * home screen, such as a request, its result or a key's check code */
   busy: boolean
   /** bytes of the storage in use, and its size */
   used: number
