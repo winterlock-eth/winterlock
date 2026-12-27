@@ -104,6 +104,8 @@ interface Device {
 const profileOf = (k: Pick<Device, 'type'>) => k.type === 'leanSphincs160' ? LEAN160_ID : profile
 /** The type of a wallet's payment keys: this browser's, or the one key on the phone. */
 const typeOf = (k: Saved) => k.type
+/** A key type as a record keeps it: none for leanSPHINCS-f. */
+const recordType = (type: PaymentType): Device['type'] => type === 'leanSphincs160' ? type : undefined
 
 export type FlatTree = { material: Hex; stamp: Hex; device: Hex; start: number }
 // `intent` is missing only in records from before typed intents: a bare ETH payment or cancel.
@@ -148,6 +150,8 @@ export interface FlatAccount {
   verifiedQuorum?: boolean
   /** the offline phone holds the keys */
   holder?: 'phone'
+  /** the type of its payment key; missing for leanSPHINCS-f */
+  keyType?: 'leanSphincs160'
   cosigner?: Address
   tree?: FlatTree
   held?: { hash: Hex; to: Address; value: bigint; total: bigint; receiver: Address }
@@ -350,15 +354,22 @@ export async function checkedMember(local: Local, owner: Address, manager: Hex, 
  * locally compiled one on Anvil. */
 const safePins = (chain: number): Record<string, string> => isFlatTestnet(chain) ? SAFE_141_CODE : __LOCAL_SAFE_PINS__!
 
+/** The wallet of `manager`, once the shared contracts that it needs are found as pinned. */
 export async function addresses(local: Local, manager: Hex, requireBootstrap = true, type?: Device['type']) {
+  await checkContracts(local, requireBootstrap, type)
+  // Local Safe builds include their own compiler metadata in CREATE2.
+  const code = await local.client.readContract({ address: SAFE_141.factory, abi: FACTORY_ABI, functionName: 'proxyCreationCode' })
+  return flatWallet(manager, code)
+}
+
+/** The shared contracts of a wallet, with payment keys of `type`, are on this network as pinned. */
+async function checkContracts(local: Local, requireBootstrap = true, type?: Device['type']) {
   const { client } = local
   if (await client.getChainId() !== local.chain) throw new Error('The active chain changed.')
   if (local.testnet) {
     // Every shared flat contract and Safe's canonical release, with the chain id, in one call:
     // with the leanSPHINCS:160-v1 profile's two contracts for a wallet whose payment keys need them.
-    await checkTestnetCode(client, local.chain, type === 'leanSphincs160' ? TESTNET_PINS_160 : undefined)
-    const code = await client.readContract({ address: SAFE_141.factory, abi: FACTORY_ABI, functionName: 'proxyCreationCode' })
-    return flatWallet(manager, code)
+    return checkTestnetCode(client, local.chain, type === 'leanSphincs160' ? TESTNET_PINS_160 : undefined)
   }
   const contracts = manifest.contracts
   await Promise.all([
@@ -376,9 +387,6 @@ export async function addresses(local: Local, manager: Hex, requireBootstrap = t
       checkedCode(local, MULTISEND.address, pins.MultiSendCallOnly),
     ])
   }
-  // Local Safe builds include their own compiler metadata in CREATE2.
-  const code = await client.readContract({ address: SAFE_141.factory, abi: FACTORY_ABI, functionName: 'proxyCreationCode' })
-  return flatWallet(manager, code)
 }
 
 const incomplete = () => new Error('The saved keys are incomplete. Nothing was signed.')
@@ -598,6 +606,7 @@ async function live(local: Local, k: Saved, cosigner?: Address) {
   const state: FlatAccount = { owner, safe, ...wallet, registration: row.stamp }
   if (cosigner) state.cosigner = cosigner
   if (k.holder) state.holder = k.holder
+  if (typeOf(k)) state.keyType = typeOf(k)
   return { blockNumber, state, row, ctx: context(local.chain, owner, plan, DEVICE, row.stamp) }
 }
 
@@ -716,8 +725,11 @@ async function newDevice(core: Core, type?: Device['type']): Promise<Device> {
 }
 
 async function createKeys({ db, core }: Env, manager: Core, local: Local, step: typeof stepNone, review = false, type: PaymentType = NEW_PAYMENT_KEY) {
-  step('Creating and encrypting the manager and device keys')
   const { chain } = local
+  // Before the record keeps this network and this type: a network without their contracts would
+  // refuse the setup each time, and the record would be in the way of any other.
+  await checkContracts(local, true, recordType(type))
+  step('Creating and encrypting the manager and device keys')
   // Read before the keys exist: no contract of theirs can be in a block at or under it.
   const since = String(await finalBlock(local.client, chain))
   const managerSeed = crypto.getRandomValues(new Uint8Array(16))
@@ -725,7 +737,7 @@ async function createKeys({ db, core }: Env, manager: Core, local: Local, step: 
   const value: Keys = {
     ...(review ? { enrolling: true as const } : {}),
     manager: bytesToHex(material), managerDerivation: EVM, managerSeed: bytesToHex(managerSeed), chain, since,
-    ...await newDevice(core, type === 'leanSphincs160' ? type : undefined),
+    ...await newDevice(core, recordType(type)),
   }
   await writeStrict(db, 'settings', [{ key: SETTING, value }], 'add')
   return stored(db)
@@ -756,11 +768,21 @@ export async function prepareEnrollment(env: Env, manager: Core, local: Local, s
 }
 
 /** The wallet of the phone whose setup code gave `manager`, for review. Nothing is kept until the
- * setup is confirmed. */
-export async function preparePhoneEnrollment(env: Env, local: Local, manager: Hex): Promise<Enrollment> {
+ * setup is confirmed. `type`: as in confirmEnrollment, whose contracts have to be there. */
+export async function preparePhoneEnrollment(env: Env, local: Local, manager: Hex, type: PaymentType = NEW_PAYMENT_KEY): Promise<Enrollment> {
   await requireNewWallet(env.db)
   const { owner, safe } = await addresses(local, manager)
+  const kept = await phoneKeyType(local, owner, recordType(type))
+  if (kept) await checkContracts(local, true, kept)
   return { chain: local.chain, owner, safe, phone: manager }
+}
+
+/** The type of the key that a phone's wallet has on chain, or `otherwise` while it has none. The
+ * phone keeps a key for each type apart, so a request has to name the type of the key it made then. */
+async function phoneKeyType({ client }: Local, owner: Address, otherwise: Device['type']): Promise<Device['type']> {
+  if (!await client.getCode({ address: owner })) return otherwise
+  const { stamp, key } = await client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'rowAt', args: [DEVICE] })
+  return stamp === zeroHash ? otherwise : key.profile === LEAN160_ID ? 'leanSphincs160' : undefined
 }
 
 async function requireNewWallet(db: IDBDatabase) {
@@ -783,21 +805,29 @@ export function dropPhoneEnrollment(env: Env, review: Enrollment) {
   })
 }
 
-async function savePhone({ db }: Env, local: Local, { owner, safe, phone }: Enrollment, type: PaymentType) {
-  await requireNewWallet(db)
+/** The phone's record of a confirmed review: a new one, or the one kept from an earlier try, whose
+ * key type may have changed since. Another browser with the same phone can have finished the setup
+ * with a key of the other type: this one then asks for that key, and what it kept of its own
+ * request, or of the reply to it, is no use any more. That grant can't land: the row is taken. */
+async function savePhone({ db }: Env, local: Local, review: Enrollment, chosen: PaymentType) {
+  const { owner, safe, phone } = review
   const { client, chain } = local
+  const saved = await savedKeys(db)
+  if (saved) {
+    if (saved.holder !== 'phone' || !isReviewed(saved, review)) throw new Error('The reviewed enrollment changed.')
+    const type = await phoneKeyType(local, owner, saved.type)
+    if (type === saved.type) return
+    const { type: _type, asked: _asked, granted: _granted, publicKey: _publicKey, ...rest } = saved
+    return writeStrict(db, 'settings', [{ key: SETTING, value: { ...rest, ...(type ? { type } : {}) } satisfies PhoneKeys }])
+  }
+  await requireNewWallet(db)
+  const type = await phoneKeyType(local, owner, recordType(chosen))
+  if (type) await checkContracts(local, true, type)
   const since = String(await finalBlock(client, chain))
   // Set up before, perhaps with another browser: the wallet's history is older than this record.
   const codes = await Promise.all([owner, safe].map(address => client.getCode({ address })))
-  // The request names the type of the phone's key, and the phone keeps a key for each type apart.
-  // A wallet that has its key keeps that key's type, so the phone answers with the key it made then.
-  let lean = type === 'leanSphincs160'
-  if (codes[0]) {
-    const row = await client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'rowAt', args: [DEVICE] })
-    if (row.stamp !== zeroHash) lean = row.key.profile === LEAN160_ID
-  }
   const value: PhoneKeys = {
-    holder: 'phone', enrolling: true, manager: phone!, chain, ...(lean ? { type: 'leanSphincs160' as const } : {}), ...(codes.some(Boolean) ? {} : { since }),
+    holder: 'phone', enrolling: true, manager: phone!, chain, ...(type ? { type } : {}), ...(codes.some(Boolean) ? {} : { since }),
   }
   await writeStrict(db, 'settings', [{ key: SETTING, value }], 'add')
 }
@@ -809,7 +839,7 @@ export async function confirmEnrollment(env: Env, manager: Core, local: Local, r
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
     await assertWalletProfile(env.db)
     await requireNoPayment(env.db)
-    if (review.phone && !await savedKeys(env.db)) await savePhone(env, local, review, type)
+    if (review.phone) await savePhone(env, local, review, type)
     const state = await enroll(env, review.phone ? noManager : manager, local, step, undefined, undefined, review)
     const keys = await stored(env.db)
     if (!isReviewed(keys, review)) throw new Error('The reviewed enrollment changed.')
