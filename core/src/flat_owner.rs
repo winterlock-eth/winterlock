@@ -7,7 +7,10 @@
 use crate::abi::{word_address, word_u64};
 use crate::keccak::{keccak256, keccak256_parts};
 use crate::keylog::{self, Recorded, onetime};
+use crate::leansphincs160;
+use crate::leansphincs160_budget::{self, Step};
 use crate::safe::{self, SafeTx};
+use crate::stateless::budget::Budget;
 use crate::stateless::{Signer, stateless_sign};
 use crate::wots;
 use crate::{Error, U256};
@@ -129,19 +132,34 @@ impl Context {
         Ok(self.statement(op, &keccak256(body)))
     }
 
-    /// Return the raw reusable proof for the operation. Possession and
-    /// acceptance require this key's own material in the destination.
-    pub fn sign_operation(&self, key: &impl Signer, op: u8, body: &[u8]) -> Result<Vec<u8>, Error> {
+    /// The operation's digest for the key with this material. Possession and
+    /// acceptance require the key's own material in the destination.
+    fn own_operation_digest(&self, material: &Word, op: u8, body: &[u8]) -> Result<Word, Error> {
         let digest = self.operation_digest(op, body)?;
         let destination = match op {
             2 => Some(&body[5 * 32..6 * 32]),
             5 => Some(&body[6 * 32..7 * 32]),
             _ => None,
         };
-        if destination.is_some_and(|dest| dest != key.public_key()) {
+        if destination.is_some_and(|dest| dest != material) {
             return Err(Error::Invalid("flat owner: acceptance is for a different key"));
         }
-        stateless_sign(key, &digest)
+        Ok(digest)
+    }
+
+    /// Return the raw reusable proof for the operation. Possession and
+    /// acceptance require this key's own material in the destination.
+    pub fn sign_operation(&self, key: &impl Signer, op: u8, body: &[u8]) -> Result<Vec<u8>, Error> {
+        stateless_sign(key, &self.own_operation_digest(&key.public_key(), op, body)?)
+    }
+
+    /// [`Context::sign_operation`] for a leanSPHINCS:160-v1 key (experimental:
+    /// tested, not proved). Return the 6,812-byte member proof. The key's
+    /// material is keccak256 of its public key. The key signs only through its
+    /// budget: an error unless the digest is the one recorded last.
+    pub fn sign_operation_160(&self, key: &leansphincs160::Key, budget: &Budget, op: u8, body: &[u8]) -> Result<Vec<u8>, Error> {
+        let material = leansphincs160::key_material(&key.public_key());
+        sign_160(key, budget, &self.own_operation_digest(&material, op, body)?)
     }
 
     /// `which` is zero for a reusable key and selects a WOTS leaf for a tree.
@@ -171,6 +189,15 @@ impl Context {
         Ok(self.envelope(vote, 0, &proof))
     }
 
+    /// [`Context::sign_vote`] for a leanSPHINCS:160-v1 key (experimental:
+    /// tested, not proved): the same envelope around the 6,812-byte member
+    /// proof. The key signs only through its budget, as in
+    /// [`Context::sign_operation_160`].
+    pub fn sign_vote_160(&self, key: &leansphincs160::Key, budget: &Budget, account: &Address, vote: &Vote<'_>) -> Result<Vec<u8>, Error> {
+        let proof = sign_160(key, budget, &self.vote_digest(account, vote, 0)?)?;
+        Ok(self.envelope(vote, 0, &proof))
+    }
+
     fn envelope(&self, vote: &Vote<'_>, which: u8, proof: &[u8]) -> Vec<u8> {
         let mut out = Vec::with_capacity(416 + proof.len());
         out.extend_from_slice(&row_word(self.row));
@@ -187,6 +214,17 @@ impl Context {
         out.extend_from_slice(&word_u64(proof.len() as u64));
         out.extend_from_slice(proof);
         out
+    }
+}
+
+/// A leanSPHINCS:160-v1 key's member proof of a flat owner digest, made only
+/// by [`leansphincs160_budget::sign`]: the budget machine decides. The caller
+/// records the digest durably and reads it into the budget before this call.
+fn sign_160(key: &leansphincs160::Key, budget: &Budget, digest: &Word) -> Result<Vec<u8>, Error> {
+    match leansphincs160_budget::sign(key, budget, digest)? {
+        Step::Signed(signed) => Ok(signed.into_member_proof()),
+        Step::Write(_) => Err(Error::Invalid("flat owner: the digest is not in the key's records yet: record it first")),
+        Step::Spent => Err(Error::Invalid("flat owner: the key has given all its signatures")),
     }
 }
 

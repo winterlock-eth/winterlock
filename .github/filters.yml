@@ -22,6 +22,8 @@ rust:
   - 'Cargo.lock'
   - 'core/**'
   - 'contracts/flat-owner.json'
+  # Fixtures of the contracts' tests that the core's tests read.
+  - 'contracts/test/fixtures/leansphincs-160-*.json'
   - 'device/**'
   - 'hardware/board-signer/logic/**'
 # The browser builds core-wasm and reads the board framing vectors.

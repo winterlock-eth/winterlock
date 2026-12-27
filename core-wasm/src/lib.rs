@@ -14,6 +14,8 @@
 //! including the row, stamp and leaf selector. Use `flat_tree_use` and
 //! `flat_sign_tree` together for this protocol. The flat-only `flat_original_*`
 //! calls derive leanSphincs (b10) from fresh device entropy on the EVM path.
+//! The `flat_l160_*` calls do the same for a leanSPHINCS:160-v1 device key
+//! (experimental: tested, not proved), with its own budget of signatures.
 //!
 //! Secrets: wrappers zero their own copies of seeds and roots when dropped. The core's leanSphincs key keeps
 //! its own copy, which this crate can't reach; the app holds the member key only in a worker it

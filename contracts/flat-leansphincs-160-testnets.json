@@ -1,6 +1,6 @@
 {
   "status": "experimental",
-  "note": "Testnet record of the experimental leanSPHINCS 160 profile listed in flat-leansphincs-160.json. Both contracts are tested, not proved, and upstream is under audit and may change. The adapter was deployed for a test run. This record approves nothing and grants no mainnet approval.",
+  "note": "Testnet record of the experimental leanSPHINCS 160 profile listed in flat-leansphincs-160.json. Both contracts are tested, not proved, and upstream is under audit and may change. The contracts were deployed for test runs. This record approves nothing and grants no mainnet approval.",
   "chains": {
     "11155111": {
       "chainId": 11155111,
@@ -17,6 +17,42 @@
           "address": "0x323E94759a3bf4ae981d370Fab63D6C50631B116",
           "txHash": "0xcf5c7fc0bd1dd9137d0346688fe10441bd96a7cd5d7fe215749b73e910e334b4",
           "block": 12410668
+        }
+      },
+      "status": "deployed"
+    },
+    "421614": {
+      "chainId": 421614,
+      "name": "Arbitrum Sepolia",
+      "deployer": "0x2B3eC779E37489357070fC8B1a029580057e3eAe",
+      "contracts": {
+        "LeanSphincs": {
+          "address": "0x65af858d458f0ddD3191473930570205fA8c065F",
+          "txHash": "0xc0f80e170e00e79a407f9ab79a9ddedb21ba6f1b3013dcf3a47b239fd6fa8f37",
+          "block": 341157057
+        },
+        "LeanSphincs160Profile": {
+          "address": "0x323E94759a3bf4ae981d370Fab63D6C50631B116",
+          "txHash": "0xe08077879d3cd9252b16d03d5a4109e7c04288e5c750a7a61e173dd0c0a67fb8",
+          "block": 341157059
+        }
+      },
+      "status": "deployed"
+    },
+    "84532": {
+      "chainId": 84532,
+      "name": "Base Sepolia",
+      "deployer": "0x2B3eC779E37489357070fC8B1a029580057e3eAe",
+      "contracts": {
+        "LeanSphincs": {
+          "address": "0x65af858d458f0ddD3191473930570205fA8c065F",
+          "txHash": "0x1451fb5569f87869090e64dd3528e57c9b3b5aeb9f0af4cdbe1a2f740d331c54",
+          "block": 76755291
+        },
+        "LeanSphincs160Profile": {
+          "address": "0x323E94759a3bf4ae981d370Fab63D6C50631B116",
+          "txHash": "0xfcefe1d81db2a4eacd5c8b25d22a6e2b72be3972a372fcbd1f97a91284a14f70",
+          "block": 76755293
         }
       },
       "status": "deployed"
