@@ -176,6 +176,9 @@ fn main() -> ! {
                     handle(&mut board, &f);
                     last_rx = Instant::now();
                 }
+                if let Some(id) = deframer.too_long.take() {
+                    winterlock_board::Platform::send(&mut board.platform, &winterlock_board::proto::too_long(id));
+                }
             }
             Err(_) => {
                 // an overrun or a framing error: the bytes are lost, the frame's checks catch it

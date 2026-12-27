@@ -1644,16 +1644,17 @@ dependencies = [
 
 [[package]]
 name = "winterlock-board"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "embedded-graphics",
  "embedded-storage",
  "winterlock-core",
+ "winterlock-request",
 ]
 
 [[package]]
 name = "winterlock-board-firmware"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "critical-section",
  "embedded-storage",
@@ -1682,6 +1683,13 @@ dependencies = [
 [[package]]
 name = "winterlock-device"
 version = "0.1.0"
+
+[[package]]
+name = "winterlock-request"
+version = "0.1.0"
+dependencies = [
+ "winterlock-core",
+]
 
 [[package]]
 name = "xtensa-lx"

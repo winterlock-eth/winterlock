@@ -1,6 +1,6 @@
 [package]
 name         = "winterlock-board-firmware"
-version      = "0.5.1"
+version      = "0.6.0"
 edition      = "2024"
 rust-version = "1.95"
 description  = "The board's payment signer on an ESP32 with OLED, buttons, NOR flash and UART. Not released."

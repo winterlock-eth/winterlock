@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """The board's firmware in QEMU, driven over its serial port by the Python client (board_client.py): other data in the
-partition and its erase, a setup, restarts and the PIN, digests signed through the test build's TEST_SIGN, QEMU killed
-in the middle of a digest's record and after it, and three wrong PINs.
+partition and its erase, a setup, a key made for an enrolment, payments and messages signed with it, restarts and the
+PIN, QEMU killed in the middle of a record and after it, and three wrong PINs.
 
 Needs Espressif's QEMU (QEMU=...) and the test image: the firmware built with --features test-hooks, merged and padded
 to 4 MB with the partition table (README.md). It works on a copy of the image. No device access.
 
-Signatures are checked with upstream's reference signer (contracts/vendor/lean-sphincs/evm/sphincs.py).
+The requests and the digests that the proofs must be of come from signer_requests.py, which shares no code with the
+board; signatures are checked with upstream's reference signer.
 
 usage: python3 -IB hardware/board-signer/tools/qemu_flows.py TEST_IMAGE [OUT_DIR]
 """
-import importlib.util
 from pathlib import Path
 import os
 import socket
@@ -21,21 +21,14 @@ import time
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from board_client import A_KEY, A_TEST_PROOF, SETUP, Board, BoardError, TcpLink  # noqa: E402
+from board_client import A_DONE, A_REPLY, SETUP, TEST_BUTTONS, Board, BoardError, TcpLink  # noqa: E402
+from signer_requests import Wallet, holds, reply  # noqa: E402
 
-SPHINCS = HERE.parents[2] / "contracts/vendor/lean-sphincs/evm/sphincs.py"
 QEMU = os.environ.get("QEMU", "qemu-system-xtensa")
 OFFSET, SIZE = 0x110000, 0x2F0000
 PIN, WRONG = [2, 0, 2, 6], [7, 7, 7, 7]
 # making a key took minutes in QEMU with the earlier firmware
 SLOW = 1800
-
-
-def reference():
-    spec = importlib.util.spec_from_file_location("sphincs", SPHINCS)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 class Qemu:
@@ -91,11 +84,33 @@ def signatures(b):
     return b.status()["keys"][0]["signatures"]
 
 
+def read(b):
+    """Presses through a review to its last page; the titles of its pages."""
+    titles = []
+    while True:
+        s = b.screen()
+        titles.append(s[0].split(" [")[0])
+        if s[-1].endswith("hold both: approve"):
+            return titles
+        b.press("B" if s[-1].endswith("hold both: go on") else "R")
+
+
+def approve(b, request, app_random=None):
+    """Sends a request, reads its pages and approves it: the reply's body and the pages' titles."""
+    rid = b.request(request, app_random)
+    titles = read(b)
+    b.press("B", SLOW)
+    f = b.wait(rid, SLOW)
+    assert f.ty == A_REPLY, f
+    while b.screen()[0] != "Winterlock":
+        b.press("R")
+    return reply(request, f.payload), titles
+
+
 def main(image: Path, out: Path):
     data = image.read_bytes()
     if len(data) != OFFSET + SIZE:
         raise ValueError("expected a 4 MiB QEMU image")
-    ref = reference()
     flash = out / "flash.bin"
     flash.write_bytes(data[:OFFSET] + bytes([0x3C]) * SIZE)
 
@@ -112,14 +127,16 @@ def main(image: Path, out: Path):
     def unlock(b):
         assert b.press(pin(PIN), SLOW)[0] == "Winterlock"
 
-    def sign(b, digest):
-        rid = b.test_sign(0, digest)
-        assert b.press("RB", SLOW)[0] == "Signed"
-        f = b.wait(rid, SLOW)
-        assert f.ty == A_TEST_PROOF and len(f.payload) == 6812
-        pk, sig = f.payload[:40], f.payload[40:]
-        assert pk.hex() == b.status()["keys"][0]["key"] and ref.verify(pk, digest + bytes(8), sig)
-        return sig
+    def cut(q, writes, request, app_random=None):
+        """Approves a request with the firmware stopped after this many flash writes of it: nothing leaves."""
+        b = q.board
+        unlock(b)
+        b.stall(writes)
+        rid = b.request(request, app_random)
+        read(b)
+        b.send(TEST_BUTTONS, bytes([3]))
+        q.wait_text("STALLED")
+        assert b._take((rid,)) is None, "a reply left"
 
     # another firmware's data: two boots change nothing, a confirmed erase removes it
     for _ in range(2):
@@ -127,7 +144,7 @@ def main(image: Path, out: Path):
             assert b.press("RB")[0] == "Last warning"
             b.cancel()
             assert b.press("B")[0] == "Other data stored"
-            refused(14, lambda: b.call(SETUP, bytes(32)))
+            refused(14, lambda: b.call(SETUP))
         assert partition() == bytes([0x3C]) * SIZE
     with boot("other data") as b:
         assert b.press("RBB", SLOW)[0] == "Erased"
@@ -135,43 +152,66 @@ def main(image: Path, out: Path):
     assert partition()[24:] == b"\xff" * (SIZE - 24)
     print("other data: kept, then erased")
 
+    # the wallet of the shared vectors; the plan and the manager's stamp are made up
+    wallet, deadline = Wallet(), int(time.time()) + 3600
+    enrol = wallet.enrol(deadline)
     with boot("blank") as b:
-        rid = b.setup(bytes(range(32)))
-        assert b.press("RR" + pin(PIN) + pin(PIN), SLOW)[0] == "Key check code"
-        f = b.wait(rid, SLOW)
-        assert f.ty == A_KEY
-        key = b.parse_key(f.payload)["key"]
-        assert b.press("RR")[0] == "Winterlock"
+        refused(6, lambda: b.wait(b.request(enrol, bytes(range(32)))))
+        rid = b.setup()
+        assert b.press("RR" + pin(PIN) + pin(PIN), SLOW)[0] == "Winterlock"
+        assert b.wait(rid, SLOW).ty == A_DONE
         s = b.status()
-        assert (s["state"], [k["key"] for k in s["keys"]]) == ("unlocked", [key]), s
-        print("setup:", key, b.memory())
-
-    one, two, three = (bytes([n]) * 32 for n in (1, 2, 3))
+        assert (s["state"], s["keys"], s["slots"]) == ("unlocked", [], 4), s
+    # the power goes in the key's record: no key. Then after it, before the digest's: one key without a signature
     with boot("locked") as b:
-        refused(5, lambda: b.wait(b.test_sign(0, one)))
+        refused(5, lambda: b.wait(b.request(enrol, bytes(32))))
+    q = boot("locked")
+    with q:
+        cut(q, 20, enrol, b"\1" * 32)
+    with boot("locked") as b:
+        assert b.status()["keys"] == []
+    q = boot("locked")
+    with q:
+        cut(q, 42, enrol, b"\2" * 32)
+    with boot("locked") as b:
+        [key] = b.status()["keys"]
+        assert key["signatures"] == 0
         unlock(b)
-        first = sign(b, one)
-        assert (sign(b, one), signatures(b)) == (first, 1)
-        print("signed:", b.memory())
+        body, titles = approve(b, enrol, b"\3" * 32)
+        material, proof = body[:32], body[32:]
+        assert titles[0] == "Same key again" and proof[:40].hex() == key["key"]
+        assert holds(material, wallet.possession(material, deadline), proof)
+        assert signatures(b) == 1
+        print("enrolment: one key,", key["key"], b.memory())
 
-    # the power goes after the record's header (the digest isn't recorded), then after the whole record (it is)
-    for digest, writes, recorded in [(two, 1, 1), (three, 2, 3)]:
+    stamp = wallet.registration(material)
+    to = b"\x11" * 20
+    pay = [wallet.pay(stamp, to, 10**16, nonce=n) for n in range(4)]
+    with boot("locked") as b:
+        refused(5, lambda: b.wait(b.request(pay[0][0])))
+        unlock(b)
+        refused(10, lambda: b.wait(b.request(wallet.pay(bytes(31) + b"\1", to, 1)[0])))
+        first, titles = approve(b, pay[0][0])
+        assert titles == ["Send test ETH", "To", "From Safe", "Sign it?"]
+        assert holds(material, pay[0][1], first)
+        assert (approve(b, pay[0][0])[0], signatures(b)) == (first, 2)
+        for request, digest in [wallet.pay(stamp, to, 5, bytes(range(16)) * 990, 1, (60_000, 150_000, 1), b"\x22" * 20,
+                                           "app.example.org"),
+                                wallet.message(stamp, b"Sign in to example.org\nNonce: 4217", "example.org")]:
+            assert holds(material, digest, approve(b, request)[0])
+        assert signatures(b) == 4
+        print("two payments and a message:", b.memory())
+
+    # the power goes after a digest's record's header (it isn't recorded), then after the whole record (it is)
+    for (request, digest), writes, recorded in [(pay[2], 1, 4), (pay[3], 2, 6)]:
         q = boot("locked")
-        with q as b:
-            unlock(b)
-            if digest == three:
-                sign(b, two)
-            b.stall(writes)
-            rid = b.test_sign(0, digest)
-            b.send(0x70, bytes([2, 3]))
-            q.wait_text("STALLED")
-            assert b._take((rid,)) is None, "no signature left"
+        with q:
+            cut(q, writes, request)
         with boot("locked") as b:
             assert signatures(b) == recorded
             unlock(b)
-            if digest == three:
-                sign(b, three)
-                assert signatures(b) == recorded, "its record was there"
+            assert holds(material, digest, approve(b, request)[0])
+            assert signatures(b) == max(recorded, 5)
     print("cut in a record: free; cut after it: counted once")
 
     with boot("locked") as b:
