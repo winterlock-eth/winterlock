@@ -747,6 +747,46 @@ mod tests {
         assert_eq!(PARTITION, 3_080_192);
     }
 
+    /// The whole partition, filled as the arithmetic says: every key with all its digests, an unlock
+    /// before each of them, then unlocks until no try fits. A start counts all of it.
+    #[test]
+    fn four_full_keys_and_their_unlocks_fit_the_partition() {
+        let (mut st, _) = Store::open(SimFlash::new((PARTITION / SECTOR) as usize)).unwrap();
+        with_key(1, |k| st.setup(k, &SALT, &CHECK)).unwrap();
+        for fill in 2..=MAX_KEYS as u8 {
+            with_key(fill, |k| st.add_key(k)).unwrap();
+        }
+        let mut digest = [0u8; 32];
+        let mut unlocks = 0;
+        for n in 0..KEY_LIMIT as u32 {
+            for slot in 0..MAX_KEYS as u8 {
+                st.pin_try().unwrap();
+                st.pin_ok().unwrap();
+                unlocks += 1;
+                digest[..4].copy_from_slice(&n.to_be_bytes());
+                digest[4] = slot;
+                st.record(slot, &digest).unwrap();
+            }
+        }
+        while st.pin_try().is_ok() {
+            st.pin_ok().unwrap();
+            unlocks += 1;
+        }
+        assert_eq!(unlocks, capacity::UNLOCKS);
+        let before = state(&st);
+        let (mut st, opened) = Store::open(st.log.flash.reboot()).unwrap();
+        assert_eq!((opened, state(&st)), (Opened::Read, before));
+        for (slot, key) in st.keys().iter().enumerate() {
+            digest[4] = slot as u8;
+            assert_eq!(
+                (key.budget.count, key.budget.last),
+                (KEY_LIMIT, Some(digest))
+            );
+        }
+        st.wipe().unwrap();
+        assert_eq!(st.phase(), Phase::Blank);
+    }
+
     #[test]
     fn the_fixed_records_are_the_logs() {
         let st = set_up(8, 10);
