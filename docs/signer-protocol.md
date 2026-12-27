@@ -1,6 +1,6 @@
 # Signer requests and replies
 
-**Agreed on 2026-12-21.** The guardian's setup code and the rules for who signs kinds `03` and `05` to `07` were added on 2026-12-25, and key type `4` for payment keys on 2026-12-26, with the grant that also allows its key's type. The parser is `request/`, a crate that every signing device uses. The app uses it on the branch `signer-full`. Written against the extension at `2698a7b5`. It replaces the Flat Lab's `WLF1` and `WLF2` codes, which are removed when this lands.
+**Agreed on 2026-12-21.** The guardian's setup code and the rules for who signs kinds `03` and `05` to `07` were added on 2026-12-25, and key type `4` for payment keys on 2026-12-26, with the grant that also allows its key's type. Kind `09` and holder `3`, for a device without the wallet's words, were added on 2026-12-27. The parser is `request/`, a crate that every signing device uses. The app uses it on the branch `signer-full`. Written against the extension at `2698a7b5`. It replaces the Flat Lab's `WLF1` and `WLF2` codes, which are removed when this lands.
 
 The extension sends the phone one request with the full contents of what it wants signed. The phone rebuilds every digest from those contents, shows them, and signs only after approval. A request never carries a digest, an ABI body or an operation number from the contract.
 
@@ -59,13 +59,15 @@ Each starts with plan (32) · signer stamp (32) · signer profile (1) · signer 
 | `06` release | head of group 2 · next era (`u64`) · next profile (1) · next material (32) | proof |
 | `07` accept | as `06` | proof |
 | `08` one-time tree | reserved | |
+| `09` payment key without the words | profile (1) · target row (16) · head · scope (20) · rights (1) | material · possession proof |
 
 - `head` is digest (32) · epoch (`u64`) · writes (`u64`).
 - Profile: `1` leanSPHINCS-f, `2` original leanSPHINCS, `3` D6, `4` leanSPHINCS:160-v1. The phone pins the identifiers, so a changed verifier needs a new number and a new app. The signer of a request, the next manager (`03`), a guardian (`01` with holder `2`, `05`) and a successor (`06`, `07`) can't have type `3` or `4`. A payment key (`01` with holder `0` or `1`) has type `1` or `4`.
 - A proof's size follows from the type of the key that signs it. In a grant of type `4` to the phone, the grant, retirement and configure proofs are the manager's (4,660 bytes each) and the possession proof is the new key's (6,812 bytes). The largest reply, with all four, has 20,861 bytes.
 - Flags in kind `01`: `1` is "retire first", `2` is "allow the type first", `3` is both. The phone refuses any other value.
+- Kind `09` is for a device that doesn't have the wallet's words, such as the board. See [A device without the words](#a-device-without-the-words).
 - Kind `05`: the header names the current manager, because the possession is signed in the manager's context. The guardian's key, the material in the request, makes the only proof. The phone refuses if it doesn't hold that key.
-- Holder: `0` this phone, `1` the computer, `2` a guardian. Material is zero exactly when the phone will make the key.
+- Holder: `0` this phone, `1` the computer, `2` a guardian, `3` another signing device. Material is zero exactly when the phone will make the key.
 - Kind `03`: the phone makes the next manager's words during the approval and checks the user's written copy before it signs. It stores the next public key first. A retry needs both sets of words. The next profile must be `1`.
   - The signer is whichever of the wallet's manager keys the request names. If that is the newest, the phone makes new words. If it is an older one, as on a network that hasn't changed yet or in a retry, the phone signs the change to the newest key it has, so every network ends on the same words.
 - Kinds `05` and `06` are signed only by a guardian's phone, and it signs nothing else. It guards one wallet: the first whose enrolment it signs. It warns before a second release, on the same chain and era, to a different key.
@@ -86,6 +88,26 @@ With "retire first", the target is row `1 << 64` and `head` is group 1's head be
 With "allow the type first", the manager also signs what kind `02` signs to enable the grant's profile, under the grant's deadline, and that proof comes last in the reply. A member takes no key of a type it doesn't allow. A new member allows only its manager's type, and so does a member after a recovery, which begins a new era. So one request and one approval pair a payment key of type `4` with a wallet that hasn't allowed the type on that network. The extension sets the flag where the member doesn't allow the type. The proof is sent to the chain only if that is still so, because the contract refuses to enable a type twice. The phone refuses the flag for the type of the manager's own key, which is always allowed, and for a guardian. It finds its key again by the same place with or without the flag.
 
 The phone refuses to retire group 0 or to disable the current manager's profile. Disabling a profile is permanent, and the phone says so. A grant to the computer (holder `1`) gets its own warning, because it lets the computer pay without the phone.
+
+### A device without the words
+
+A board holds payment keys and no recovery words, so it can't grant its own key. Pairing it takes two requests with the same deadline, plan, stamp, head, row, scope, rights and profile:
+
+1. Kind `09` to the device. It makes a key for that place, stores it, shows its check code and answers with the material and the possession proof.
+2. Kind `01` with holder `3` and that material to whoever has the words. The reply has the grant proof, and the retirement and configure proofs if asked. On a phone, the person compares the key with the one on the device's screen.
+
+The chain needs both proofs. A possession proof alone gives nobody anything, and it counts only with a grant for the same deadline.
+
+- The head in kind `09` is the one the grant writes on. After a retirement, that is the empty head of the next epoch.
+- The rows, scopes, rights and profiles are those of a grant. The device finds its key again by the same place, so a repeated request with a new deadline gives the same key.
+- The computer says who holds a key, and nothing on chain records it. So holder `3` warns as strongly as holder `1`, and only the comparison shows that the key is the device's.
+- A phone refuses kind `09`. If it has the words, kind `01` with holder `0` does the same in one request.
+
+Such a device may do less than a phone:
+
+- Without a clock it can't check a deadline. It signs votes, which have none, and kind `09`. For kind `09` it shows the deadline as a date and doesn't check it. The device with the words does check it, when it signs the grant. Every other management request is refused.
+- It may refuse any request over 16,384 bytes. The extension sends it none.
+- It may refuse kind `12`, if its screen can't show typed data in full.
 
 ### Votes
 

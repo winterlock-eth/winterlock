@@ -27,10 +27,10 @@ fn accepted_requests_give_the_same_digests() {
     for case in cases {
         let raw = bytes(case, "request");
         if unshown(&raw) {
-            assert!(Request::parse(&raw, now).unwrap_err().contains("can't show typed data"), "{}", case["name"]);
+            assert!(Request::parse(&raw, Some(now)).unwrap_err().contains("can't show typed data"), "{}", case["name"]);
             continue;
         }
-        let r = Request::parse(&raw, now).unwrap_or_else(|e| panic!("{}: {e}", case["name"]));
+        let r = Request::parse(&raw, Some(now)).unwrap_or_else(|e| panic!("{}: {e}", case["name"]));
         assert_eq!(hex::encode0x(&r.owner), text(&f, "owner").to_lowercase());
         assert_eq!(hex::encode0x(&r.own_safe.unwrap()), text(&f, "safe").to_lowercase());
         if case["vote"].is_string() {
@@ -54,9 +54,9 @@ fn accepted_requests_give_the_same_digests() {
         }
         // No cut or extended request passes.
         for n in 0..raw.len() {
-            assert!(Request::parse(&raw[..n], now).is_err(), "{} cut at {n}", case["name"]);
+            assert!(Request::parse(&raw[..n], Some(now)).is_err(), "{} cut at {n}", case["name"]);
         }
-        assert!(Request::parse(&[raw.as_slice(), &[0]].concat(), now).is_err());
+        assert!(Request::parse(&[raw.as_slice(), &[0]].concat(), Some(now)).is_err());
     }
 }
 
@@ -66,11 +66,62 @@ fn refused_requests_say_why() {
     let now = f["now"].as_u64().unwrap();
     for case in f["refused"].as_array().unwrap() {
         let raw = bytes(case, "request");
-        let why = Request::parse(&raw, now).expect_err(&format!("{} must be refused", case["name"]));
+        let why = Request::parse(&raw, Some(now)).expect_err(&format!("{} must be refused", case["name"]));
         // Without typed data, a kind 12 request that gets as far as its JSON is refused for that.
         let known = why.contains(text(case, "why")) || (unshown(&raw) && why.contains("can't show typed data"));
         assert!(known, "{}: {why}", case["name"]);
     }
+}
+
+/// A device without a clock reads votes, and requests for a key of its own whatever their deadline.
+/// It refuses everything a manager, a guardian or a successor signs, whose deadline must hold.
+#[test]
+fn without_a_clock_only_a_payment_signers_requests_pass() {
+    let f: Value = serde_json::from_str(FIXTURE).unwrap();
+    let now = f["now"].as_u64().unwrap();
+    let mut kinds = std::collections::BTreeSet::new();
+    for case in f["accepted"].as_array().unwrap() {
+        let raw = bytes(case, "request");
+        if unshown(&raw) {
+            continue;
+        }
+        match raw[4] {
+            kind @ (0x09..=0x12) => {
+                assert_eq!(Request::parse(&raw, None), Request::parse(&raw, Some(now)), "{}", case["name"]);
+                kinds.insert(kind);
+            }
+            _ => assert_eq!(Request::parse(&raw, None), Err("This device has no clock, so it can't approve that."), "{}", case["name"]),
+        }
+    }
+    assert!([0x09, 0x10, 0x11].iter().all(|k| kinds.contains(k)));
+    // Every other rule holds without a clock.
+    for case in f["refused"].as_array().unwrap() {
+        let raw = bytes(case, "request");
+        let late = raw.get(4) == Some(&0x09) && text(case, "why") == "expired";
+        assert_eq!(Request::parse(&raw, None).is_ok(), late, "{}", case["name"]);
+    }
+}
+
+/// A device that makes its key for kind 09 finds it at the place kind 01 would give it.
+#[test]
+fn a_keys_place_is_the_same_for_a_grant_and_an_enrolment() {
+    let f: Value = serde_json::from_str(FIXTURE).unwrap();
+    let now = f["now"].as_u64().unwrap();
+    let place = |name: &str| {
+        let case = f["accepted"].as_array().unwrap().iter().find(|c| c["name"] == name).unwrap();
+        Request::parse(&bytes(case, "request"), Some(now)).unwrap().place()
+    };
+    let first = place("payment key of a device without the words on 11155111").unwrap();
+    assert_eq!(first, place("first payment key of type 4").unwrap());
+    assert_eq!(first, place("first payment key of type 4, allowing the type").unwrap());
+    let others = [
+        "payment key of a device without the words on 84532",
+        "payment key of type 1 of a device without the words",
+        "payment key of a device without the words, after a retirement",
+        "payment key of a device without the words for a shared Safe",
+    ];
+    assert_eq!(others.map(|n| place(n).unwrap()).iter().chain([&first]).collect::<std::collections::BTreeSet<_>>().len(), 5);
+    assert!(place("retire the payment keys").is_err());
 }
 
 #[test]

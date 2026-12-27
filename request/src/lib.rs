@@ -34,6 +34,12 @@ pub const DEVICE: u128 = 1 << 64;
 pub const TEAM: u128 = DEVICE + 2;
 pub const GUARDIAN: u128 = 2 << 64;
 
+/// Whether `row` is for a payment key of the wallet's own Safe, which signs payments and messages.
+/// A payment key at any other row is for a shared Safe and signs payments only. The rows' one rule.
+const fn pays_own_safe(row: u128) -> bool {
+    row == DEVICE
+}
+
 const ZERO: Word = [0; 32];
 const NONE: Address = [0; 20];
 
@@ -112,9 +118,13 @@ impl Profile {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Holder {
+    /// The device that reads the request.
     Phone,
     Computer,
     Guardian,
+    /// Another signing device, which made its key for an Enrol request. Only the person can tell
+    /// that the key is that device's, by comparing it on both screens.
+    OtherDevice,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -172,6 +182,9 @@ pub struct Successor {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Management {
     Grant(Grant),
+    /// A payment key made here, on a device without the wallet's words, with its possession proof.
+    /// The manager grants the key elsewhere, with a Grant that names it.
+    Enrol(Grant),
     Configure { profile: Profile, enable: bool },
     Rotate { head: Head, profile: Profile },
     Retire { group: u64, epoch: u64 },
@@ -305,9 +318,11 @@ pub fn solo_safe(owner: &Address) -> Address {
 }
 
 impl Request {
-    /// Read a request and refuse what this phone never signs. `now` is the phone's clock in Unix
-    /// seconds and bounds a management deadline.
-    pub fn parse(bytes: &[u8], now: u64) -> Result<Self> {
+    /// Read a request and refuse what no signing device signs. `now` is the device's clock in Unix
+    /// seconds and bounds a management deadline. A device without a clock passes None. It then
+    /// reads votes, which have no deadline, and Enrol, whose deadline it has to show: the manager
+    /// signs the same one, and checks it.
+    pub fn parse(bytes: &[u8], now: Option<u64>) -> Result<Self> {
         if bytes.len() > MAX_BYTES {
             return Err("This request is too large for the phone.");
         }
@@ -330,7 +345,7 @@ impl Request {
             own_safe,
         };
         let body = match kind {
-            0x01..=0x07 => management(kind, &mut r, &place, now)?,
+            0x01..=0x07 | 0x09 => management(kind, &mut r, &place, now)?,
             0x10..=0x12 => vote(kind, &mut r, &place)?,
             _ => return Err("This request needs a newer app."),
         };
@@ -353,7 +368,7 @@ impl Request {
         };
         let needs = matches!(
             action,
-            Management::Rotate { .. } | Management::Grant(Grant { holder: Holder::Phone, .. })
+            Management::Rotate { .. } | Management::Enrol(_) | Management::Grant(Grant { holder: Holder::Phone, .. })
         );
         if needs != made.is_some() || made.is_some_and(|m| m == ZERO || m == by.key || m == self.genesis) {
             return Err("The phone's key for this request is missing or already in use.");
@@ -407,6 +422,9 @@ impl Request {
                 }
                 out
             }
+            Management::Enrol(g) => {
+                vec![(2, edit(g.row, g.head, g.profile, made.unwrap(), g.scope, g.rights))]
+            }
             Management::Configure { profile, enable } => {
                 vec![(0, [profile.id(), word_u64(*enable as u64), end].concat())]
             }
@@ -435,11 +453,42 @@ impl Request {
             .collect()
     }
 
+    /// The key that a Grant or an Enrol request is about, and the manager it names.
+    fn key(&self) -> Result<(&Authority, &Grant)> {
+        match &self.body {
+            Body::Management { by, action: Management::Grant(g) | Management::Enrol(g), .. } => Ok((by, g)),
+            _ => Err("Only a grant registers a payment key."),
+        }
+    }
+
+    /// What identifies a key that a device made for a request, so that it finds the key again:
+    /// everything about the grant except its deadline, whether the retirement is still due and
+    /// whether the key's type is still to be allowed.
+    pub fn place(&self) -> Result<Word> {
+        let (by, g) = self.key()?;
+        let head = g.effective()?;
+        // The first key type isn't named, so that the keys an earlier version made keep their place.
+        let code = [g.profile.code()];
+        let named: &[u8] = if g.profile == Profile::LeanSphincsF { &[] } else { &code };
+        Ok(keccak256_parts(&[
+            b"Winterlock.phone.key.v1",
+            &self.chain.to_be_bytes(),
+            &self.owner,
+            &by.plan,
+            &by.stamp,
+            &g.row.to_be_bytes(),
+            &g.scope,
+            &[g.rights],
+            &head.digest,
+            &head.epoch.to_be_bytes(),
+            &head.writes.to_be_bytes(),
+            named,
+        ]))
+    }
+
     /// The registration that a grant to `material` writes. A vote must name exactly this stamp.
     pub fn registration(&self, material: Word) -> Result<Word> {
-        let Body::Management { by, action: Management::Grant(g), .. } = &self.body else {
-            return Err("Only a grant registers a payment key.");
-        };
+        let (by, g) = self.key()?;
         let head = g.effective()?;
         let row = U256::from_u128(g.row).0;
         let hash = |words: &[Word]| keccak256(words.as_flattened());
@@ -518,7 +567,7 @@ impl Place {
         if *safe == NONE || *safe == self.owner {
             return Err("Invalid Safe address.");
         }
-        if row == DEVICE {
+        if pays_own_safe(row) {
             if !self.is_own(safe) {
                 return Err("That address isn't this wallet's own Safe.");
             }
@@ -529,9 +578,21 @@ impl Place {
         }
         Ok(())
     }
+
+    /// The rules for a payment key, whoever holds it and whoever reads the request.
+    fn check_payment_key(&self, g: &Grant) -> Result<()> {
+        self.check_scope(g.row, &g.scope)?;
+        if !g.profile.pays() {
+            return Err("A payment key can't have that key type.");
+        }
+        if g.rights != if pays_own_safe(g.row) { 24 } else { 8 } {
+            return Err("These rights don't fit a payment key.");
+        }
+        Ok(())
+    }
 }
 
-fn management(kind: u8, r: &mut Reader<'_>, place: &Place, now: u64) -> Result<Body> {
+fn management(kind: u8, r: &mut Reader<'_>, place: &Place, now: Option<u64>) -> Result<Body> {
     let by = Authority {
         plan: r.nonzero()?,
         stamp: r.nonzero()?,
@@ -556,6 +617,7 @@ fn management(kind: u8, r: &mut Reader<'_>, place: &Place, now: u64) -> Result<B
                 0 => Holder::Phone,
                 1 => Holder::Computer,
                 2 => Holder::Guardian,
+                3 => Holder::OtherDevice,
                 _ => return Err(DAMAGED),
             };
             let (profile, row, head) = (Profile::of(r.byte()?)?, u128::from_be_bytes(r.fixed()?), r.head()?);
@@ -584,17 +646,11 @@ fn management(kind: u8, r: &mut Reader<'_>, place: &Place, now: u64) -> Result<B
                     return Err("A guardian can only get the right to recover.");
                 }
             } else {
-                place.check_scope(g.row, &g.scope)?;
-                if !g.profile.pays() {
-                    return Err("A payment key can't have that key type.");
-                }
+                place.check_payment_key(&g)?;
                 if g.allow && g.profile == by.profile {
                     return Err("The wallet's own key type is always allowed.");
                 }
-                if g.rights != if g.row == DEVICE { 24 } else { 8 } {
-                    return Err("These rights don't fit a payment key.");
-                }
-                if g.retire && g.row != DEVICE {
+                if g.retire && !pays_own_safe(g.row) {
                     return Err("Only a new key for this wallet's own Safe can replace the old ones.");
                 }
             }
@@ -630,6 +686,21 @@ fn management(kind: u8, r: &mut Reader<'_>, place: &Place, now: u64) -> Result<B
             }
             Management::Release(s)
         }
+        0x09 => {
+            let g = Grant {
+                holder: Holder::Phone,
+                profile: Profile::of(r.byte()?)?,
+                row: u128::from_be_bytes(r.fixed()?),
+                head: r.head()?,
+                retire: false,
+                allow: false,
+                material: ZERO,
+                scope: r.fixed()?,
+                rights: r.byte()?,
+            };
+            place.check_payment_key(&g)?;
+            Management::Enrol(g)
+        }
         _ => {
             let s = successor(r)?;
             if s.material != by.key || s.profile != by.profile {
@@ -639,6 +710,14 @@ fn management(kind: u8, r: &mut Reader<'_>, place: &Place, now: u64) -> Result<B
         }
     };
     let deadline = r.u64()?;
+    let Some(now) = now else {
+        // The possession proof counts only with the manager's grant for the same deadline.
+        return if matches!(action, Management::Enrol(_)) {
+            Ok(Body::Management { by, action, deadline })
+        } else {
+            Err("This device has no clock, so it can't approve that.")
+        };
+    };
     if deadline <= now {
         return Err("This request has expired. Make a new one, or check this phone's clock.");
     }
@@ -658,7 +737,7 @@ fn vote(kind: u8, r: &mut Reader<'_>, place: &Place) -> Result<Body> {
         return Err("The site's name is too long.");
     }
     place.check_scope(row, &safe)?;
-    if kind != 0x10 && row != DEVICE {
+    if kind != 0x10 && !pays_own_safe(row) {
         return Err("A shared Safe's payment key doesn't sign messages.");
     }
     let bytes = r.bytes()?;

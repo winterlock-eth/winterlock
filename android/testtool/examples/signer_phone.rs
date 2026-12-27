@@ -71,7 +71,7 @@ fn run() -> Result<(), String> {
     // the app's order: review, record, keep the record, then sign
     let review = wallet_review(old.clone(), request.clone(), now).map_err(text)?;
     fs::write(dir.join("warnings"), review.warnings.join("\n")).map_err(text)?;
-    let parsed = Request::parse(&request, now)?;
+    let parsed = Request::parse(&request, Some(now))?;
     fs::write(dir.join("safe"), parsed.own_safe.map_or(String::new(), |a| checksummed(&a))).map_err(text)?;
     let papers = papers(dir);
     let open = |paper: &PathBuf| Manager::new(fs::read(paper).map_err(text)?).map_err(text);
