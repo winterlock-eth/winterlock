@@ -94,12 +94,13 @@ The phone refuses to retire group 0 or to disable the current manager's profile.
 A board holds payment keys and no recovery words, so it can't grant its own key. Pairing it takes two requests with the same deadline, plan, stamp, head, row, scope, rights and profile:
 
 1. Kind `09` to the device. It makes a key for that place, stores it, shows its check code and answers with the material and the possession proof.
-2. Kind `01` with holder `3` and that material to whoever has the words. The reply has the grant proof, and the retirement and configure proofs if asked. On a phone, the person compares the key with the one on the device's screen.
+2. Kind `01` with holder `3` and that material to whoever has the words. The reply has the grant proof, and the retirement and configure proofs if asked. On a phone, the person compares the key's check code with the one on the device's screen.
 
 The chain needs both proofs. A possession proof alone gives nobody anything, and it counts only with a grant for the same deadline.
 
 - The head in kind `09` is the one the grant writes on. After a retirement, that is the empty head of the next epoch.
 - The rows, scopes, rights and profiles are those of a grant. The device finds its key again by the same place, so a repeated request with a new deadline gives the same key.
+- The check code is eight words of the BIP-39 English list, from a hash of the material (`check_code` in `core/src/leansphincs160.rs`, vectors in `core/tests/vectors/key_check_code.json`). It isn't secret and isn't a recovery phrase.
 - The computer says who holds a key, and nothing on chain records it. So holder `3` warns as strongly as holder `1`, and only the comparison shows that the key is the device's.
 - A phone refuses kind `09`. If it has the words, kind `01` with holder `0` does the same in one request.
 

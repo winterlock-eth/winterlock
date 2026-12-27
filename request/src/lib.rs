@@ -325,7 +325,7 @@ impl Request {
     /// signs the same one, and checks it.
     pub fn parse(bytes: &[u8], now: Option<u64>) -> Result<Self> {
         if bytes.len() > MAX_BYTES {
-            return Err("This request is too large for the phone.");
+            return Err("This request is too large for this device.");
         }
         let mut r = Reader(bytes);
         if r.take(4)? != b"WLQ1" {
@@ -372,7 +372,7 @@ impl Request {
             Management::Rotate { .. } | Management::Enrol(_) | Management::Grant(Grant { holder: Holder::Phone, .. })
         );
         if needs != made.is_some() || made.is_some_and(|m| m == ZERO || m == by.key || m == self.genesis) {
-            return Err("The phone's key for this request is missing or already in use.");
+            return Err("The key for this request is missing or already in use.");
         }
         let end = word_u64(deadline);
         let edit = |row, head: Head, profile: Profile, material, scope, rights: u8| {
@@ -720,10 +720,10 @@ fn management(kind: u8, r: &mut Reader<'_>, place: &Place, now: Option<u64>) -> 
         };
     };
     if deadline <= now {
-        return Err("This request has expired. Make a new one, or check this phone's clock.");
+        return Err("This request has expired. Make a new one, or check this device's clock.");
     }
     if deadline > now.saturating_add(DEADLINE_AHEAD) {
-        return Err("This request's deadline is too far ahead. Check this phone's clock.");
+        return Err("This request's deadline is too far ahead. Check this device's clock.");
     }
     Ok(Body::Management { by, action, deadline })
 }
@@ -779,7 +779,7 @@ pub fn token_transfer(tx: &SafeTx) -> Option<(Address, U256)> {
 
 pub fn check_transaction(tx: &SafeTx, owner: &Address, safe: &Address) -> Result<()> {
     if tx.operation != Operation::Call {
-        return Err("This would run another contract's code as the Safe. The phone never signs that.");
+        return Err("This would run another contract's code as the Safe. This device never signs that.");
     }
     let cancel = is_cancel(tx, safe);
     if tx.to == *safe && !cancel {
@@ -813,7 +813,7 @@ pub fn check_transaction(tx: &SafeTx, owner: &Address, safe: &Address) -> Result
         || [NONE, *safe, *owner].contains(&tx.refund_receiver)
         || refund(tx).is_none()
     {
-        return Err("The phone signs only an ETH network fee with a named receiver.");
+        return Err("This device signs only an ETH network fee with a named receiver.");
     }
     Ok(())
 }

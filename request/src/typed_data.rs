@@ -200,7 +200,7 @@ impl Walk<'_> {
     fn line(&mut self, path: &str, kind: &str, value: String, size: usize) -> Result<(), Refusal> {
         self.shown += path.len() + kind.len() + size;
         if self.shown > MAX_SHOWN {
-            return Err("This typed message is too long to review on the phone.");
+            return Err("This typed message is too long to review on this device.");
         }
         self.lines.push(Line { path: path.into(), kind: kind.into(), value });
         Ok(())
@@ -287,7 +287,7 @@ pub fn review(json: &[u8], chain: u64, accounts: &[Address]) -> Result<Reviewed,
     let types = types(get("types")?)?;
     let primary = get("primaryType")?.as_str().ok_or(UNREADABLE)?;
     if matches!(primary, "SafeTx" | "SafeMessage" | "SafeOp" | "EIP712Domain") {
-        return Err("This message could count as another Safe's approval. The phone never signs it.");
+        return Err("This message could count as another Safe's approval. This device never signs it.");
     }
     if !types.contains_key(primary) {
         return Err(UNREADABLE);
@@ -295,7 +295,7 @@ pub fn review(json: &[u8], chain: u64, accounts: &[Address]) -> Result<Reviewed,
     let (domain, message) = (get("domain")?, get("message")?);
     let pretty = serde_json::to_string_pretty(message).map_err(|_| UNREADABLE)?;
     if pretty.encode_utf16().count() > MAX_PRETTY {
-        return Err("This typed message is too long to review on the phone.");
+        return Err("This typed message is too long to review on this device.");
     }
     let fields = types.get("EIP712Domain").ok_or(UNREADABLE)?;
     check_domain(fields, domain.as_object().ok_or(UNREADABLE)?, chain, accounts)?;

@@ -9,7 +9,7 @@ use winterlock_admin::{
 };
 use std::sync::{Arc, LazyLock};
 use winterlock_core::{
-    U256, keccak::keccak256, leansphincs_f::verify, leansphincs160::verify_proof, leansphincs160_budget::DEVICE_LIMIT, safe::SafeTx, slip28,
+    U256, keccak::keccak256, leansphincs_f::verify, leansphincs160::{check_code, verify_proof}, leansphincs160_budget::DEVICE_LIMIT, safe::SafeTx, slip28,
 };
 
 const CHAIN: u64 = 11_155_111;
@@ -612,10 +612,18 @@ fn a_payment_key_of_another_device() {
     assert_eq!(review.title, "Let another device pay");
     assert!(review.needs_words && review.confirm_twice && !review.own_payment_key);
     assert!(review.warnings.iter().any(|w| w.contains("without asking this phone")));
-    assert!(review.warnings.iter().any(|w| w.contains("Compare the key")));
+    assert!(review.warnings.iter().any(|w| w.contains("Compare the check code")));
     let line = |label: &str| review.lines.iter().find(|l| l.label == label).map(|l| l.value.as_str());
     assert_eq!(line("Key"), Some(format!("0x{}", "06".repeat(32)).as_str()));
     assert_eq!(line("Key type"), Some("leanSPHINCS:160-v1"));
+    // The same words as on the other device (core/tests/vectors/key_check_code.json has others).
+    assert_eq!(line("Check code"), Some(check_code(&made).join(" ").as_str()));
+    // Only for a key to compare: the computer shows none, and this phone's own key isn't made yet.
+    let computer = f.manage(1, &[&[1, L160], &DEVICE.to_be_bytes(), &[0; 48], &[2], &made, &f.safe, &[24]], NOW + 3600);
+    for request in [computer, f.grant_of(L160, DEVICE, f.safe, 0, false, NOW + 3600)] {
+        let review = wallet_review(f.state.clone(), request, NOW).unwrap();
+        assert!(review.lines.iter().all(|l| l.label != "Check code"));
+    }
     // The key, the grant and the permission for its type. No possession: that is the other device's.
     let parts = f.approve_cut(&own, true, 0, &[32, PROOF, PROOF]);
     assert_eq!(parts[0], made);
