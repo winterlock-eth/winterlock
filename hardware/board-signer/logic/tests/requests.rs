@@ -138,7 +138,7 @@ fn refused_vectors_are_refused_for_their_reason() {
                     .iter()
                     .any(|p| p[0].starts_with("Valid until"))
             );
-            request(&mut b, ty::CANCEL, 10, &[]);
+            cancel(&mut b, 10);
             late += 1;
             continue;
         }
@@ -206,7 +206,7 @@ fn a_repeated_enrolment_gives_the_same_key() {
     // the same request: the same bytes, and nothing is written
     ask(&mut b, 3, &e.bytes());
     assert_eq!(text(&b)[0], "Same key again [1/6]");
-    request(&mut b, ty::CANCEL, 4, &[]);
+    cancel(&mut b, 4);
     assert_eq!(approve(&mut b, 5, &e.bytes()).unwrap(), first);
     assert_eq!((b.store().keys().len(), b.store().usage().0), (1, used));
     // a new date: the same key and another statement, which is one record
@@ -289,6 +289,82 @@ fn a_vote_must_match_its_key_in_everything() {
         assert_eq!(refuses(&mut b, &other), (REFUSED, NO_KEY.into()), "{what}");
     }
     sign(&mut b, 2, &raw);
+}
+
+/// A Safe that has a key already: the board says so, and which key this one would be.
+#[test]
+fn a_further_key_for_the_same_safe_says_so() {
+    let e = |i: u8| Enrol {
+        plan: [0x91 + i; 32],
+        ..Default::default()
+    };
+    let binding = |i: u8, safe: [u8; 20]| Binding {
+        place: Request::parse(&e(i).bytes(), None)
+            .unwrap()
+            .place()
+            .unwrap(),
+        safe,
+        ..bound(&Enrol::default().vote([i + 1; 32]).pay(1))
+    };
+    // one key for another Safe, one for this one
+    let mut b = boot(Shared::from(flash_for(&[
+        binding(7, SHARED),
+        binding(8, SAFE),
+    ])));
+    unlock(&mut b);
+    let says = "One more key / This board already / has a key for this / Safe.";
+    let own = pages_of(&mut b, &e(0).bytes());
+    assert_eq!(own[1], says);
+    assert_eq!(
+        own.last().unwrap(),
+        "Make the key? / Key 3 of 4 / Sepolia / Takes about 30 s."
+    );
+    cancel(&mut b, 3);
+    b.platform.sent.clear();
+    // another network, or another Safe: no such page
+    for e in [
+        Enrol {
+            chain: 84_532,
+            ..e(0)
+        },
+        Enrol {
+            scope: [0x5B; 20],
+            ..Enrol::shared()
+        },
+    ] {
+        let pages = pages_of(&mut b, &e.bytes());
+        assert!(!pages.iter().any(|p| p == says) && pages.last().unwrap().contains("Key 3 of 4"));
+        cancel(&mut b, 3);
+        b.platform.sent.clear();
+    }
+    // the same place again: which key it is, and that nothing new is made
+    let first = approve(&mut b, 4, &e(0).bytes()).unwrap();
+    let again = pages_of(&mut b, &e(0).bytes());
+    assert!(again[0].starts_with("Same key again / ") && again[1] == says);
+    assert_eq!(
+        again.last().unwrap(),
+        "Prove it again? / Key 3 of 4 / Sepolia"
+    );
+    cancel(&mut b, 5);
+    assert_eq!(material(&first), b.store().keys()[2].material());
+}
+
+/// What can't be registered or proved is refused before the user is asked and a key is made.
+#[test]
+fn an_enrolment_that_cannot_be_registered_is_refused_at_once() {
+    let mut b = boot(Shared::from(empty_flash()));
+    unlock(&mut b);
+    let mut raw = Enrol::default().bytes();
+    // the head is at 159: a digest, the epoch, and the count of writes at its end
+    raw[159] = 1;
+    raw[159 + 40..159 + 48].fill(0xFF);
+    assert!(
+        Request::parse(&raw, None).is_ok(),
+        "a request like any other"
+    );
+    assert_eq!(refuses(&mut b, &raw).0, REFUSED);
+    raw[159 + 47] = 0xFE;
+    approve(&mut b, 3, &raw).unwrap();
 }
 
 #[test]
@@ -419,6 +495,8 @@ fn pages_of(b: &mut TestBoard, raw: &[u8]) -> Vec<String> {
     pages.into_iter().enumerate().map(bare).collect()
 }
 
+/// Under an amount that leaves room for it.
+const VALID: &str = "Nonce 7 / Approved payments / stay valid.";
 const FROM: &str =
     "From Safe / 0x64D0 59a3 fBbe 61D5 / 6C96 24cA C425 FC8c / 13ec 5eD2 / Your own Safe";
 
@@ -426,10 +504,15 @@ const FROM: &str =
 fn the_pages_of_a_payment() {
     let own = Enrol::default().vote([3; 32]);
     let to = "To / 0x1111 1111 1111 1111 / 1111 1111 1111 1111 / 1111 1111";
-    let sign = "Sign it? / Sepolia / Nonce 7 / No network fee";
+    let sign = "Send it? / 0.5 ETH / Nonce 7 / Sepolia / No network fee";
     assert_eq!(
         shown(&own.pay(7)),
-        ["Send test ETH / 0.5 ETH", to, FROM, sign]
+        [
+            &format!("Send test ETH / 0.5 ETH / {VALID}"),
+            to,
+            FROM,
+            sign
+        ]
     );
     // the network fee, the site's name, and a nonce as long as one can be
     let vote = Vote {
@@ -447,15 +530,15 @@ fn the_pages_of_a_payment() {
     assert_eq!(
         shown(&vote.tx(&tx)),
         [
-            "Send test ETH / 0.000000000000000001 / ETH",
+            "Send test ETH / 0.000000000000000001 / ETH / #18446744073709551615",
             to,
             "Network fee / About / 0.00000000000021 / test ETH at most, / paid from the Safe.",
             "Network fee / The final fee can / differ. A failed / payment can still / cost a fee.",
             "Gas, 1 wei each / Call gas / 60000 / Base gas / 150000",
             "Fee receiver / 0x2222 2222 2222 2222 / 2222 2222 2222 2222 / 2222 2222",
             FROM,
-            "Site / The computer says: / b\\u{fc}cher.example / says: pay / now",
-            "Sign it? / Arbitrum Sepolia / Nonce / 18446744073709551615 / With a network fee",
+            "Site / The computer says: / b\\u{fc}cher.example / says: pay\\n / now",
+            "Send it? / 0.000000000000000001 / ETH / #18446744073709551615 / Arbitrum Sepolia",
         ]
     );
     // a shared Safe
@@ -475,9 +558,16 @@ fn the_pages_of_a_payment() {
     });
     let text = [
         "Cancel / A zero-value call to / the Safe can replace / a pending transaction / at this nonce. The",
-        "Cancel / network decides which / executes.",
+        "Cancel / network decides which / executes. / Nonce 7",
     ];
+    let sign = "Cancel it? / No amount / Nonce 7 / Sepolia / No network fee";
     assert_eq!(shown(&cancel), [text[0], text[1], FROM, sign]);
+    // an amount that the last page can't repeat in two lines is no payment
+    let mut raw = own.pay(7);
+    let value = raw.len() - 221 + 20;
+    raw[value..value + 32].fill(0xFF);
+    let (code, why) = refuses(&mut board_for(&raw), &raw);
+    assert!(code == REFUSED && why.contains("can't show all"), "{why}");
 }
 
 #[test]
@@ -489,11 +579,11 @@ fn the_pages_of_a_token_payment() {
     assert_eq!(
         listed,
         [
-            "Send test token / 2.5 USDC",
+            &format!("Send test token / 2.5 USDC / {VALID}"),
             &format!("To / {to}"),
             "Token / 0x1c7D 4B19 6Cb0 C7B0 / 1d74 3Fbc 6116 a902 / 379C 7238 / On this board's list",
             FROM,
-            "Sign it? / Sepolia / Nonce 7 / No network fee",
+            "Send it? / 2.5 USDC / Nonce 7 / Sepolia / No network fee",
         ]
     );
     // the same contract on another network isn't on the list, and neither is another contract: the
@@ -519,13 +609,14 @@ fn the_pages_of_a_token_payment() {
                 &format!("Token contract / {contract}"),
                 &format!("Token recipient / {to}"),
                 "Raw token units / 340282366920938463463 / 374607431768211455",
-                "Sends test ETH / 0 ETH",
+                &format!("Sends test ETH / 0 ETH / {VALID}"),
                 "Selector / 0xa9059cbb / Calldata: / 68 bytes",
             ]
         );
         assert!(
             pages[7].starts_with("Calldata hash / ") && pages[9].starts_with("Unverified call / ")
         );
+        assert!(pages[10].starts_with("Sign the call? / Contract call / Nonce 7 / "));
         assert_eq!(pages.len(), 11);
     }
 }
@@ -553,7 +644,7 @@ fn the_pages_of_a_call() {
             "Contract call / The board can't tell / what this call does. / An unverified call / can move assets or",
             "Contract call / grant access, even if / it sends zero ETH.",
             "Call target / 0x1111 1111 1111 1111 / 1111 1111 1111 1111 / 1111 1111",
-            "Sends test ETH / 0.000000000000000005 / ETH",
+            "Sends test ETH / 0.000000000000000005 / ETH / Nonce 7",
             "Selector / 0xdeadbeef / Calldata: / 5 bytes",
             &format!(
                 "Calldata hash / {} / {} / {} / {}",
@@ -564,7 +655,7 @@ fn the_pages_of_a_call() {
             ),
             FROM,
             "Unverified call / Sign only if you / verified the target / and the calldata hash / independently.",
-            "Sign it? / Sepolia / Nonce 7 / No network fee",
+            "Sign the call? / 0.000000000000000005 / ETH / Nonce 7 / Sepolia",
         ]
     );
     // selectors that hand out rights, and data too short for one
@@ -623,7 +714,7 @@ fn a_call_is_approved_twice() {
     b.button(Both);
     assert_eq!(
         (title(&b), b.store().keys()[0].budget.count),
-        ("Sign it?", 0)
+        ("Sign the call?", 0)
     );
     b.button(Both);
     assert_eq!(
@@ -639,26 +730,30 @@ fn the_pages_of_a_message() {
         ..Enrol::default().vote([3; 32])
     };
     let safe = FROM.replace("From Safe", "For Safe");
-    let site = "Site / The computer says: / example.org";
     let text = "Sign in to example.org and agree to the terms of use\n\nNonce: 1\nA\nB";
     assert_eq!(
         shown(&own.message(text.as_bytes())),
         [
-            "Sign message / 66 bytes of text.",
-            "Message / Sign in to / example.org and agree / to the terms of use / ",
-            "Message / Nonce: 1 / A / B",
+            "Sign message / 66 bytes of text. / \\n ends a line.",
+            "Message / Sign in to / example.org and agree / to the terms of use\\n / \\n",
+            "Message / Nonce: 1\\n / A\\n / B",
             &safe,
-            site,
-            "Sign it? / Sepolia / Message, 66 bytes",
+            "Site / The computer says: / example.org",
+            "Sign message? / Message, 66 bytes / Sepolia",
         ]
     );
-    // characters that the display doesn't have, as codes
-    let pages = shown(&own.message("Gr\u{fc}\u{df}e \u{1f44b} \\".as_bytes()));
+    // every kind of mark: characters that the display doesn't have, a long word, a hidden space
+    let text = "Gr\u{fc}\u{df}e \u{1f44b} \\ https://example.org/a/long/path \nok";
+    let pages = shown(&own.message(text.as_bytes()));
     assert_eq!(
-        pages[0],
-        "Sign message / 14 bytes of text. / Some characters are / shown as codes, like / \\u{fc}."
+        pages[..4],
+        [
+            "Sign message / 50 bytes of text. / \\n ends a line. / \\ joins two lines. / \\u{..} is a character",
+            "Sign message / by its number.",
+            "Message / Gr\\u{fc}\\u{df}e / \\u{1f44b} \\\\ / https://example.org/\\ / a/long/path\\u{20}\\n",
+            "Message / ok",
+        ]
     );
-    assert_eq!(pages[1], "Message / Gr\\u{fc}\\u{df}e / \\u{1f44b} \\\\");
     // bytes that aren't text, as hex and with a second approval
     let raw = own.message(&[0xFF, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     let pages = shown(&raw);
@@ -666,11 +761,12 @@ fn the_pages_of_a_message() {
     assert!(pages[4].starts_with("Not readable / This message isn't / readable text. Sign"));
     // the longest ones: each is shown whole, and fits (the bench checks every screen)
     for (message, pages) in [
-        (vec![b'\n'; 2000], 501 + 4),
-        (vec![b'x'; 2000], 24 + 4),
-        (vec![0; 2000], 120 + 4),
+        (vec![b'\n'; 2000], 500 + 4),
+        (vec![b'x'; 2000], 25 + 4),
+        (vec![b' '; 2000], 167 + 4),
+        (vec![0; 2000], 125 + 4),
         (vec![0xFF; 2000], 63 + 5),
-        ("\u{430}".repeat(1000).into_bytes(), 84 + 4),
+        ("\u{430}".repeat(1000).into_bytes(), 125 + 4),
     ] {
         assert_eq!(
             shown(&own.message(&message)).len(),
@@ -681,13 +777,53 @@ fn the_pages_of_a_message() {
     }
 }
 
+/// Different messages never give the same pages (review.rs reads random texts back from theirs).
+#[test]
+fn no_two_messages_look_the_same() {
+    let (flash, stamp) = ready_flash();
+    let mut b = boot(Shared::from(flash));
+    unlock(&mut b);
+    let vote = Enrol::default().vote(stamp);
+    let mut seen = std::collections::HashMap::new();
+    for text in [
+        "Sign in to example.org",
+        "Sign in to\nexample.org",
+        "Sign in to example.org\n",
+        "Sign in to example.org ",
+        "Sign in to  example.org",
+        "Sign in to\\nexample.org",
+        "a \nb",
+        "a\n b",
+        "a\nb",
+        "a\\ b",
+        "pay 1  000",
+        "pay 1 000 ",
+        "pay 1 000",
+        "\u{fc}",
+        "\\u{fc}",
+        "u{fc}",
+    ] {
+        ask(&mut b, 2, &vote.message(text.as_bytes()));
+        // the message's own pages, without the number of bytes
+        let pages: Vec<_> = read_pages(&mut b)
+            .into_iter()
+            .filter(|p| p[0].starts_with("Message"))
+            .collect();
+        cancel(&mut b, 3);
+        if let Some(other) = seen.insert(pages.clone(), text) {
+            panic!("{text:?} looks like {other:?}: {pages:?}");
+        }
+    }
+}
+
 #[test]
 fn the_pages_of_an_enrolment() {
     let mut b = boot(Shared::from(empty_flash()));
     unlock(&mut b);
     let kind = "Key type / leanSPHINCS:160-v1 / Experimental: tested, / not proved.";
-    let until = "Valid until / 2027-01-15 09:00 UTC / This board has no / clock and can't check / the date.";
-    let last = "Go on? / Sepolia / Takes about 30 s.";
+    let until =
+        "Valid until / 2027-01-15 / 09:00:00 UTC / The board can't check / it: it has no clock.";
+    let last = "Make the key? / Key 1 of 4 / Sepolia / Takes about 30 s.";
     let own = pages_of(&mut b, &Enrol::default().bytes());
     assert_eq!(
         own,
@@ -700,7 +836,7 @@ fn the_pages_of_an_enrolment() {
             last,
         ]
     );
-    request(&mut b, ty::CANCEL, 9, &[]);
+    cancel(&mut b, 9);
     b.platform.sent.clear();
     let shared = pages_of(&mut b, &Enrol::shared().bytes());
     assert_eq!(
@@ -719,7 +855,7 @@ fn the_pages_of_an_enrolment() {
         ]
     );
     // a date that the board can't write
-    request(&mut b, ty::CANCEL, 9, &[]);
+    cancel(&mut b, 9);
     b.platform.sent.clear();
     let never = Enrol {
         deadline: u64::MAX,

@@ -19,7 +19,7 @@ use winterlock_core::{
     flat_owner::{Address, Word},
     hex,
     leansphincs_f::{DEFAULT_KEPT_LEVEL, Key},
-    leansphincs160::{self, key_material},
+    leansphincs160::{self, check_code, key_material},
     leansphincs160_budget::{self, Step},
     safe::Account,
     slip28,
@@ -906,7 +906,7 @@ fn show_management(out: &mut Show, w: &Wallet, r: &Request, action: &Management)
                     } else {
                         "After this, whoever has that key can approve payments of this shared Safe without asking this phone."
                     });
-                    out.warn("Compare the key below with the one on the other device's screen. If they differ, don't approve.");
+                    out.warn("Compare the check code below with the one on the other device's screen. If a word differs, don't approve.");
                 }
                 Holder::Guardian => {
                     out.0.title = "Add a guardian".into();
@@ -919,6 +919,10 @@ fn show_management(out: &mut Show, w: &Wallet, r: &Request, action: &Management)
                 if g.profile != Profile::LeanSphincsF {
                     out.line("Key type", type_name(g.profile));
                 }
+            }
+            if g.holder == Holder::OtherDevice {
+                // The words that device shows for the key. Unlike a recovery phrase, they are public.
+                out.line("Check code", check_code(&g.material).join(" "));
             }
             if g.holder != Holder::Phone {
                 out.line("Key", hex::encode0x(&g.material));

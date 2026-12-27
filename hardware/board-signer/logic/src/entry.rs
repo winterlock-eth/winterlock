@@ -1,4 +1,5 @@
-//! The PIN pad: two buttons enter the digits.
+//! The PIN pad: two buttons enter the digits. Each digit starts at a random one, so the number of
+//! presses says next to nothing about it.
 use alloc::{format, string::String, vec::Vec};
 
 pub const PIN_MIN: usize = 4;
@@ -12,7 +13,6 @@ enum PinItem {
 }
 
 /// Left and right step through the digits (then delete and done), both takes the one shown.
-#[derive(Default)]
 pub struct PinPad {
     digits: Vec<u8>,
     cur: usize,
@@ -26,10 +26,11 @@ impl Drop for PinPad {
 }
 
 impl PinPad {
-    pub fn new() -> Self {
+    /// `start` (0 to 9) is the digit shown first.
+    pub fn new(start: u8) -> Self {
         PinPad {
             digits: Vec::with_capacity(PIN_MAX),
-            cur: 0,
+            cur: start as usize % 10,
         }
     }
 
@@ -59,8 +60,8 @@ impl PinPad {
         self.cur = ((self.cur as isize + by.rem_euclid(n)).rem_euclid(n)) as usize;
     }
 
-    /// Takes the item shown; returns the PIN when it is done.
-    pub fn take(&mut self) -> Option<Vec<u8>> {
+    /// Takes the item shown; returns the PIN when it is done. The next digit starts at `start`.
+    pub fn take(&mut self, start: u8) -> Option<Vec<u8>> {
         match self.item() {
             PinItem::Digit(d) => self.digits.push(d),
             PinItem::Del => {
@@ -69,11 +70,11 @@ impl PinPad {
             }
             PinItem::Done => return Some(core::mem::take(&mut self.digits)),
         }
-        // the next position starts at 0, or at done when no digit fits
+        // done, when no further digit fits
         self.cur = if self.digits.len() >= PIN_MAX {
             self.items().len() - 1
         } else {
-            0
+            start as usize % 10
         };
         None
     }
@@ -100,19 +101,31 @@ impl PinPad {
 mod tests {
     use super::*;
 
+    /// Every digit can be entered from every start, and what is shown never has a digit taken.
     #[test]
     fn pin_length_delete_and_mask() {
-        let mut pad = PinPad::new();
-        for n in 0..PIN_MAX {
-            assert_eq!(pad.items().contains(&PinItem::Done), n >= PIN_MIN);
-            pad.step(4);
-            assert_eq!(pad.take(), None);
-            assert!(!pad.shown().contains('4'));
+        for start in 0..10 {
+            let mut pad = PinPad::new(start);
+            for n in 0..PIN_MAX {
+                assert_eq!(pad.items().contains(&PinItem::Done), n >= PIN_MIN);
+                assert_eq!(pad.item(), PinItem::Digit(start));
+                while pad.item() != PinItem::Digit(4) {
+                    pad.step(1);
+                }
+                assert_eq!(pad.take(start), None);
+                assert_eq!(
+                    pad.shown().matches('4').count(),
+                    (start == 4 && n + 1 < PIN_MAX) as usize
+                );
+            }
+            assert_eq!(pad.items(), [PinItem::Del, PinItem::Done]);
+            assert_eq!(pad.item(), PinItem::Done);
+            pad.step(-1);
+            assert!(pad.take(start).is_none());
+            while pad.item() != PinItem::Done {
+                pad.step(-1);
+            }
+            assert_eq!(pad.take(start).unwrap(), [4; PIN_MAX - 1]);
         }
-        assert_eq!(pad.items(), [PinItem::Del, PinItem::Done]);
-        pad.step(-1);
-        assert!(pad.take().is_none());
-        pad.step(-1);
-        assert_eq!(pad.take().unwrap(), [4; PIN_MAX - 1]);
     }
 }

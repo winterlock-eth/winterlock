@@ -57,8 +57,14 @@ impl Album {
     }
 }
 
-/// The keys to press for the PIN, up to its "OK".
-const PIN_KEYS: [Button; 15] = [Right, Right, Both, Both, Right, Right, Both, Right, Right, Right, Right, Right, Right, Both, Left];
+/// Enters the PIN up to its "OK", which isn't taken yet.
+fn enter_digits(b: &mut TestBoard) {
+    for d in PIN {
+        step_to(b, &format!("[{d}]"));
+        b.button(Both);
+    }
+    step_to(b, "[OK]");
+}
 
 fn main() {
     let out = PathBuf::from(std::env::args_os().nth(1).unwrap_or_else(|| "../screens/all".into()));
@@ -74,12 +80,15 @@ fn main() {
     a.now("setup", &b);
     a.after("setup-pin", &mut b, &[Right]);
     a.after("pin-new", &mut b, &[Right]);
-    a.after("pin-new-4-digits", &mut b, &PIN_KEYS);
+    enter_digits(&mut b);
+    a.now("pin-new-4-digits", &b);
     a.after("pin-again", &mut b, &[Both]);
-    a.after("pins-differ", &mut b, &[&[Right][..], &PIN_KEYS, &[Both]].concat());
+    enter_pin(&mut b, WRONG);
+    a.now("pins-differ", &b);
     b.button(Right);
     enter_pin(&mut b, PIN);
-    a.after("home-without-a-key", &mut b, &[&PIN_KEYS[..], &[Both]].concat());
+    enter_pin(&mut b, PIN);
+    a.now("home-without-a-key", &b);
 
     // an enrolment
     b.platform.threads = true;
@@ -96,10 +105,13 @@ fn main() {
     press(&mut b, &[Left, Left, Left, Both]);
     let shared = Enrol::shared();
     a.pages("new-key-shared", &mut b, &shared.bytes());
-    request(&mut b, ty::CANCEL, 3, &[]);
-    ask(&mut b, 4, &Enrol::default().bytes());
-    a.now("same-key-again", &b);
+    cancel(&mut b, 3);
+    let again = Enrol { epoch: 1, ..Default::default() };
+    a.pages("one-more-key", &mut b, &again.bytes());
+    cancel(&mut b, 3);
+    a.pages("same-key-again", &mut b, &Enrol::default().bytes());
     request(&mut b, ty::CANCEL, 5, &[]);
+    a.now("cancelled", &b);
 
     // votes and their ends
     let (ready, stamp) = ready_flash();
@@ -110,10 +122,11 @@ fn main() {
     b.button(Both);
     a.working("signing", &b, "Signing");
     a.now("signed", &b);
+    b.button(Right);
     ask(&mut b, 3, &own.pay(7));
     a.after("rejected", &mut b, &[Left]);
     b.button(Right);
-    let cancelled = |b: &mut TestBoard| request(b, ty::CANCEL, 9, &[]);
+    let cancelled = |b: &mut TestBoard| cancel(b, 9);
     let fee = Tx { gas: [60_000, 150_000, 1], receiver: [0x22; 20], ..Default::default() };
     a.pages("pay-with-a-fee", &mut b, &Vote { site: "app.example.org".into(), ..own.clone() }.tx(&fee));
     cancelled(&mut b);
@@ -127,7 +140,7 @@ fn main() {
     let approval = [&[0x09, 0x5e, 0xa7, 0xb3][..], &[0; 12], &[0x22; 20], &[0xFF; 32]].concat();
     a.pages("call", &mut b, &own.tx(&Tx { value: 0, data: approval, ..Default::default() }));
     cancelled(&mut b);
-    a.pages("message", &mut b, &own.message("Sign in to example.org\nas Gr\u{fc}n\nNonce: 4217".as_bytes()));
+    a.pages("message", &mut b, &own.message("Sign in to example.org\nas Gr\u{fc}n\nhttps://example.org/a/long/path".as_bytes()));
     cancelled(&mut b);
     a.pages("message-hex", &mut b, &own.message(&[0xFF; 40]));
     cancelled(&mut b);

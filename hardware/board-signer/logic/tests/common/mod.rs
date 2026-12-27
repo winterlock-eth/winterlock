@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::sync::OnceLock;
 
 use embedded_storage::nor_flash::{ErrorType, NorFlash, ReadNorFlash};
-use winterlock_board::input::Button::{self, Both, Left, Right};
+use winterlock_board::input::Button::{self, Both, Right};
 use winterlock_board::platform::Secret;
 use winterlock_board::proto::{self, Deframer, Frame, Reader, ty};
 use winterlock_board::sim::{SimError, SimFlash};
@@ -75,13 +75,15 @@ impl NorFlash for Shared {
 
 pub struct TestPlatform {
     pub flash: Shared,
-    rng: u64,
+    pub rng: u64,
     pub sent: Vec<Frame>,
     /// Every screen shown, also those shown while the board worked.
     pub shown: Vec<Screen>,
     /// Run `both`'s jobs on two threads (as two cores would) or one after the other.
     pub threads: bool,
     pub jobs: usize,
+    /// The last 32 bytes that the board asked its generator for at once.
+    pub random32: [u8; 32],
 }
 
 impl TestPlatform {
@@ -93,6 +95,7 @@ impl TestPlatform {
             shown: Vec::new(),
             threads: false,
             jobs: 0,
+            random32: [0; 32],
         }
     }
 }
@@ -116,11 +119,14 @@ impl TestPlatform {
 
 impl Platform for TestPlatform {
     fn random(&mut self, out: &mut [u8]) {
-        for b in out {
+        for b in out.iter_mut() {
             self.rng ^= self.rng << 13;
             self.rng ^= self.rng >> 7;
             self.rng ^= self.rng << 17;
             *b = self.rng as u8;
+        }
+        if let Ok(all) = (&*out).try_into() {
+            self.random32 = all;
         }
     }
 
@@ -274,20 +280,24 @@ pub fn text(b: &TestBoard) -> Vec<String> {
     b.screen().text()
 }
 
-pub fn enter_pin(b: &mut TestBoard, pin: &[u8]) {
-    for &d in pin {
-        for _ in 0..d {
-            b.button(Right);
+/// Steps to a digit, or to "OK": the pad starts each one at a random digit.
+pub fn step_to(b: &mut TestBoard, item: &str) {
+    let shows = |b: &TestBoard| matches!(&b.screen().body, Body::Big { value, .. } if value.ends_with(item));
+    for _ in 0..12 {
+        if shows(b) {
+            return;
         }
+        b.button(Right);
+    }
+    panic!("no {item} on the pad: {:?}", text(b));
+}
+
+pub fn enter_pin(b: &mut TestBoard, pin: &[u8]) {
+    for d in pin {
+        step_to(b, &format!("[{d}]"));
         b.button(Both);
     }
-    // from 0, one step left wraps to "done"
-    b.button(Left);
-    assert!(
-        matches!(&b.screen().body, Body::Big { value, .. } if value.ends_with("[OK]")),
-        "{:?}",
-        text(b)
-    );
+    step_to(b, "[OK]");
     b.button(Both);
 }
 
@@ -578,6 +588,17 @@ pub fn ask(b: &mut TestBoard, id: u16, bytes: &[u8]) {
     } else {
         request(b, ty::SIGN, id, bytes);
     }
+}
+
+/// The computer gives up the review on the screen, and the user leaves the screen that says so.
+pub fn cancel(b: &mut TestBoard, id: u16) {
+    request(b, ty::CANCEL, id, &[]);
+    assert_eq!(
+        (title(b), answer(b, id).unwrap().ty),
+        ("Cancelled", ty::A_DONE)
+    );
+    b.button(Both);
+    assert_eq!(title(b), "Winterlock");
 }
 
 /// The pages of the review on the screen, read by pressing through it, up to the last one. Both

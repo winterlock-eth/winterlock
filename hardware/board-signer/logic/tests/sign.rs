@@ -124,31 +124,47 @@ fn a_review_signs_only_when_its_last_page_is_confirmed() {
         ("Rejected", Code::Rejected as u8)
     );
     b.button(Right);
-    // cancelled by the app on the last page: the hold that follows signs nothing
+    // cancelled by the app on the last page: the hold that follows signs nothing, and only a hold
+    // leaves the screen that says so
     ask(&mut b, 4, &vote.pay(1));
     read_pages(&mut b);
     request(&mut b, ty::CANCEL, 5, &[]);
-    b.button(Both);
     assert_eq!(
         (title(&b), error(&b, 4).0),
-        ("Winterlock", Code::Cancelled as u8)
+        ("Cancelled", Code::Cancelled as u8)
     );
+    press(&mut b, &[Right, Left, Right]);
+    assert_eq!((status(&mut b).busy, title(&b)), (1, "Cancelled"));
+    b.button(Both);
+    assert_eq!((status(&mut b).busy, title(&b)), (0, "Winterlock"));
     // on the last page a press of the right button isn't an approval
     ask(&mut b, 6, &vote.pay(1));
     read_pages(&mut b);
     b.button(Right);
     assert_eq!(
         (title(&b), b.platform.flash.ops(), counts(&b)),
-        ("Sign it?", ops, vec![0])
+        ("Send it?", ops, vec![0])
     );
     assert!(b.platform.sent.iter().all(|f| f.ty != ty::A_REPLY));
     b.button(Both);
-    // what was signed stays on the screen
+    // what was signed stays on the screen until the user leaves it
     assert_eq!(
         text(&b),
-        ["Signed", "Send test ETH", "0.5 ETH", " | next >"]
+        [
+            "Signed",
+            "0.5 ETH",
+            "Nonce 1",
+            "Sepolia",
+            "No network fee",
+            " | next >"
+        ]
     );
-    assert_eq!(counts(&b), [1]);
+    assert_eq!(
+        (counts(&b), approve(&mut b, 7, &vote.pay(2)).unwrap_err().0),
+        (vec![1], Code::Busy as u8)
+    );
+    b.button(Right);
+    sign(&mut b, 8, &vote.pay(2));
 }
 
 /// Two keys: a budget of their own, and each signs its own place's votes.

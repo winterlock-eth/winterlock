@@ -6,7 +6,7 @@ const { VirtualBoard } = require(resolve(process.argv[2]))
 const vectors = require('../logic/tests/vectors/frames.json')
 const packet = type => Buffer.from(vectors.frames.find(f => f.type === type).frame, 'hex')
 const [STATUS, SETUP, CANCEL, SIGN, ENROL] = [0x01, 0x02, 0x08, 0x10, 0x11]
-const [LEFT, RIGHT, BOTH] = [1, 2, 3]
+const [RIGHT, BOTH] = [2, 3]
 const sent = []
 const host = {
   send(bytes) { sent.push(Buffer.from(bytes)) },
@@ -35,13 +35,12 @@ function start() {
   return { board, state: boot[14 + boot[13]] }
 }
 
+// each digit starts at a random one
 function pin(board) {
-  for (const digit of [2, 0, 2, 6]) {
-    for (let i = 0; i < digit; i++) board.button(RIGHT)
+  for (const item of ['[2]', '[0]', '[2]', '[6]', '[OK]']) {
+    while (!board.text().includes(item)) board.button(RIGHT)
     board.button(BOTH)
   }
-  board.button(LEFT)
-  board.button(BOTH)
 }
 
 function refused(board, type, code) {
@@ -105,6 +104,19 @@ pin(board)
 board.receive(packet(ENROL))
 assert.match(board.text(), /Same key again/)
 assert.deepEqual(approve(board), reply)
+// the check code stays until the user has left it; then a request that the computer gives up does
+refused(board, ENROL, 4)
+board.button(RIGHT)
+board.button(RIGHT)
+board.receive(packet(ENROL))
+board.receive(packet(CANCEL))
+const [given, done] = [sent.shift(), sent.shift()]
+assert.deepEqual([given[5], given[12], done[5]], [0x8f, 9, 0x88])
+board.button(RIGHT)
+refused(board, ENROL, 4)
+assert.match(board.text(), /Cancelled/)
+board.button(BOTH)
+assert.match(board.text(), /Winterlock/)
 // a frame that names more than a board takes: the error has its id
 const head = Buffer.from(packet(STATUS).subarray(0, 12))
 head.writeUInt16BE(77, 6)

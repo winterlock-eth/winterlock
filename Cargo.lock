@@ -1481,7 +1481,7 @@ dependencies = [
 
 [[package]]
 name = "winterlock-board"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "embedded-graphics",
  "embedded-storage",
@@ -1493,7 +1493,7 @@ dependencies = [
 
 [[package]]
 name = "winterlock-board-wasm"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "embedded-storage",
  "wasm-bindgen",
