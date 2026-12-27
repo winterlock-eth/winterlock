@@ -122,6 +122,10 @@ The proof is raw. The extension builds the Safe's signature around it from the r
 | `11` personal message | the message, `bytes`, at most 2,000 | proof |
 | `12` typed data | JSON with `domain`, `types`, `primaryType` and `message`, `bytes` | proof |
 
+An approval has no deadline. A payment that the computer reports as failed can still go through until its nonce is used. If the person approves it again at the next nonce, both can be paid. Two approvals at the same nonce can't. A signing device can't see the chain, so it can't tell. It shows the nonce with the payment.
+
+For a wallet's own payments, the extension guards against this. A retry sends the same signed bytes. While a payment is open, the only other approval that the extension asks for at its nonce is a cancellation. It asks for a payment at the next nonce only once the earlier one is on chain. A false computer can skip these rules.
+
 The phone hashes a message first, as EIP-191 or EIP-712 defines. That 32-byte hash is the content of the `SafeMessage` it signs.
 
 Typed data must list `EIP712Domain` in `types`. Large integers are decimal strings. The extension normalises the site's JSON, hashes the normalised form and sends exactly that. It also hashes the site's original and refuses the request if the two differ.
