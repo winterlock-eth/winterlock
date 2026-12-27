@@ -3,31 +3,32 @@
 An ESP32 with a 128×64 OLED and two buttons that signs payments for a wallet.
 It holds payment keys of the type `leanSPHINCS:160-v1` and nothing else.
 
-**Not released, and not finished.** The board sets itself up, unlocks, shows its
-keys and erases itself. It can sign a 32-byte digest that was approved on its
-screen, but the layer that reads requests from the wallet is not built yet. No
-board has run this firmware. Both release scripts exit with an error, the
-firmware build rejects `release-image`, and the Cargo runner cannot flash a
-device. The key type is experimental: it is tested against the reference
-signer, not proved, and upstream is under audit.
+**Not released.** The board makes keys and signs payments and messages in tests
+on a computer. No board has run this firmware, and neither has an emulator. Both
+release scripts exit with an error, the firmware build rejects `release-image`,
+and the Cargo runner cannot flash a device. The key type is experimental: it is
+tested against the reference signer, not proved, and upstream is under audit.
+The board signs for three test networks only.
 
 ## What the board does
 
 The [logic](logic/src/board.rs) runs on simulated flash, in WebAssembly and in
 the ESP32 firmware. The [screens](screens/contact-sheet.png) show every step.
 
-- **Setup.** The wallet sends 32 random bytes over the [link](PROTOCOL.md). The
-  user chooses a PIN of 4 to 8 digits, twice. The board hashes its own random
-  bytes with the wallet's and makes its first key from them. It shows the key's
-  check code: eight words that the wallet shows too.
-- **No words.** The board shows no recovery words and has no recovery. It never
-  holds the wallet's words or a manager key. If it is lost, the wallet's manager
-  allows a new key on another board.
+- **Setup.** The user chooses a PIN of 4 to 8 digits, twice. The board has no
+  key yet.
+- **A key.** The wallet asks for one, for one Safe on one network. The board
+  shows what the key is for. Once this is approved, the board makes the key from
+  its own random bytes and 32 of the wallet's, and stores it. It signs a proof
+  that it has the key and shows the key's check code: eight words. The device
+  with the wallet's words shows them too, before it allows the key.
+- **Payments and messages.** The board shows the request page by page and signs
+  it once the last page is approved. The digest is recorded and read back before
+  the signature exists.
+- **No words.** The board shows no recovery words and has no recovery. If it is
+  lost, the wallet's manager allows a new key on another board.
 - **Unlock.** The PIN is asked at every start. Each try is recorded before it is
   checked. Three wrong PINs in a row erase the board.
-- **Sign.** The board shows the pages of a review. Both buttons held on the last
-  page approve it. Then the board records the digest, reads the record back,
-  signs, and only then gives the signature out.
 - **Erase** from the menu, with a confirmation. If the partition holds another
   firmware's data, the board says so and changes nothing. It erases such data
   only after two warnings, each confirmed by a hold of its own.
@@ -38,39 +39,69 @@ If the display fails, the firmware ignores the buttons.
 **What the PIN protects.** The board's buttons and its link. The flash is not
 encrypted. Whoever takes the chip and reads it has the keys.
 
-## For the layer that reads requests
+## Requests
 
-[Board](logic/src/board.rs) has three functions for it:
+The board takes the phone's request format ([protocol](../../docs/signer-protocol.md))
+through the shared crate [`winterlock-request`](../../request/src/lib.rs), without
+typed data. [requests.rs](logic/src/board/requests.rs) is the way from a frame to
+the reply, [review.rs](logic/src/review.rs) writes the pages.
 
-```rust
-pub fn review(&mut self, id: u16, statement: Statement) -> Result<(), Fail>
-pub fn take_signed(&mut self) -> Option<Released>
-pub fn add_key(&mut self, app_random: &[u8; 32]) -> Result<u8, Fail>
-```
+| Kind | What | The board |
+| --- | --- | --- |
+| `09` | A payment key on this device | Makes and stores the key, signs its possession |
+| `10` | A Safe transaction | Signs it with the key for that place |
+| `11` | A personal message | The same, for the wallet's own Safe only |
+| `12` | Typed data | Refused: the display can't show it in full |
+| Others | What a manager or a guardian signs | Refused |
 
-- `Statement` is a key's slot, the 32-byte digest and the pages that describe
-  it. The board cannot know what a digest means. That the pages describe it is
-  the calling layer's to ensure.
-- A review ends in one of two ways. The signature is at `take_signed`, in both
-  forms of the key type (the member's proof of 6,812 bytes, the signature of
-  6,772 bytes). Or the board has sent an ERROR answer to `id`.
-- A statement has at least two pages, and every page must fit the display. A
-  request can arrive while the user already holds both buttons for another
-  screen. The step to the last page needs a press of its own, so that hold
-  approves nothing.
-- `add_key` uses up a slot until the board is erased. Call it only after the
-  user approved a new key on the board.
+**What binds a key.** The key's record holds the network, the wallet's signer
+contract, the plan, the row, the Safe and the registration that its grant
+writes. A vote must name all six exactly. Otherwise the board refuses before it
+shows anything. Which rows and Safes are allowed is the crate's rule.
+
+**The same request again.** The board finds a key by the place that the request
+names, so it makes no second one, also after a power cut or with a new date. A
+repeated payment gives the same signature and uses nothing of the key's limit,
+if it was the last one.
+
+**What the pages show.** All that changes the signed digest, except what binds
+the key. A field without a page must have the one value that the board checks
+for it, or the request is refused.
+
+- **A payment:** amount, full recipient, Safe, network, nonce.
+- **A known token:** the amount in its unit, the full recipient, the token's
+  contract. The list is the phone's.
+- **An unknown token:** the raw units, the full contract and recipient, and that
+  the token is unknown. It counts as a call.
+- **A call:** that the board can't tell what it does, the full target, the value,
+  the selector, the length and the Keccak-256 hash of the data. Selectors that
+  give others rights have a warning.
+- **A network fee:** the highest expected amount, both gas numbers, the full
+  receiver.
+- **A message:** the whole text. A character that the display does not have is
+  shown as a code such as `\u{fc}`. Bytes that are not text are shown as hex.
+- **A new key:** what it may do, the full Safe, the network, the key type and the
+  date in the request. The board has no clock. It says that it can't check the
+  date.
+- **The site's name**, as what the computer says.
+
+A call and an unreadable message take two approvals, each a hold of its own.
+Every review has at least two pages. A request can arrive while the user already
+holds both buttons for another screen, and that hold approves nothing.
+
+**Less than the phone.** The board does not remember nonces. It shows the nonce,
+and it does not warn when it signed another payment with the same one.
 
 ## Keys
 
 [keys.rs](logic/src/keys.rs) makes a key by the core's rule for a key that a
 device makes itself ([core](../../core/README.md#a-devices-own-key)). The board
-stores the key's 32 bytes of entropy, its public key and its 512 kept nodes. An
-unlock makes the key again from them and compares the public key.
+stores the key's 32 bytes of entropy, its public key and its 512 kept nodes. It
+makes the key again from them before it signs, and compares the public key.
 
-The check code is eight words, 88 bits, from the 32 bytes that a member stores
-for the key. The older pairing code had five words, 55 bits. That is too few
-here: one can vary a key of this type for about three hashes a try.
+The check code comes from [the core](../../core/src/leansphincs160.rs)
+(`check_code`), so every device shows the same words. It has 88 bits. One can
+vary a key of this type for about three hashes a try.
 
 Signing goes through [the core's signature budget](../../core/README.md#the-signature-budget)
 in one function, on both cores.
@@ -84,18 +115,22 @@ defines the records:
 | Record | Type | Payload | Bytes in flash |
 | --- | --- | --- | ---: |
 | FORMAT | `51` | `WLBP`, format 1, partition size | 24 |
-| KEY | `60` + slot | public key (40), entropy (32), kept nodes (10,240) | 10,324 |
-| PIN | `52` | salt (32), check value (32) | 76 |
+| PIN | `52` | salt (32), check value (32), zeros | 4,060 |
 | READY | `53` | none: the setup is complete | 12 |
+| KEY | `60` + slot | public key (40), what binds it (160), entropy (32), kept nodes (10,240) | 10,484 |
 | PIN_TRY | `54` | none | 12 |
 | PIN_OK | `55` | none | 12 |
 | DIGEST | `70` + slot | the digest (32) | 44 |
 | WIPE | `56` | `WLBP` | 16 |
 
+The first three records fill the first sector, with the zeros in the PIN record.
+An erase begins there. If it is cut in that sector, a checksum is wrong, so the
+board can't take what is left for a setup without keys.
+
 **Every digest is a record of its own.** A start reads all of them again, in
 order, into the budget machine of their key. The machine's proof assumes such a
 restart. The digest recorded last signs again without a record. A digest that
-was recorded before the cut and not signed counts.
+was recorded before a cut and not signed counts.
 
 ### What fits
 
@@ -104,19 +139,22 @@ digests**. The build fails if this does not fit:
 
 | | Bytes |
 | --- | ---: |
-| 4 keys: 4 × (10,324 + 10,000 × 44) | 1,801,296 |
-| FORMAT, PIN, READY, WIPE | 128 |
-| Left for PIN tries | 1,278,768 |
+| 4 keys: 4 × (10,484 + 10,000 × 44) | 1,801,936 |
+| FORMAT, PIN, READY, WIPE | 4,112 |
+| Left for PIN tries | 1,274,144 |
 | The partition | 3,080,192 |
 
-An unlock takes 24 bytes, a try and a right PIN. So 53,282 unlocks fit beside
+An unlock takes 24 bytes, a try and a right PIN. So 53,089 unlocks fit beside
 40,000 signatures. Every signature can have an unlock of its own.
 
 The core allows a device 65,343 digests for a key. One key with that limit
-fits too, but it leaves room for only 8,110 unlocks. Two such keys do not fit.
+fits too, but it leaves room for only 7,937 unlocks. Two such keys do not fit.
 
 The last 8 KiB take only PIN tries, and the last 16 bytes only the WIPE record.
 A log that is full by then can still be erased, from the PIN screen too.
+
+**A slot stays used** until the board is erased, also after the wallet has ended
+its key. With four keys the board refuses another one and says so.
 
 ### What a start finds
 
@@ -130,11 +168,10 @@ A log that is full by then can still be erased, from the PIN screen too.
   The magic of the firmware up to 0.5.1 (`WLBS`) is named on the screen, because
   such a board can hold the only copy of an admin key.
 
-An erase starts at the first sector. The WIPE record is the last record of the
-log, so it is still there when an erase is cut short, and the next start
-finishes the erase. If the cut comes in the last sector that is erased, the WIPE
-record can be gone. Then the board cannot tell the rest from other data, and it
-asks again.
+The WIPE record is the last record of the log, so it is still there when an erase
+is cut short, and the next start finishes the erase. If the cut comes in the last
+sector that is erased, the WIPE record can be gone. Then the board cannot tell
+the rest from other data, and it asks again.
 
 **An older signer firmware erases this log.** Firmware up to 0.5.1 takes it for
 an unfinished setup. The diagnostics firmware leaves it as it is.
@@ -144,7 +181,7 @@ an unfinished setup. The diagnostics firmware leaves it as it is.
 Not measured. The flash runs at 40 MHz with two data lines
 ([start log](runs/2026-11-15/signer-first-start.log)), so 3,080,192 bytes take at
 least 0.31 s to transfer. The scan reads each record in two or three small
-pieces. A full log has about 147,000 records and needs about 333,000 reads.
+pieces. A full log has about 146,000 records and needs about 333,000 reads.
 Their cost on the chip is not known and is likely the larger part. A board with
 1,000 signatures and 1,000 unlocks needs about 7,000 reads.
 
@@ -155,9 +192,11 @@ Their cost on the chip is not known and is likely the larger part. A board with
 | Every start finds what the last one found, then every record appended since | Proof about a model of the log ([formal/keylog](../../formal/keylog/README.md)); [tests](logic/tests/journal.rs) of the Rust code |
 | The budget machine says "sign" for at most its limit of digests | Proof about the Rust code of `device/` ([formal/device](../../formal/device/README.md)) |
 | The board asks that machine, records before it signs, and replays every record | [Tests](logic/tests/power_cut.rs) with the power cut at every write |
+| The digest is the request's | Tests against the [shared vectors](../../android/rust/fixtures/signer_requests.json), which another program made |
+| The pages show what is signed | [Tests](logic/tests/requests.rs) of each kind's pages |
+| A key signs only for its place | Tests with each part of the binding changed |
 | Erase, recognition of other data, the PIN and the screens | Tests |
 | The signer and the check of its own signature | Tests against the reference signer |
-| The digest is what the pages say | Nothing yet: it is the request layer's |
 
 The board itself is not proved. The proof about the log does not cover erases or
 a flash that is set back to an earlier copy. The log does not notice a record
@@ -170,16 +209,21 @@ From this directory, with Rust and the WASM target installed:
 ```sh
 cargo test --locked -p winterlock-board
 cargo test --locked -p winterlock-board --features test-hooks
+python3 -IB tools/signer_requests.py
 python3 -IB tools/frame_vectors.py && git diff --exit-code -- logic/tests/vectors/frames.json
 cargo run --locked --release -p winterlock-board --example screens -- screens/all
 ```
 
-- [Flows](logic/tests/flows.rs): setup, unlock, wrong PINs, erase, refused
-  requests, damaged and other data. [Signing](logic/tests/sign.rs): the review,
-  a repeated digest, a small limit, two slots, restarts.
+- [Requests](logic/tests/requests.rs): the shared vectors, one wallet from the
+  enrolment to a payment, the pages of each kind, refusals.
+- [Signing](logic/tests/sign.rs): the review, a repeated request, a small limit,
+  two keys, restarts. [Flows](logic/tests/flows.rs): setup, unlock, wrong PINs,
+  erase, damaged and other data.
 - [Power cuts](logic/tests/power_cut.rs) at every write and erase of the first
-  start, a setup, a further key, signing, the third wrong PIN and erases, with
+  start, a setup, an enrolment, signing, the third wrong PIN and erases, with
   up to 32 torn patterns each. Also writes that fail with the power on.
+- [signer_requests.py](tools/signer_requests.py) builds requests and their
+  digests from the protocol document alone.
 - [Flat D6](logic/tests/flat_d6.rs) is a harness for one-time keys on the same
   log. The firmware has no path to it.
 
@@ -201,10 +245,11 @@ cargo build --release --locked
 cargo check --locked --bins --features test-hooks,touch-buttons
 ```
 
-The app image has 222,048 bytes, 21% of its partition.
+The app image has 374,944 bytes, 36% of its partition.
 
 [The QEMU harness](tools/qemu_flows.py) needs Espressif's QEMU and a test image.
-It checks each signature with upstream's reference signer:
+It checks each signature with upstream's reference signer, against digests of its
+own:
 
 ```sh
 cargo build --release --locked --features test-hooks
@@ -218,8 +263,11 @@ with a program on the host in QEMU's place. So the times on the screens are
 estimates from the core's measured rate on this chip, about 10,150 permutations
 a second and core (`docs/decisions.md`, 2026-12-07): about 30 s for a key and
 about 5 s for a signature, both on two cores. A signature's time varies, because
-it searches: the slowest of 4,096 counted ones would take about 7 s. Stack and
-heap use are not measured.
+it searches: the slowest of 4,096 counted ones would take about 7 s.
+
+**Memory is not measured on the chip.** On a computer the logic uses at most
+107,000 bytes of heap at once, for a request of 16,384 bytes with a key open, and
+39,000 to make a key. The firmware has 180,224 bytes in two parts.
 
 ## Hardware
 
