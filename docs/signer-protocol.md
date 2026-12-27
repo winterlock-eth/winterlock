@@ -109,6 +109,10 @@ Such a device may do less than a phone:
 - Without a clock it can't check a deadline. It signs votes, which have none, and kind `09`. For kind `09` it shows the deadline as a date and doesn't check it. The device with the words does check it, when it signs the grant. Every other management request is refused.
 - It may refuse any request over 16,384 bytes. The extension sends it none.
 - It may refuse kind `12`, if its screen can't show typed data in full.
+- It may show the calldata of a call it doesn't know as a hash and a length. A phone shows every byte.
+- It may keep no list of the nonces it approved. Then it doesn't warn about a second payment at the same nonce, as a phone does.
+
+The pairing doesn't show how well a device protects its key.
 
 ### Votes
 
