@@ -600,6 +600,10 @@ describe('WalletShell auto-check for pending transfers', () => {
     }
   }
 
+  /** Waits for what the shell does by itself, which a busy computer delays. The exact counts are
+   * checked after it. */
+  const until = (check: () => void) => act(() => vi.waitFor(check, { timeout: 4_000, interval: 5 }))
+
   it('auto-checks a pending transfer when the Safe nonce already advanced even without pending.included', async () => {
     const local = { chain: CHAIN }
     const resolve = vi.fn(async () => ({ status: 'paid', hash: PENDING.hash, safe: SAFE, nonce: '3', transaction: TX_HASH }))
@@ -615,6 +619,7 @@ describe('WalletShell auto-check for pending transfers', () => {
     }
     const { env, reload, unmount } = await mountShell(w)
     try {
+      await until(() => expect(reload).toHaveBeenCalled())
       expect(resolve).toHaveBeenCalledTimes(1)
       expect(resolve.mock.calls[0].slice(0, 3)).toEqual([env, local, PENDING.hash])
       expect(reload).toHaveBeenCalledOnce()
@@ -632,6 +637,7 @@ describe('WalletShell auto-check for pending transfers', () => {
     const w: ShellWallet = { account: { ...account, nonce: 4n }, chain: CHAIN, pending: { ...PENDING, nonce: 4n, other }, send: h('main', null) as VNode, siteBar: null, asks: null }
     const { reload, unmount } = await mountShell(w)
     try {
+      await until(() => expect(reload).toHaveBeenCalled())
       expect(resolve.mock.calls.map((c: unknown[]) => c[2])).toEqual([EARLIER])
       expect(reload).toHaveBeenCalledOnce()
     } finally {
@@ -654,6 +660,7 @@ describe('WalletShell auto-check for pending transfers', () => {
     flatOwnerMocks.resolveFlatPayment = resolve
     const { reload, unmount } = await mountShell(settled())
     try {
+      await until(() => expect(reload).toHaveBeenCalled())
       expect(resolve).toHaveBeenCalledOnce()
       expect(reload).toHaveBeenCalledOnce()
     } finally {
@@ -673,12 +680,14 @@ describe('WalletShell auto-check for pending transfers', () => {
     const waits: number[] = []
     const real = globalThis.setTimeout
     vi.stubGlobal('setTimeout', (f: () => void, ms = 0, ...rest: unknown[]) => {
-      if (ms % (2 * RECHECK_MS)) return real(f, ms, ...rest)
+      if (!ms || ms % (2 * RECHECK_MS)) return real(f, ms, ...rest)
       waits.push(ms)
       return real(f, 0)
     })
     const { reload, unmount } = await mountShell(settled())
     try {
+      await until(() => expect(resolve.mock.calls.length).toBeGreaterThanOrEqual(6))
+      // no seventh
       await act(() => new Promise((r) => real(r, 100)))
       expect(resolve).toHaveBeenCalledTimes(6)
       expect(waits).toEqual([2, 4, 8, 16, 32].map((n) => n * RECHECK_MS))
@@ -715,6 +724,9 @@ describe('WalletShell auto-check for pending transfers', () => {
     })
     const { reload, unmount } = await mountShell(w)
     try {
+      const of = (hash: string) => asked.filter((h) => h === hash).length
+      await until(() => expect(of(FIRST) >= 6 && of(SECOND) > 6).toBe(true))
+      // no seventh of the first
       await act(() => new Promise((r) => real(r, 400)))
       expect(asked.filter((h) => h === FIRST)).toHaveLength(6)
       expect(asked.filter((h) => h === SECOND).length).toBeGreaterThan(6)
