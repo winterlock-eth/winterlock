@@ -109,6 +109,7 @@ describe('the words', () => {
       expect(`${TEXTS.oneLock} ${TEXTS.lost(setupPlace(path))}`).toBe('One lock only. If you lose it, this wallet can’t be opened again: the only way on is to delete it and start a new wallet.')
     // its keys are on the phone, whose setup code sets a browser up again
     expect(TEXTS.lost(setupPlace('/setup/device/phone'))).toBe('If you lose it, set this browser up again with your phone.')
+    expect(TEXTS.lost(setupPlace('/setup/start/join'))).toBe('If you lose it, join your wallet again from the browser or phone that has its words.')
     expect(TEXTS.forgotLead('passkey')).toBe('Without your passkey, this wallet can’t be opened again: it has no backup. The only way on is to delete it here and start a new wallet.')
     expect(TEXTS.forgotLead('password')).toBe('Without your password, this wallet can’t be opened again: it has no backup. The only way on is to delete it here and start a new wallet.')
     for (const t of [TEXTS.lost('words'), TEXTS.forgotLead('passkey'), TEXTS.forgotLead('password')]) expect(t).not.toMatch(/manager key|recovery words|phone|board/)

@@ -13,7 +13,7 @@ import { type Availability, type PasskeyRecord, passkey } from '../lib/passkey'
 import type { Os } from '../lib/platform'
 import { vaultRecord } from '../lib/vault'
 import { ErrorLine, Progress, Screen, icon, useAction } from '../ui'
-import { PHONE_SETUP, setupAt } from './side-doors'
+import { JOIN_SETUP, PHONE_SETUP, setupAt } from './side-doors'
 
 /** The platform's own name for its unlock with a passkey made on the device. */
 const PLATFORMS: Record<Exclude<Os, 'other'>, string> = { mac: 'Touch ID', windows: 'Windows Hello' }
@@ -29,8 +29,9 @@ export function unlockName(os: Os, rec: PasskeyRecord): string | null {
 
 /** Where the manager key is, which sets this browser up again once its lock is lost: `words`, the
  * recovery words made here; `phone`, More options' choice; `manager`, not named;
- * `companion`, the keys on Android Signer, which is paired again. */
-export type ManagerPlace = 'words' | 'phone' | 'manager' | 'companion'
+ * `companion`, the keys on Android Signer, which is paired again; `join`, in another browser or on
+ * the phone, from which this browser joins again. */
+export type ManagerPlace = 'words' | 'phone' | 'manager' | 'companion' | 'join'
 
 /** At the setup, from the path the welcome chose (screens/side-doors.tsx, setupAt): "Create a new
  * wallet" and the intros' Create wallet make the words here; More options names the phone; "Pair
@@ -38,6 +39,7 @@ export type ManagerPlace = 'words' | 'phone' | 'manager' | 'companion'
 export function setupPlace(path: string): ManagerPlace {
   if (path === '/setup/start/phone') return 'companion'
   if (path === PHONE_SETUP) return 'phone'
+  if (path === JOIN_SETUP) return 'join'
   return setupAt(path) === null ? 'manager' : 'words'
 }
 
@@ -56,7 +58,7 @@ export type LockWay = 'passkey' | 'password'
 const YOUR: Record<LockWay, string> = { passkey: 'your passkey', password: 'your password' }
 
 /** How this browser is set up again once the passkey is lost. */
-const AGAIN: Record<Exclude<ManagerPlace, 'companion'>, string> = {
+const AGAIN: Record<Exclude<ManagerPlace, 'companion' | 'join'>, string> = {
   words: 'from your recovery words',
   phone: 'with your phone',
   manager: 'with your manager key',
@@ -74,9 +76,11 @@ export const TEXTS = {
   oneLock: 'One lock only.',
   /** the trade-off in one line: without a password, a lost passkey means the setup again, or, where
    * the wallet has no backup, a new wallet (unless a recovery guardian is offered); a wallet with
-   * its keys on the phone is set up again from the phone */
+   * its keys on the phone is set up again from the phone, and a browser that joined joins again */
   lost: (a: ManagerPlace, guardian = false) =>
-    NO_BACKUP.on && a !== 'phone'
+    a === 'join'
+      ? 'If you lose it, join your wallet again from the browser or phone that has its words.'
+    : NO_BACKUP.on && a !== 'phone'
       ? guardian
         ? 'If you lose it, this browser’s keys can’t be opened again. If you enrolled a recovery guardian, delete Winterlock’s keys here or open a fresh profile and reset with the guardian; otherwise start a new wallet.'
         : 'If you lose it, this wallet can’t be opened again: the only way on is to delete it and start a new wallet.'

@@ -19,7 +19,7 @@ import { DOORS, READY_OVER, WELCOME_STATES } from '../src/play/states-welcome'
 import { CHAIN, WALLET, network, standIns } from '../src/play/world'
 import { Welcome } from '../src/screens/onboarding'
 import { OVER_TEXTS, type ReadyAt, ReadyOver } from '../src/screens/ready-over'
-import { Intro, TEXTS, introAt, introWays, setupAt } from '../src/screens/side-doors'
+import { Intro, JOIN_SETUP, TEXTS, introAt, introWays, setupAt } from '../src/screens/side-doors'
 import { Term, TurningMark, VersionLine } from '../src/ui'
 import { Feedback } from '../src/feedback'
 import { DomEvent, MiniDocument, type MiniElement } from './mini-dom'
@@ -114,7 +114,7 @@ describe('the welcome', () => {
     expect(find(plain, testid('welcome-create'))).toHaveLength(1)
   })
 
-  it('with its doors: round 3’s two side doors, each opening its intro, and More options cleaned up: one question, the phone, no tips, no notes', () => {
+  it('with its doors: round 3’s two side doors, each opening its intro, and More options cleaned up: the phone and a wallet to join, each under its question, no tips, no notes', () => {
     const w = expand(Welcome({ doors: true })) as Node
     expect(find(w, (n) => n.props.class === 'welcome__doors').map(text)).toEqual(['I have a walletI have a Safe'])
     expect(['/setup/start/wallet', '/setup/start/safe'].map(introAt)).toEqual(['wallet', 'safe'])
@@ -131,7 +131,10 @@ describe('the welcome', () => {
     expect(find(body, testid('admin-choices')).flatMap((c) => find(c, (n) => n.type === 'button')).map(text)).toEqual(['An old phone with Winterlock Signer'])
     // nothing else: no term, no small print
     expect(find(body, (n) => n.type === Term || n.props.class === 't-small')).toEqual([])
-    expect(find(body, (n) => n.type === 'p').map(text)).toEqual(['Where should your manager key live?'])
+    expect(find(body, (n) => n.type === 'p').map(text)).toEqual(['Where should your manager key live?', 'Is your wallet in another browser already?'])
+    expect(find(body, testid('welcome-join')).map(text)).toEqual(['Join a wallet'])
+    // no setup of its own: it opens in the wallet, behind the password (browser-wallet.tsx)
+    expect(setupAt(JOIN_SETUP)).toBeNull()
   })
 })
 

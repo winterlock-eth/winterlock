@@ -29,7 +29,7 @@ import { type PhoneAsk, PhoneCancelled, exchanges } from '../src/lib/signer-exch
 import type { Core } from '../src/lib/keylog'
 import { checkReply, signerRequest } from '../src/lib/signer-request'
 import { lock, unlock } from '../src/lib/vault'
-import { PHONE_ALONE, walletJoin } from '../src/screens/wallet-team'
+import { JOINED_ALONE, PHONE_ALONE, walletJoin } from '../src/screens/wallet-team'
 import * as admin from '../src/wasm/admin.js'
 import { TEST_PASSWORD, directCore, freshDb, randAddress, wasm } from './flat-helpers'
 import { type TestKey, paymentKey, paymentKey160, phoneReply, readRequest, testKey } from './signer-phone'
@@ -143,10 +143,12 @@ it('never takes a record with a missing seed for a phone’s wallet, nor one wit
 
 it('refuses to add a shared Safe, before it asks anyone', async () => {
   vi.stubGlobal('fetch', async () => { throw new Error('asked') })
-  const port = walletJoin({ owner: randAddress(), safe: randAddress(), holder: 'phone' }, 31337)
   const env = {} as never
-  for (const asked of [() => port.find!(env, () => {}), () => port.read!(env, 31337, to), () => port.grant!(env, 31337, to, () => {})])
-    await expect((async () => asked())()).rejects.toThrow(PHONE_ALONE)
+  for (const [how, why] of [[{ holder: 'phone' }, PHONE_ALONE], [{ joined: true }, JOINED_ALONE]] as const) {
+    const port = walletJoin({ owner: randAddress(), safe: randAddress(), ...how }, 31337)
+    for (const asked of [() => port.find!(env, () => {}), () => port.read!(env, 31337, to), () => port.grant!(env, 31337, to, () => {})])
+      await expect((async () => asked())()).rejects.toThrow(why)
+  }
 })
 
 anvil('removes another device by one request to the phone, which it isn’t asked for twice', async () => {

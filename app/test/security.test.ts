@@ -10,7 +10,9 @@ import { page } from '../src/play/catalog'
 import { SECURITY_STATES } from '../src/play/states-security'
 import { STATES } from '../src/play/states'
 import { KEY_TIPS, keyTerms } from '../src/screens/key-terms'
+import { AddDeviceView, JOIN_TEXTS, JoinView, SAMPLE_CODE, SAMPLE_JOIN } from '../src/screens/device-join'
 import { DEVICE_TEXTS, DevicesView, RemoveView, SAMPLE_DEVICES } from '../src/screens/devices'
+import { NO_WORDS } from '../src/lib/flat-owner'
 import { FLOWS, LockPanel, ONETIME_PAYMENTS, SAMPLES, SECURITY_TEXTS, SecurityPage, WordEntry, codeBlocks, feeTotal, flowRoute, securityGroups, typedWords } from '../src/screens/security'
 import { BAR_TEXTS, HoldButton, NetworkMark, Progress, Qr, Screen, ScreenFoot, Term, barActions } from '../src/ui'
 
@@ -424,6 +426,50 @@ describe('devices that pay', () => {
     expect([text(view(stopped)).includes('Try again in a minute.'), hold(stopped).length]).toEqual([true, 1])
     expect(text(view({ done: true }))).toContain('It can’t pay or sign for your wallet on Sepolia any more.')
     expect(onRemove).not.toHaveBeenCalled()
+  })
+
+  it('a browser without the words shows the list, and offers neither to add nor to remove', () => {
+    const list = (joined?: true) => expand(DevicesView({ read: { ...SAMPLE_DEVICES, joined } })) as Node
+    expect(find(list(), testid('device-add-go')).map((n) => [n.props.href, text(n)])).toEqual([['#/security/devices/add', JOIN_TEXTS.add]])
+    expect([find(list(true), testid('device-add-go')).length, text(list(true)).includes(NO_WORDS)]).toEqual([0, true])
+    const read = { ...SAMPLE_DEVICES, joined: true as const }
+    expect(find(expand(DevicesView({ read, block: '1' })), testid('device-remove'))).toHaveLength(0)
+    expect(find(expand(RemoveView({ read, block: '1', onRemove: () => {} })), (n) => n.type === HoldButton)).toHaveLength(0)
+  })
+
+  const act = { step: null, started: undefined, busy: false, error: null }
+  it('adding one: the code, the answer, then the words to compare over the hold', () => {
+    const onAdd = vi.fn()
+    const view = (p: Partial<Parameters<typeof AddDeviceView>[0]> = {}) => expand(AddDeviceView({
+      chain: SAMPLE_JOIN.chain, code: SAMPLE_CODE, answer: '', onAnswer: () => {}, onNext: () => {}, onAdd, act, ...p })) as Node
+    const next = (answer: string) => find(view({ answer }), testid('device-add-next'))[0].props.disabled
+    expect(find(view(), testid('join-code'))[0].props.value).toBe(SAMPLE_CODE)
+    expect([next(''), next('  '), next('winterlock-key-1.x')]).toEqual([true, true, false])
+    // nothing to hold before the answer was read
+    expect(find(view({ answer: 'x' }), (n) => n.type === HoldButton)).toHaveLength(0)
+
+    const device = { ...SAMPLE_JOIN, type: 'leanSphincs160' as const, material: `0x${'11'.repeat(32)}` as const }
+    expect(find(view({ device }), (n) => n.type === 'dd').map(text)).toEqual([
+      SAMPLE_JOIN.code, JOIN_TEXTS.addsKey + JOIN_TEXTS.addsNote, 'Sepolia', 'Paid by the relayer: nothing leaves your wallet', `${DEVICE_TEXTS.manager}With a deadline, and sent at once`,
+    ])
+    expect(text(view({ device }))).toContain(JOIN_TEXTS.compare)
+    expect(find(view({ device }), (n) => n.type === HoldButton)).toHaveLength(1)
+    const busy = view({ device, act: { ...act, busy: true, step: { label: 'Adding the device' } } })
+    expect([find(busy, (n) => n.type === HoldButton).length, busy.props.back]).toEqual([0, undefined])
+    expect(text(view({ device, done: true }))).toContain(JOIN_TEXTS.addedLead('Sepolia'))
+    expect(onAdd).not.toHaveBeenCalled()
+  })
+
+  it('joining: the code, then the wallet’s address and this browser’s words beside its answer', () => {
+    const view = (p: Partial<Parameters<typeof JoinView>[0]> = {}) => expand(JoinView({ code: '', onCode: () => {}, onNext: () => {}, onAnother: () => {}, act, ...p })) as Node
+    expect(find(view(), testid('join-next'))[0].props.disabled).toBe(true)
+    const answered = view({ joining: SAMPLE_JOIN })
+    expect(find(answered, testid('join-answer-text'))[0].props.value).toBe(SAMPLE_JOIN.answer)
+    expect(text(find(answered, testid('join-words')))).toContain(SAMPLE_JOIN.code)
+    expect(text(answered)).toContain(JOIN_TEXTS.same)
+    // out of date: the code again, and the old answer gone
+    const stale = view({ joining: SAMPLE_JOIN, stale: true })
+    expect([find(stale, testid('join-stale')).length, find(stale, testid('join-code-entry')).length, find(stale, testid('join-answer-text')).length]).toEqual([1, 1, 0])
   })
 })
 

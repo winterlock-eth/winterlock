@@ -3,7 +3,7 @@
 // A row says nothing of what kind of device holds its key, or its name.
 
 import {
-  type Address, type Hex, bytesToHex, encodeAbiParameters, encodeFunctionData, hexToBytes, isAddressEqual, parseAbiParameters, zeroAddress, zeroHash,
+  type Address, type Hex, bytesToHex, encodeFunctionData, hexToBytes, isAddressEqual, zeroAddress, zeroHash,
 } from 'viem'
 import manifest from '../../../contracts/flat-owner.json'
 import { MULTICALL3 } from './chains'
@@ -11,7 +11,7 @@ import { NO_KEY, flatBootstrap, headAfter } from './flat-bootstrap'
 import { FLAT_DEADLINE_WINDOW, blockTime } from './flat-deadline'
 import { LEAN160_ID } from './flat-lean160'
 import {
-  BLOCK_ROWS, DEVICE_BLOCKS, type Env, FLAT_VAULT_LOCK, type Local, NotShownError, OWNER_ABI, addresses, blockRow, checkedMember, context, readMember,
+  BLOCK_ROWS, DEVICE_BLOCKS, type Env, FLAT_VAULT_LOCK, type Local, NO_WORDS, NotShownError, OWNER_ABI, addresses, blockRow, checkedMember, context, editBody, readMember,
   registrationBlocks, stored, whenShown,
 } from './flat-owner'
 import { PHONE_STEP } from './flat-phone'
@@ -101,6 +101,8 @@ export interface WalletDevices {
   safe: Address
   /** the keys this record knows are on a phone */
   holder?: 'phone'
+  /** this browser joined, without the wallet's words: it can't add or remove a device */
+  joined?: true
   /** this browser's or this phone's first */
   devices: ListedDevice[]
 }
@@ -133,7 +135,7 @@ export async function walletDevices(env: Env, local: Local): Promise<WalletDevic
     }
   }))
   return {
-    chain: local.chain, safe, ...(k.holder ? { holder: k.holder } : {}),
+    chain: local.chain, safe, ...(k.holder ? { holder: k.holder } : {}), ...('joined' in k ? { joined: true as const } : {}),
     devices: listed.sort((a, b) => Number(b.mine) - Number(a.mine) || a.block - b.block),
   }
 }
@@ -160,6 +162,7 @@ export function removeDevice(env: Env, manager: Core, local: Local, reviewed: Pa
     const { client, chain, relayer, testnet } = local
     if (relayer !== flatRelayUrl()) throw new Error('The configured relayer changed.')
     const k = await stored(db)
+    if ('joined' in k) throw new Refused(NO_WORDS)
     if (k.enrolling) throw new Error('Confirm the wallet setup first.')
     if (k.chain !== chain) throw new Error('This test profile belongs to a different local chain.')
     const { owner, safe } = await addresses(local, k.manager)
@@ -191,12 +194,9 @@ export function removeDevice(env: Env, manager: Core, local: Local, reviewed: Pa
         const ctx = context(chain, owner, plan, 0n, stamp)
         let on = head
         const intents = part.map(({ row }) => {
-          const { digest, epoch, writes } = on
+          const from = on
           on = headAfter(row, on, NO_KEY)
-          return { ctx, op: 1, body: hexToBytes(encodeAbiParameters(
-            parseAbiParameters('uint128,bytes32,uint64,uint64,bytes32,bytes32,address,uint64,uint8,uint8,uint64'),
-            [row, digest, epoch, writes, NO_KEY.profile, NO_KEY.material, NO_KEY.scope, NO_KEY.start, NO_KEY.height, NO_KEY.rights, deadline],
-          )) }
+          return { ctx, op: 1, body: editBody(row, from, NO_KEY, deadline) }
         })
         const digests = await Promise.all(intents.map(intent => core.call<Uint8Array>('flatOperationDigest', intent)))
         const onchain = await client.readContract({ ...member, functionName: 'editDigest', args: [0n, part[0].row, NO_KEY, false, deadline] })

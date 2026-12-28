@@ -12,7 +12,7 @@ import { assertWalletProfile } from '../lib/browser-profile'
 import { inActivity } from '../lib/flat-home'
 import { DEFAULT_FLAT_TESTNET, FLAT_TESTNETS, flatNetworkName, flatTestnets } from '../lib/flat-networks'
 import {
-  type Enrollment, type FlatAccount, closeFlatNotice, confirmEnrollment, connectFlat,
+  type Enrollment, type FlatAccount, RemovedKeyError, closeFlatNotice, confirmEnrollment, connectFlat,
   dropPhoneEnrollment, flatNotices, lastFlatOutcome, prepareEnrollment, preparePhoneEnrollment, readFlat, readPendingFlat, selectFlatNetwork, stored,
 } from '../lib/flat-owner'
 import { termsText } from '../lib/flat-refusals'
@@ -22,6 +22,7 @@ import { type FlatOutcome, isNotice, outcomeId } from '../lib/flat-receipt'
 import { mayHoldKeys } from '../lib/platform'
 import { onSubmitSettled, submitClock, submitSeen, submitStrip } from '../lib/submit-strip'
 import { Addr, BAR_TEXTS, ErrorLine, HeaderAlerts, HeaderSheet, HeaderStrip, HoldButton, Progress, Screen, ScreenFoot, go, useAction } from '../ui'
+import { JoinWallet, KeyGone } from './device-join'
 import Devices from './devices'
 import { ExtensionVersion } from './extension-version'
 import { FlatActivity, FlatHome, FlatToken } from './flat-home'
@@ -33,14 +34,15 @@ import { type ReadyAt, type ReadyPath, ReadyOver } from './ready-over'
 import { ReceiveAddress } from './receive-address'
 import Security from './security'
 import { SetupCodeReader } from './signer-exchange'
-import { Intro, PHONE_SETUP, introAt, setupAt } from './side-doors'
+import { Intro, JOIN_SETUP, PHONE_SETUP, introAt, setupAt } from './side-doors'
 import { SubmitStrip } from './submit-strip'
 import { type PendingTransfer, TransferResult, WalletSend } from './wallet-send'
 import { WalletShell } from './wallet-shell'
 
 const PhoneWallet = lazy(() => import('./phone-wallet'))
 // `standIn`: Home for the Safe the review showed, not read, under the panel while the wallet is made
-type View = 'phone' | 'setup-code' | 'welcome' | 'choose' | { review: Enrollment } | { wallet: FlatAccount; chain: number; pending?: PendingTransfer; outcomes?: { last?: FlatOutcome; earlier: FlatOutcome[] }; standIn?: true }
+// `join`: this browser joins a wallet, or waits for it; `gone`: its key isn't registered any more
+type View = 'phone' | 'setup-code' | 'welcome' | 'choose' | 'join' | { gone: RemovedKeyError } | { review: Enrollment } | { wallet: FlatAccount; chain: number; pending?: PendingTransfer; outcomes?: { last?: FlatOutcome; earlier: FlatOutcome[] }; standIn?: true }
 
 const testnets = flatTestnets()
 const dismissedOutcomeKey = (chain: number, safe: string) => `flat-outcome-dismissed.v1:${chain}:${safe.toLowerCase()}`
@@ -159,6 +161,10 @@ export default function BrowserWallet({ path }: { path: string }) {
         }
         await assertWalletProfile(env.db)
         const exists = await hasLocalWallet(env.db)
+        if (!exists && path === JOIN_SETUP && mayHoldKeys()) {
+          if (active) setView('join')
+          return
+        }
         // a setup starts on "Create a new wallet", the intros' Create wallet and More options'
         // phone and board (setupAt)
         if (!exists && (setupAt(path) === null || !mayHoldKeys())) {
@@ -173,6 +179,10 @@ export default function BrowserWallet({ path }: { path: string }) {
             if (active) setView('choose')
             return
           } else selectFlatNetwork(picked)
+        }
+        if (keys && 'joined' in keys && keys.enrolling) {
+          if (active) setView('join')
+          return
         }
         const local = await connectFlat()
         if (!active) return
@@ -214,6 +224,10 @@ export default function BrowserWallet({ path }: { path: string }) {
           }
         }
       } catch (e) {
+        if (e instanceof RemovedKeyError) {
+          if (active) setView(e.joined && path === JOIN_SETUP ? 'join' : { gone: e })
+          return
+        }
         if (active) setView(undefined)
         throw e
       }
@@ -287,6 +301,7 @@ export default function BrowserWallet({ path }: { path: string }) {
   if (view === 'phone') return <PhoneWallet />
   if (view === 'welcome') return <Welcome phone={!import.meta.env.VITE_FLAT_RELAYER && !testnets} doors />
   if (view === 'choose') return <ChooseNetwork onChoose={setPicked} />
+  if (view === 'join') return <JoinWallet onJoined={() => path === '/' ? reload(false) : go('/')} />
   if (view === 'setup-code') return (
     <Screen title="Create a new wallet" back="/" testid="phone-setup">
       <p>Open Winterlock Signer on your offline phone and show its setup code. Read it here.</p>
@@ -295,6 +310,7 @@ export default function BrowserWallet({ path }: { path: string }) {
       <ErrorLine error={act.error} />
     </Screen>
   )
+  if (view && 'gone' in view) return withAlerts(<KeyGone chain={view.gone.chain} safe={view.gone.safe} joined={view.gone.joined} onCheck={() => reload(false)} />)
   if (view && 'wallet' in view) {
     const { wallet, chain, pending, standIn } = view
     function reopen() {
@@ -343,7 +359,7 @@ export default function BrowserWallet({ path }: { path: string }) {
         <FlatHome wallet={wallet} chain={chain} network={network} />
         {results(view)}
         <Addr value={wallet.safe} picture verifiedQuorum={wallet.verifiedQuorum} label="Safe" testid="wallet-safe" full />
-        <p class="t-small">{wallet.holder ? 'Your keys are on your phone. This browser stores no signing key.' : 'No backup. Deleting your browser data loses this wallet.'}</p>
+        <p class="t-small">{wallet.holder ? 'Your keys are on your phone. This browser stores no signing key.' : wallet.joined ? 'This browser has a payment key of its own. Your wallet’s words aren’t here.' : 'No backup. Deleting your browser data loses this wallet.'}</p>
         <button class="btn btn--secondary" type="button" onClick={reopen}>Refresh balance</button>
       </Screen>
     ))

@@ -4,7 +4,7 @@ import { PRIVACY_PAGE } from '../lib/services'
 import { flatTestnets } from '../lib/flat-networks'
 import { Feedback } from '../feedback'
 import { Panel, Screen, TurningMark, VersionLine, go } from '../ui'
-import { AdminDeviceChoices } from './side-doors'
+import { AdminDeviceChoices, JOIN_SETUP } from './side-doors'
 import { useLocalWallet } from './intro'
 
 /** The welcome. `doors`: round 3's side doors under "Create a new wallet", "I have a wallet" and
@@ -48,7 +48,7 @@ export function Welcome(props: { fixture?: boolean; phone?: boolean; doors?: boo
               <span class="disclosure__link">More options</span>
             </summary>
             <div class="disclosure__body">
-              <AdminDeviceChoices disabled={!can} onChoose={(d) => go(`/setup/device/${d}`)} />
+              <AdminDeviceChoices disabled={!can} onChoose={(d) => go(`/setup/device/${d}`)} onJoin={() => go(JOIN_SETUP)} />
             </div>
           </details>
         )}

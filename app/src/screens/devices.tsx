@@ -9,13 +9,15 @@ import { flatManagerSession } from '../core/flat-manager-client'
 import { shownName } from '../lib/account-networks'
 import { type ListedDevice, type WalletDevices, paysFrom, removeDevice, walletDevices } from '../lib/flat-devices'
 import { flatTestnets } from '../lib/flat-networks'
-import { blockRow, connectFlat, selectFlatNetwork, stored } from '../lib/flat-owner'
+import { NO_WORDS, blockRow, connectFlat, selectFlatNetwork, stored } from '../lib/flat-owner'
 import { noManager } from '../lib/flat-phone'
 import { ErrorLine, HoldButton, Progress, Screen, ScreenFoot, useAction } from '../ui'
 import { useWallet } from '../wallet-context'
+import { AddDevice } from './device-join'
 import { Fact, Row, SECURITY_TEXTS } from './security'
 
-const BASE = '/security/devices'
+export const DEVICES = '/security/devices'
+const BASE = DEVICES
 
 const word = (n: number) => `0x${n.toString(16).padStart(64, '0')}` as const
 const SAFE = '0x1111111111111111111111111111111111111111'
@@ -82,7 +84,7 @@ export const deviceName = (d: Pick<ListedDevice, 'mine'>, holder?: 'phone') =>
 /** The list, or the device in `block` of it. */
 export function DevicesView({ read, block }: { read: WalletDevices; block?: string }) {
   const T = DEVICE_TEXTS
-  const { chain, safe, holder, devices } = read
+  const { chain, safe, holder, joined, devices } = read
   const network = shownName(chain)
   if (block !== undefined) {
     const d = devices.find(d => String(d.block) === block)
@@ -103,7 +105,7 @@ export function DevicesView({ read, block }: { read: WalletDevices; block?: stri
             <Fact label={T.code} note={T.codeNote} testid="device-code">{d.code}</Fact>
           </dl>
         </div>
-        {!d.mine && (
+        {!d.mine && !joined && (
           <ScreenFoot>
             <a class="btn btn--secondary" href={`#${BASE}/${block}/remove`} data-testid="device-remove">{own ? T.remove : T.finish}</a>
           </ScreenFoot>
@@ -123,6 +125,8 @@ export function DevicesView({ read, block }: { read: WalletDevices; block?: stri
           }} />
         ))}
       </ul>
+      {joined ? <p class="t-small t-muted" data-testid="devices-elsewhere">{NO_WORDS}</p>
+        : <ScreenFoot><a class="btn btn--primary" href={`#${BASE}/add`} data-testid="device-add-go">{SECURITY_TEXTS.add}</a></ScreenFoot>}
     </Screen>
   )
 }
@@ -142,7 +146,7 @@ export function RemoveView({ read, block, act, done, onRemove }: {
     </Screen>
   )
   const d = devices.find(d => String(d.block) === block)
-  if (!d || d.mine) return <DevicesView read={read} block={block} />
+  if (!d || d.mine || read.joined) return <DevicesView read={read} block={block} />
   return (
     <Screen title={SECURITY_TEXTS.remove} back={act?.busy ? undefined : `${BASE}/${block}`} testid="device-removal" data={{ block }}>
       <div class="tx-facts">
@@ -197,12 +201,13 @@ export default function Devices({ path }: { path: string }) {
   useEffect(() => { void load() }, [env])
   // The list as it was serves the removal's own screen until it is left.
   useEffect(() => {
-    if (action === 'remove' || !stale.current) return
+    if (action === 'remove' || block === 'add' || !stale.current) return
     stale.current = false
     setLast(null)
     setRead(null)
     void load()
-  }, [action])
+  }, [action, block])
+  if (block === 'add') return <AddDevice onAdded={() => { stale.current = true }} />
   if (read && block && action === 'remove') return (
     <RemoveView read={read} block={block} act={removal.busy || last?.block === block ? removal : undefined} done={last?.block === block && last.done}
       onRemove={() => void remove()} />

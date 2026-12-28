@@ -23,8 +23,9 @@ function relayerOrigin(raw: string | undefined) {
   }
 }
 
-/** The welcome's doors (screens/side-doors.tsx): the intros, their setups and More options'. */
-const DOORS = /^\/setup\/(start\/(wallet|safe)(\/next)?|device\/phone)$/
+/** The welcome's doors (screens/side-doors.tsx): the intros, their setups, and More options' phone
+ * and wallet to join. */
+const DOORS = /^\/setup\/(start\/(join|(wallet|safe)(\/next)?)|device\/phone)$/
 
 /** A fragment can select a screen but never configure a signer or endpoint. */
 export function walletRoute(path: string, env: Partial<ImportMetaEnv>, ordinary: boolean): WalletRoute | null {
@@ -43,7 +44,7 @@ export function walletRoute(path: string, env: Partial<ImportMetaEnv>, ordinary:
     // (screens/side-doors.tsx); Add a Safe at an address alone, on the wallet's network
     // (screens/join.tsx)
     return ['/', '/settings', '/install', '/setup/start/create', '/security', '/security/lock', '/security/password', '/security/devices'].includes(path) ||
-      /^\/security\/devices\/(\d|1[0-5])(\/remove)?$/.test(path) || /^\/settings\/[a-z-]+$/.test(path) || DOORS.test(path) ||
+      /^\/security\/devices\/(add|(\d|1[0-5])(\/remove)?)$/.test(path) || /^\/settings\/[a-z-]+$/.test(path) || DOORS.test(path) ||
       /^\/safe\/(84532|421614|11155111)\/0x[\da-fA-F]{40}(\/(send(\/waiting|\/(pick|token)\/(native|0x[\da-fA-F]{40}))?|receive|activity(\/(back|native|0x[\da-fA-F]{40}|tx\/0x[\da-fA-F]{64}(%3A\d+)?))?|details|waiting|owners|sites|tx\/0x[\da-fA-F]{64}|token\/(native|0x[\da-fA-F]{40})))?$/.test(path) ||
       /^\/join(\/(84532|421614|11155111)\/0x[\da-fA-F]{40}(\/(key|review|sending|done|ask))?|\/0x[\da-fA-F]{40})?$/.test(path) ? 'ordinary' : null
   }
