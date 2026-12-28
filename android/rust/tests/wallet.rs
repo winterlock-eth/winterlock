@@ -1,7 +1,7 @@
 //! The wallet state from words to signatures. Requests are encoded here from the protocol
 //! document, and every proof is checked against the digest that the parser gives.
 use winterlock_admin::{
-    request::{DEVICE, GUARDIAN, Request, TEAM},
+    request::{DEVICE, GUARDIAN, Request, TEAM, pays_own_safe},
     wallet::{
         Manager, NextWords, guardian_create, wallet_about, wallet_check, wallet_create, wallet_reserve, wallet_review,
         wallet_setup_code, wallet_sign, wallet_unlocks,
@@ -9,7 +9,7 @@ use winterlock_admin::{
 };
 use std::sync::{Arc, LazyLock};
 use winterlock_core::{
-    U256, keccak::keccak256, leansphincs_f::verify, leansphincs160::verify_proof, leansphincs160_budget::DEVICE_LIMIT, safe::SafeTx, slip28,
+    U256, keccak::keccak256, leansphincs_f::verify, leansphincs160::{check_code, verify_proof}, leansphincs160_budget::DEVICE_LIMIT, safe::SafeTx, slip28,
 };
 
 const CHAIN: u64 = 11_155_111;
@@ -107,7 +107,7 @@ impl Fixture {
     fn grant_of(&self, profile: u8, row: u128, scope: [u8; 20], epoch: u64, retire: bool, deadline: u64) -> Vec<u8> {
         let head = if retire { [vec![9; 32], epoch.to_be_bytes().to_vec(), 4u64.to_be_bytes().to_vec()].concat() }
             else { [vec![0; 32], epoch.to_be_bytes().to_vec(), vec![0; 8]].concat() };
-        let rights = if row == DEVICE { 24 } else { 8 };
+        let rights = if pays_own_safe(row) { 24 } else { 8 };
         self.manage(1, &[&[0, profile], &row.to_be_bytes(), &head, &[retire as u8], &[0; 32], &scope, &[rights]], deadline)
     }
 
@@ -612,10 +612,21 @@ fn a_payment_key_of_another_device() {
     assert_eq!(review.title, "Let another device pay");
     assert!(review.needs_words && review.confirm_twice && !review.own_payment_key);
     assert!(review.warnings.iter().any(|w| w.contains("without asking this phone")));
-    assert!(review.warnings.iter().any(|w| w.contains("Compare the key")));
+    assert!(review.warnings.iter().any(|w| w.contains("Compare the check code")));
     let line = |label: &str| review.lines.iter().find(|l| l.label == label).map(|l| l.value.as_str());
     assert_eq!(line("Key"), Some(format!("0x{}", "06".repeat(32)).as_str()));
     assert_eq!(line("Key type"), Some("leanSPHINCS:160-v1"));
+    // The same words as on the other device (core/tests/vectors/key_check_code.json has others).
+    assert_eq!(line("Check code"), Some(check_code(&made).join(" ").as_str()));
+    // The computer that will pay shows them too. This phone's own key isn't made yet.
+    let computer = f.manage(1, &[&[1, L160], &DEVICE.to_be_bytes(), &[0; 48], &[2], &made, &f.safe, &[24]], NOW + 3600);
+    let phone = f.grant_of(L160, DEVICE, f.safe, 0, false, NOW + 3600);
+    for (request, compared) in [(computer, true), (phone, false)] {
+        let review = wallet_review(f.state.clone(), request, NOW).unwrap();
+        assert_eq!(review.lines.iter().any(|l| l.label == "Check code"), compared);
+        assert_eq!(review.warnings.iter().any(|w| w.contains("Compare the check code")), compared);
+        assert!(review.lines.iter().all(|l| l.label != "Other devices"), "the first device");
+    }
     // The key, the grant and the permission for its type. No possession: that is the other device's.
     let parts = f.approve_cut(&own, true, 0, &[32, PROOF, PROOF]);
     assert_eq!(parts[0], made);
@@ -756,4 +767,72 @@ fn the_format_before_key_types_is_still_read() {
     other[at] = 2;
     assert!(wallet_check(other).is_err());
     assert!(wallet_check([b"WLP2".as_slice(), &f.state[4..]].concat()).is_err());
+}
+
+/// Another device's key for the wallet's own Safe, at the first row of its own block.
+const SECOND: u128 = DEVICE + (1 << 32);
+
+#[test]
+fn this_phone_pays_as_a_second_device() {
+    let mut f = fixture();
+    let safe = f.safe;
+    let request = f.grant(SECOND, safe, 0, false, NOW + 3600);
+    let review = wallet_review(f.state.clone(), request.clone(), NOW).unwrap();
+    assert_eq!(review.title, "Pay from this phone");
+    assert!(review.own_payment_key);
+    assert!(review.lines.iter().any(|l| l.label == "Other devices" && l.value.contains("still can")));
+    let (key, stamp) = f.pair(&request, 9);
+    // It pays and signs messages for the wallet's own Safe, only from its own row.
+    let pay = pay(1, 0);
+    let vote = f.vote(0x10, SECOND, stamp, safe, &pay);
+    let review = wallet_review(f.state.clone(), vote.clone(), NOW).unwrap();
+    assert!(review.lines.iter().all(|l| l.label != "Approval"), "not a shared Safe's approval");
+    let digest = Request::parse(&vote, Some(NOW)).unwrap().vote_digest().unwrap().1;
+    assert!(verify(&key, &digest, &f.approve(&vote, false, 0)[1]));
+    f.approve(&f.vote(0x11, SECOND, stamp, safe, b"hello"), false, 0);
+    for row in [DEVICE, SECOND + (1 << 32)] {
+        assert!(wallet_review(f.state.clone(), f.vote(0x10, row, stamp, safe, &pay), NOW).is_err());
+    }
+    // A second device never ends the others.
+    let retiring = f.grant(SECOND, safe, 0, true, NOW + 3600);
+    assert!(wallet_review(f.state.clone(), retiring, NOW).is_err());
+}
+
+#[test]
+fn one_device_is_removed() {
+    let mut f = fixture();
+    let (own, _) = f.pair(&f.grant(DEVICE, f.safe, 0, false, NOW + 3600), 9);
+    let remove = |f: &Fixture, keys: &[(u128, Word)]| {
+        let head = [vec![9; 32], 0u64.to_be_bytes().to_vec(), 7u64.to_be_bytes().to_vec()].concat();
+        let keys: Vec<u8> = keys.iter().flat_map(|(row, key)| [row.to_be_bytes().as_slice(), key].concat()).collect();
+        f.manage(10, &[&head, &[(keys.len() / 48) as u8], &keys], NOW + 3600)
+    };
+    let keys = [(SECOND, [6; 32]), (SECOND + 2, [7; 32]), (SECOND + 3, [8; 32]), (SECOND + 31, [9; 32])];
+    let request = remove(&f, &keys);
+    let review = wallet_review(f.state.clone(), request.clone(), NOW).unwrap();
+    assert_eq!(review.title, "Remove a paying device");
+    assert!(review.needs_words && review.confirm_twice && !review.own_payment_key);
+    assert!(review.warnings.iter().any(|w| w.contains("can't check it")));
+    assert!(review.warnings.iter().all(|w| !w.contains("This phone's own")));
+    let shown: Vec<_> = review.lines.iter().filter(|l| l.label.starts_with("Key for")).map(|l| (l.label.as_str(), l.value.clone())).collect();
+    let words = |key: &Word| check_code(key).join(" ");
+    assert_eq!(shown[0], ("Key for your own Safe", words(&keys[0].1)));
+    assert_eq!(shown[1..], [1, 2, 3].map(|i| ("Key for a shared Safe", words(&keys[i].1))));
+    // One proof by the words' key for each row, and nothing else. The reply isn't the largest one.
+    let proofs = f.approve_cut(&request, true, 0, &[PROOF; 4]);
+    let statements = Request::parse(&request, Some(NOW)).unwrap().statements(None).unwrap();
+    assert_eq!(statements.len(), 4);
+    for (s, proof) in statements.iter().zip(&proofs) {
+        assert!(s.op == 1 && verify(&f.signer, &s.digest, proof));
+    }
+    // Only keys for shared Safes: the phone doesn't say that the device can't pay any more.
+    let review = wallet_review(f.state.clone(), remove(&f, &keys[1..]), NOW).unwrap();
+    assert!(review.lines.iter().any(|l| l.value.contains("doesn't end the device's key for your own Safe")));
+    // The phone knows its own key, and where it is.
+    let review = wallet_review(f.state.clone(), remove(&f, &[(DEVICE, own)]), NOW).unwrap();
+    assert!(review.warnings.iter().any(|w| w.contains("This phone's own payment key")));
+    assert!(wallet_review(f.state.clone(), remove(&f, &[(SECOND, own)]), NOW).is_err());
+    // It needs the words' key, and signs nothing it hasn't recorded.
+    assert!(wallet_reserve(f.state.clone(), request.clone(), NOW, None, vec![], None).is_err());
+    assert!(wallet_sign(fixture().state, request, NOW, Some(f.words.clone()), None).is_err());
 }

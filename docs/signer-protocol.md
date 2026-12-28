@@ -1,6 +1,6 @@
 # Signer requests and replies
 
-**Agreed on 2026-12-21.** The guardian's setup code and the rules for who signs kinds `03` and `05` to `07` were added on 2026-12-25, and key type `4` for payment keys on 2026-12-26, with the grant that also allows its key's type. Kind `09` and holder `3`, for a device without the wallet's words, were added on 2026-12-27. The parser is `request/`, a crate that every signing device uses. The app uses it on the branch `signer-full`. Written against the extension at `2698a7b5`. It replaces the Flat Lab's `WLF1` and `WLF2` codes, which are removed when this lands.
+**Agreed on 2026-12-21.** The guardian's setup code and the rules for who signs kinds `03` and `05` to `07` were added on 2026-12-25, and key type `4` for payment keys on 2026-12-26, with the grant that also allows its key's type. Kind `09` and holder `3`, for a device without the wallet's words, were added on 2026-12-27. Several paying devices for one wallet, and kind `0a` that removes one, were added on 2026-12-28. The parser is `request/`, a crate that every signing device uses. The app uses it on the branch `signer-full`. Written against the extension at `2698a7b5`. It replaces the Flat Lab's `WLF1` and `WLF2` codes, which are removed when this lands.
 
 The extension sends the phone one request with the full contents of what it wants signed. The phone rebuilds every digest from those contents, shows them, and signs only after approval. A request never carries a digest, an ABI body or an operation number from the contract.
 
@@ -8,7 +8,7 @@ The extension sends the phone one request with the full contents of what it want
 
 | Key | Where it lives | Signs |
 |---|---|---|
-| Manager | Derived from the recovery words, typed for each management request. The one exception: straight after setup, while the app stays open, the grant of the phone's own payment key (kind `01`, holder `0`, row `1 << 64`) is signed with the key of the words just entered. The phone stores only its public key and signing log, one of each for every set of words the wallet has had. | Grants, retirement, verifier changes, rotation, acceptance of a reset |
+| Manager | Derived from the recovery words, typed for each management request. The one exception: straight after setup, while the app stays open, the grant of the phone's own payment key (kind `01`, holder `0`, a row for the wallet's own Safe) is signed with the key of the words just entered. The phone stores only its public key and signing log, one of each for every set of words the wallet has had. | Grants, retirement, verifier changes, rotation, acceptance of a reset |
 | Payment key | Random, encrypted on the phone. A separate one for each chain, Safe, row and key type. | Payments, calls and cancellations. For the wallet's own Safe, also messages. |
 | Guardian key | Random leanSPHINCS-f key, encrypted on a phone set up as a guardian only. That phone holds no wallet and has no words. | Its own enrolment and the release of a reset |
 
@@ -23,7 +23,24 @@ A member must allow type `4` on a network before a key of that type can be grant
 
 After losing the phone, the user enters the words on another device and retires group 1. That ends every payment key in the group, including the ones for shared Safes, but only on that network. It must be repeated on each network.
 
-Row `1 << 64` has one holder, the phone or the computer. Switching between them retires the group first.
+## Paying devices
+
+A wallet can have up to 16 devices that pay, each alone and each with its own keys. Every device has a block of rows in group 1. For device `i`, from 0 to 15, the block starts at `(1 << 64) + (i << 32)`:
+
+| Row in the block | Key |
+|---|---|
+| 0 | the device's key for the wallet's own Safe |
+| 1 | the device's one-time tree, reserved |
+| 2 to 31 | the device's keys for shared Safes, one each |
+
+No other row in group 1 holds a payment key. A device has a separate key for each Safe, and only the block shows on chain that they belong together. The number of a device doesn't say what kind of device it is.
+
+- **Adding a device** retires nothing. The extension reads the chain and takes the first block whose 32 rows are all empty. For a shared Safe it takes the first empty row in the device's block.
+- **Removing a device** (kind `0a`) ends every key in its block, and the others can still pay. If only its key for the own Safe were removed, the device could still approve payments of shared Safes.
+- **Removing all devices** is kind `04` for group 1. It binds only the group and its epoch, so it doesn't matter what the computer says about the keys. It is the right choice for a stolen device if the computer isn't trusted.
+- **Each network has its own rows.** A device is added and removed once per network, and the screens name the network.
+- **A recovery removes all devices**, because it begins a new era.
+- **Every write to group 1 moves its head.** A grant or removal that lands in between makes a signed reply useless, and the extension asks again with the new head.
 
 The phone accepts Sepolia, Arbitrum Sepolia and Base Sepolia. A lab build also accepts local chains. Listing a token for a chain doesn't enable the chain.
 
@@ -60,12 +77,15 @@ Each starts with plan (32) · signer stamp (32) · signer profile (1) · signer 
 | `07` accept | as `06` | proof |
 | `08` one-time tree | reserved | |
 | `09` payment key without the words | profile (1) · target row (16) · head · scope (20) · rights (1) | material · possession proof |
+| `0a` remove keys of one device | head of group 1 · count (1) · count × (row (16) · material (32)) | a proof for each row, in order |
 
 - `head` is digest (32) · epoch (`u64`) · writes (`u64`).
 - Profile: `1` leanSPHINCS-f, `2` original leanSPHINCS, `3` D6, `4` leanSPHINCS:160-v1. The phone pins the identifiers, so a changed verifier needs a new number and a new app. The signer of a request, the next manager (`03`), a guardian (`01` with holder `2`, `05`) and a successor (`06`, `07`) can't have type `3` or `4`. A payment key (`01` with holder `0` or `1`) has type `1` or `4`.
 - A proof's size follows from the type of the key that signs it. In a grant of type `4` to the phone, the grant, retirement and configure proofs are the manager's (4,660 bytes each) and the possession proof is the new key's (6,812 bytes). The largest reply, with all four, has 20,861 bytes.
 - Flags in kind `01`: `1` is "retire first", `2` is "allow the type first", `3` is both. The phone refuses any other value.
 - Kind `09` is for a device that doesn't have the wallet's words, such as the board. See [A device without the words](#a-device-without-the-words).
+- Kind `0a` names 1 to 4 rows of one device's block, in rising order, so the key for the own Safe goes first. More rows take another request. Each proof is the manager's, for an edit to an all-zero key. The first is on the head in the request, and each later one on the head that the one before it leaves, which the phone computes. They must land in that order, best in one transaction.
+  - The proofs bind the rows and the head, not the keys. The material is what the computer says is there, and the phone says so. It shows each key's check code, says if one is its own, and refuses its own key at another row.
 - Kind `05`: the header names the current manager, because the possession is signed in the manager's context. The guardian's key, the material in the request, makes the only proof. The phone refuses if it doesn't hold that key.
 - Holder: `0` this phone, `1` the computer, `2` a guardian, `3` another signing device. Material is zero exactly when the phone will make the key.
 - Kind `03`: the phone makes the next manager's words during the approval and checks the user's written copy before it signs. It stores the next public key first. A retry needs both sets of words. The next profile must be `1`.
@@ -79,27 +99,28 @@ The phone accepts these grants only:
 
 | Row | Rights | Scope |
 |---|---|---|
-| `1 << 64` | payments and messages (24) | the wallet's own Safe |
-| `(1 << 64) + 2` and up | payments (8) | one shared Safe |
+| row 0 of a device's block | payments and messages (24) | the wallet's own Safe |
+| rows 2 to 31 of a device's block | payments (8) | one shared Safe |
 | `2 << 64` | recovery (32) | none |
 
-With "retire first", the target is row `1 << 64` and `head` is group 1's head before retirement. The retirement names its epoch, and the grant names the empty head of the next epoch. If only the retirement landed, the extension asks again without "retire first" and with that empty head.
+"Retire first" ends the keys of every device, so only a grant to row `1 << 64` may ask for it, never one that adds a device. With it, `head` is group 1's head before retirement. The retirement names its epoch, and the grant names the empty head of the next epoch. If only the retirement landed, the extension asks again without "retire first" and with that empty head.
 
 With "allow the type first", the manager also signs what kind `02` signs to enable the grant's profile, under the grant's deadline, and that proof comes last in the reply. A member takes no key of a type it doesn't allow. A new member allows only its manager's type, and so does a member after a recovery, which begins a new era. So one request and one approval pair a payment key of type `4` with a wallet that hasn't allowed the type on that network. The extension sets the flag where the member doesn't allow the type. The proof is sent to the chain only if that is still so, because the contract refuses to enable a type twice. The phone refuses the flag for the type of the manager's own key, which is always allowed, and for a guardian. It finds its key again by the same place with or without the flag.
 
-The phone refuses to retire group 0 or to disable the current manager's profile. Disabling a profile is permanent, and the phone says so. A grant to the computer (holder `1`) gets its own warning, because it lets the computer pay without the phone.
+The phone refuses to retire group 0 or to disable the current manager's profile. Disabling a profile is permanent, and the phone says so. A grant to the computer (holder `1`) gets its own warning, because it lets the computer pay without the phone. The phone also shows the key's check code, to compare with the computer that will pay: a false computer could ask for a key that isn't the new device's.
 
 ### A device without the words
 
 A board holds payment keys and no recovery words, so it can't grant its own key. Pairing it takes two requests with the same deadline, plan, stamp, head, row, scope, rights and profile:
 
 1. Kind `09` to the device. It makes a key for that place, stores it, shows its check code and answers with the material and the possession proof.
-2. Kind `01` with holder `3` and that material to whoever has the words. The reply has the grant proof, and the retirement and configure proofs if asked. On a phone, the person compares the key with the one on the device's screen.
+2. Kind `01` with holder `3` and that material to whoever has the words. The reply has the grant proof, and the retirement and configure proofs if asked. On a phone, the person compares the key's check code with the one on the device's screen.
 
 The chain needs both proofs. A possession proof alone gives nobody anything, and it counts only with a grant for the same deadline.
 
 - The head in kind `09` is the one the grant writes on. After a retirement, that is the empty head of the next epoch.
 - The rows, scopes, rights and profiles are those of a grant. The device finds its key again by the same place, so a repeated request with a new deadline gives the same key.
+- The check code is eight words of the BIP-39 English list, from a hash of the material (`check_code` in `core/src/leansphincs160.rs`, vectors in `core/tests/vectors/key_check_code.json`). It isn't secret and isn't a recovery phrase.
 - The computer says who holds a key, and nothing on chain records it. So holder `3` warns as strongly as holder `1`, and only the comparison shows that the key is the device's.
 - A phone refuses kind `09`. If it has the words, kind `01` with holder `0` does the same in one request.
 
@@ -108,6 +129,10 @@ Such a device may do less than a phone:
 - Without a clock it can't check a deadline. It signs votes, which have none, and kind `09`. For kind `09` it shows the deadline as a date and doesn't check it. The device with the words does check it, when it signs the grant. Every other management request is refused.
 - It may refuse any request over 16,384 bytes. The extension sends it none.
 - It may refuse kind `12`, if its screen can't show typed data in full.
+- It may show the calldata of a call it doesn't know as a hash and a length. A phone shows every byte.
+- It may keep no list of the nonces it approved. Then it doesn't warn about a second payment at the same nonce, as a phone does.
+
+The pairing doesn't show how well a device protects its key.
 
 ### Votes
 
@@ -120,6 +145,10 @@ The proof is raw. The extension builds the Safe's signature around it from the r
 | `10` transaction | the ten SafeTx fields in the core's encoding, `bytes` | proof |
 | `11` personal message | the message, `bytes`, at most 2,000 | proof |
 | `12` typed data | JSON with `domain`, `types`, `primaryType` and `message`, `bytes` | proof |
+
+An approval has no deadline. A payment that the computer reports as failed can still go through until its nonce is used. If the person approves it again at the next nonce, both can be paid. Two approvals at the same nonce can't. A signing device can't see the chain, so it can't tell. It shows the nonce with the payment.
+
+For a wallet's own payments, the extension guards against this. A retry sends the same signed bytes. While a payment is open, the only other approval that the extension asks for at its nonce is a cancellation. It asks for a payment at the next nonce only once the earlier one is on chain. These rules cover the payments of one device, and it doesn't know what another device has waiting. At the same nonce only one of the two can go through. A false computer can skip these rules.
 
 The phone hashes a message first, as EIP-191 or EIP-712 defines. That 32-byte hash is the content of the `SafeMessage` it signs.
 
