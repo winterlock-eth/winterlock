@@ -12,7 +12,7 @@ import { useLocalWallet } from './intro'
  * as they were on wallet-screens-3 (ed99eb5f, screens/onboarding.tsx; design/README.md, "More
  * options" on the welcome, 12 Dec) until #252 took them out; in the wallet in every build
  * (browser-wallet.tsx; Max, Q290, Q298) and on the play page (play/states-welcome.ts), where each
- * starts a setup and More options' phone and board make the wallet in this browser (Q285). */
+ * starts a setup and More options' phone keeps the wallet's keys (Q285). */
 export function Welcome(props: { fixture?: boolean; phone?: boolean; doors?: boolean } = {}) {
   const can = mayHoldKeys()
   return (

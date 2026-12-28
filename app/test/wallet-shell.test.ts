@@ -448,14 +448,14 @@ describe('the routes the test networks’ wallet takes', () => {
   })
 
   it('the welcome’s doors in both: the intros and the setups they and More options start (Q290, Q298)', () => {
-    const doors = ['/setup/start/wallet', '/setup/start/safe', '/setup/start/wallet/next', '/setup/start/safe/next', '/setup/device/phone', '/setup/device/board']
+    const doors = ['/setup/start/wallet', '/setup/start/safe', '/setup/start/wallet/next', '/setup/start/safe/next', '/setup/device/phone']
     for (const path of doors) {
       expect(walletRoute(path, testnets, true), path).toBe('ordinary')
       expect(walletRoute(path, local, true), path).toBe('ordinary')
       expect(walletRoute(path, testnets, false), path).toBeNull()
       expect(walletRoute(path, { ...testnets, DEV: false }, true), path).toBeNull()
     }
-    for (const path of ['/setup/start/phone', '/setup/start/create/next', '/setup/start/wallet/next/x', '/setup/device', '/setup/device/usb', '/setup/key'])
+    for (const path of ['/setup/start/phone', '/setup/start/create/next', '/setup/start/wallet/next/x', '/setup/device', '/setup/device/board', '/setup/device/usb', '/setup/key'])
       expect(walletRoute(path, testnets, true), path).toBeNull()
   })
 })

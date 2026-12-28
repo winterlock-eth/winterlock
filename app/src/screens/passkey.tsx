@@ -13,7 +13,7 @@ import { type Availability, type PasskeyRecord, passkey } from '../lib/passkey'
 import type { Os } from '../lib/platform'
 import { vaultRecord } from '../lib/vault'
 import { ErrorLine, Progress, Screen, icon, useAction } from '../ui'
-import { setupAt } from './side-doors'
+import { PHONE_SETUP, setupAt } from './side-doors'
 
 /** The platform's own name for its unlock with a passkey made on the device. */
 const PLATFORMS: Record<Exclude<Os, 'other'>, string> = { mac: 'Touch ID', windows: 'Windows Hello' }
@@ -28,17 +28,16 @@ export function unlockName(os: Os, rec: PasskeyRecord): string | null {
 }
 
 /** Where the manager key is, which sets this browser up again once its lock is lost: `words`, the
- * recovery words made here; `phone` or `board`, More options' choices; `manager`, not named;
+ * recovery words made here; `phone`, More options' choice; `manager`, not named;
  * `companion`, the keys on Android Signer, which is paired again. */
-export type ManagerPlace = 'words' | 'phone' | 'board' | 'manager' | 'companion'
+export type ManagerPlace = 'words' | 'phone' | 'manager' | 'companion'
 
 /** At the setup, from the path the welcome chose (screens/side-doors.tsx, setupAt): "Create a new
- * wallet" and the intros' Create wallet make the words here; More options names the phone or the
- * board; "Pair Android Signer" pairs the phone. */
+ * wallet" and the intros' Create wallet make the words here; More options names the phone; "Pair
+ * Android Signer" pairs the phone. */
 export function setupPlace(path: string): ManagerPlace {
   if (path === '/setup/start/phone') return 'companion'
-  const p = path.split('/').filter(Boolean)
-  if (p[0] === 'setup' && p[1] === 'device' && (p[2] === 'phone' || p[2] === 'board')) return p[2]
+  if (path === PHONE_SETUP) return 'phone'
   return setupAt(path) === null ? 'manager' : 'words'
 }
 
@@ -60,7 +59,6 @@ const YOUR: Record<LockWay, string> = { passkey: 'your passkey', password: 'your
 const AGAIN: Record<Exclude<ManagerPlace, 'companion'>, string> = {
   words: 'from your recovery words',
   phone: 'with your phone',
-  board: 'with your board',
   manager: 'with your manager key',
 }
 
