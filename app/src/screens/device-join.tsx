@@ -25,8 +25,8 @@ export const JOIN_TEXTS = {
   add: SECURITY_TEXTS.add,
   addLead: 'On the new device, open Winterlock. Under “More options”, choose “Join a wallet” and paste this code.',
   /** the comparison alone doesn't stop someone who sends their own device's answer and reads its
-   * words out: said before it, and beside the code */
-  own: 'Add only a device that you have in front of you. Whoever holds it can spend everything in this wallet.',
+   * words out: said before it, as the phone says it (android/rust/src/wallet.rs), and beside the code */
+  own: 'Whoever has this device can spend everything in this wallet. Add only your own, with its screen in front of you. If someone asks you to do this, for example to help you, don’t add it, even if the eight words match.',
   codeOwn: 'Don’t send this code to anyone. Use it only on your own device.',
   code: 'Your wallet’s code',
   copyCode: 'Copy the code',
