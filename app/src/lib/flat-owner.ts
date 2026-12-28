@@ -71,7 +71,7 @@ const CONFIGURE_ABI = parseAbi([
 const profile = manifest.profiles.leanSphincsF.id as Hex
 /** The type of a new wallet's payment keys: its own Safe's and its team Safes'. A wallet keeps the
  * type it was made with. leanSPHINCS:160-v1 is experimental: tested, not proved. */
-export const NEW_PAYMENT_KEY: PaymentType = 'leanSphincsF'
+export const NEW_PAYMENT_KEY: PaymentType = 'leanSphincs160'
 // Serialize local profile creation across tabs, including guardian custody.
 export const FLAT_VAULT_LOCK = 'flat-owner.v1'
 const SETTING = FLAT_VAULT_LOCK
