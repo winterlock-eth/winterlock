@@ -24,7 +24,7 @@ function relayerOrigin(raw: string | undefined) {
 }
 
 /** The welcome's doors (screens/side-doors.tsx): the intros, their setups and More options'. */
-const DOORS = /^\/setup\/(start\/(wallet|safe)(\/next)?|device\/(phone|board))$/
+const DOORS = /^\/setup\/(start\/(wallet|safe)(\/next)?|device\/phone)$/
 
 /** A fragment can select a screen but never configure a signer or endpoint. */
 export function walletRoute(path: string, env: Partial<ImportMetaEnv>, ordinary: boolean): WalletRoute | null {
