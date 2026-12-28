@@ -1,7 +1,7 @@
 //! The parser against requests and digests that viem made (fixtures/signer_requests.mjs).
 use serde_json::Value;
 use winterlock_request::{
-    MAX_BYTES, Profile, Request,
+    BLOCK_ROWS, DEVICE, DEVICES, GUARDIAN, MAX_BYTES, Profile, Request, device_row, pays_own_safe,
     tokens::{TOKENS, Token, token},
 };
 use winterlock_core::hex;
@@ -89,7 +89,7 @@ fn without_a_clock_only_a_payment_signers_requests_pass() {
             continue;
         }
         match raw[4] {
-            kind @ (0x09..=0x12) => {
+            kind @ (0x09 | 0x10..=0x12) => {
                 assert_eq!(Request::parse(&raw, None), Request::parse(&raw, Some(now)), "{}", case["name"]);
                 kinds.insert(kind);
             }
@@ -125,6 +125,26 @@ fn a_keys_place_is_the_same_for_a_grant_and_an_enrolment() {
     ];
     assert_eq!(others.map(|n| place(n).unwrap()).iter().chain([&first]).collect::<std::collections::BTreeSet<_>>().len(), 5);
     assert!(place("retire the payment keys").is_err());
+}
+
+#[test]
+fn each_device_has_a_block_of_rows() {
+    let mut seen = std::collections::BTreeSet::new();
+    for device in 0..DEVICES {
+        for at in 0..BLOCK_ROWS {
+            let row = DEVICE + (device << 32) + at;
+            assert_eq!(device_row(row), Some((device as u8, at as u8)));
+            assert_eq!(pays_own_safe(row), at == 0);
+            assert!(row >> 64 == 1 && row < GUARDIAN && seen.insert(row));
+        }
+        for outside in [BLOCK_ROWS, (1 << 32) - 1] {
+            assert_eq!(device_row(DEVICE + (device << 32) + outside), None);
+        }
+    }
+    for outside in [0, 1, DEVICE - 1, DEVICE + (DEVICES << 32), GUARDIAN - 1, GUARDIAN, GUARDIAN + DEVICE, u128::MAX] {
+        assert_eq!(device_row(outside), None);
+        assert!(!pays_own_safe(outside));
+    }
 }
 
 #[test]
