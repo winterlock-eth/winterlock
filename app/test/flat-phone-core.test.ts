@@ -19,10 +19,12 @@ import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import manifest from '../../contracts/flat-owner.json'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
 import { FLAT_DEPLOYER } from '../src/lib/flat-address'
+import { NO_KEY } from '../src/lib/flat-bootstrap'
 import { D6_ABI } from '../src/lib/flat-d6'
 import { flatDeadline } from '../src/lib/flat-deadline'
+import { freeBlock, readDevices } from '../src/lib/flat-devices'
 import { LEAN160_ID, LEAN160_PROFILE, LEAN160_PROOF_BYTES } from '../src/lib/flat-lean160'
-import { DEVICE, FACTORY_ABI, OWNER_ABI, addresses, connectFlat } from '../src/lib/flat-owner'
+import { DEVICE, FACTORY_ABI, OWNER_ABI, TEAM_ROW, addresses, blockRow, connectFlat } from '../src/lib/flat-owner'
 import { voteEnvelope } from '../src/lib/flat-phone'
 import { SAFE_ABI, contractSignature, execCalldata, safeTx } from '../src/lib/safe'
 import { GUARDIAN_ROW, type ManagementAsk, type SignerRequest, checkReply, readReply, signerRequest } from '../src/lib/signer-request'
@@ -175,7 +177,7 @@ anvil('changes the words, enrols a guardian and hands the wallet to a new phone,
       const nonce = await client.readContract({ address: safe, abi: SAFE_ABI, functionName: 'nonce' })
       const tx = safeTx({ to, value: 1n, data: '0x', nonce })
       const { proofs: [{ proof }] } = await holder.answer(signerRequest({ chain, genesis, row: DEVICE, safe, key: paymentKey, content: tx, ...registered }))
-      return execCalldata(tx, contractSignature(owner, voteEnvelope(tx, proof)))
+      return execCalldata(tx, contractSignature(owner, voteEnvelope(DEVICE, tx, proof)))
     }
     const place = async () => ({ plan: await plan(), stamp: (await row(DEVICE)).stamp })
     const pay = async (holder: ReturnType<typeof phone>, paymentKey: Hex) => {
@@ -300,7 +302,7 @@ anvil('allows the leanSPHINCS:160-v1 type, pairs payment keys of it and pays wit
       expect(proof.length).toBe(LEAN160_PROOF_BYTES)
       return { tx, proof }
     }
-    const call = (tx: Parameters<typeof execCalldata>[0], proof: Uint8Array) => execCalldata(tx, contractSignature(owner, voteEnvelope(tx, toHex(proof))))
+    const call = (tx: Parameters<typeof execCalldata>[0], proof: Uint8Array) => execCalldata(tx, contractSignature(owner, voteEnvelope(DEVICE, tx, toHex(proof))))
     const pay = async (paymentKey: Hex) => {
       const before = await client.getBalance({ address: to })
       const { tx, proof } = await vote(paymentKey, await place())
@@ -400,7 +402,7 @@ anvil('one request allows the leanSPHINCS:160-v1 type and pairs a key of it, on 
       const tx = safeTx({ to, value: 1n, data: '0x', nonce })
       const request = signerRequest({ chain, genesis, row: DEVICE, safe, key: material, profile: L, content: tx, plan: await plan(), stamp: (await row(DEVICE)).stamp })
       const { proofs: [{ proof }] } = await wallet.answer(request)
-      await local.send(safe, execCalldata(tx, contractSignature(owner, voteEnvelope(tx, proof))))
+      await local.send(safe, execCalldata(tx, contractSignature(owner, voteEnvelope(DEVICE, tx, proof))))
       expect(await client.getBalance({ address: to })).toBe(before + 1n)
     }
 
@@ -480,8 +482,104 @@ anvil('a device without the words makes a key, and the phone with the words gran
     const request = signerRequest({ chain, genesis, row: DEVICE, safe, key: material!, profile: L, content: tx, plan: await plan(), stamp })
     const { proofs: [{ proof }] } = await checkReply(core, request, await phoneReply(core, request, [device]))
     const before = await client.getBalance({ address: to })
-    await local.send(safe, execCalldata(tx, contractSignature(owner, voteEnvelope(tx, proof))))
+    await local.send(safe, execCalldata(tx, contractSignature(owner, voteEnvelope(DEVICE, tx, proof))))
     expect(await client.getBalance({ address: to })).toBe(before + 1n)
+  } finally {
+    proc.kill()
+  }
+}, 180_000)
+
+anvil('several devices pay from one wallet, and one is removed with its shared Safe’s key, on chain', async () => {
+  const { proc, local, client, chain, wallet, genesis, owner, safe, head, row, plan, deadline, by, key, edit } = await launch()
+  try {
+    const shared = getAddress('0x5afe5afe5afe5afe5afe5afe5afe5afe5afe5afe')
+    const [second, last] = [blockRow(1), blockRow(15)]
+    const active = () => client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'active', args: [LEAN160_ID] })
+    /** A place for a key of the wallet's own Safe, or of another. */
+    const at = async (target: bigint, scope = safe) =>
+      ({ row: target, head: await head(1n), scope, rights: scope === safe ? 24 : 8, deadline: await deadline() })
+
+    /** Another device's key at `target`: the device proves it holds it, and the phone grants it. */
+    const addOther = async (fill: number, target: bigint, scope = safe, allow = false) => {
+      const device = paymentKey160(wasm, fill)
+      const place = { profile: L, ...await at(target, scope) }
+      const enrol = signerRequest({ ...await by(genesis), kind: 'enrol', ...place })
+      const { proofs: [possession] } = await checkReply(core, enrol, await phoneReply(core, enrol, [device], device.public, device.public))
+      const { proofs: [granted, allowed] } = await wallet.answer(signerRequest({
+        ...await by(genesis), kind: 'grant', holder: 'device', material: device.public, retire: false, allow, ...place,
+      }))
+      if (allow) await local.send(owner, encodeFunctionData({
+        abi: D6_ABI, functionName: 'configure', args: [0n, LEAN160_PROFILE, true, { deadline: place.deadline, proof: allowed.proof }, 0n],
+      }))
+      await edit(target, key(device.public, place.rights, scope, LEAN160_ID), place.deadline, granted.proof, possession.proof)
+      return device
+    }
+    /** The phone's own key at `target`. */
+    const addPhone = async (type: typeof F | typeof L, target: bigint) => {
+      const place = { profile: type, ...await at(target) }
+      const { material, proofs: [granted, possession] } = await wallet.answer(signerRequest({
+        ...await by(genesis), kind: 'grant', holder: 'phone', material: zeroHash, retire: false, ...place,
+      }))
+      await edit(target, key(material!, 24, safe, type === L ? LEAN160_ID : profile), place.deadline, granted.proof, possession.proof)
+      return material!
+    }
+    /** One wei from the Safe at its next nonce by the key at `target`: `device`'s, or the phone's. */
+    const payment = async (target: bigint, type: typeof F | typeof L, material: Hex, device?: ReturnType<typeof paymentKey160>, stamp?: Hex) => {
+      const nonce = await client.readContract({ address: safe, abi: SAFE_ABI, functionName: 'nonce' })
+      const tx = safeTx({ to, value: 1n, data: '0x', nonce })
+      const request = signerRequest({ chain, genesis, row: target, safe, key: material, profile: type, content: tx, plan: await plan(), stamp: stamp ?? (await row(target)).stamp })
+      const { proofs: [{ proof }] } = device ? await checkReply(core, request, await phoneReply(core, request, [device])) : await wallet.answer(request)
+      return execCalldata(tx, contractSignature(owner, voteEnvelope(target, tx, proof)))
+    }
+    const pays = async (data: Hex) => {
+      const before = await client.getBalance({ address: to })
+      await local.send(safe, data)
+      expect(await client.getBalance({ address: to })).toBe(before + 1n)
+    }
+    const devices = async () => (await readDevices(local, owner)).map(d => [d.block, ...d.keys.map(k => k.material)])
+
+    // a wallet of the first key type, paid from by its phone
+    const mine = await addPhone(F, DEVICE)
+    await pays(await payment(DEVICE, F, mine))
+    expect(await active()).toBe(false)
+
+    // A device with a key of type 4, which the same approval allows, and its key for a shared Safe;
+    // then one in the last block. All pay in turn.
+    const other = await addOther(21, second, safe, true)
+    expect(await active()).toBe(true)
+    const team = await addOther(22, second + (TEAM_ROW - DEVICE), shared)
+    const third = await addOther(23, last)
+    await pays(await payment(second, L, other.public, other))
+    await pays(await payment(DEVICE, F, mine))
+    await pays(await payment(last, L, third.public, third))
+    expect(await devices()).toEqual([[0, mine], [1, other.public, team.public], [15, third.public]])
+
+    // The second device is removed with both of its keys, by one request.
+    const { stamp } = await row(second)
+    const { keys } = (await readDevices(local, owner))[1]
+    const until = await deadline()
+    const { proofs } = await wallet.answer(signerRequest({ ...await by(genesis), kind: 'remove', head: await head(1n), keys, deadline: until }))
+    const clear = (target: bigint, proof: Hex) => client.simulateContract({
+      account: local.account, address: owner, abi: EDIT_ABI, functionName: 'edit', args: [0n, target, NO_KEY, { deadline: until, proof }, '0x', 0n],
+    })
+    // not in another order, and not another device's
+    await expect(clear(keys[1].row, proofs[1].proof)).rejects.toThrow('InvalidProof')
+    await expect(clear(last, proofs[0].proof)).rejects.toThrow('InvalidProof')
+    await edit(keys[0].row, NO_KEY, until, proofs[0].proof, '0x')
+    // half removed, it can't pay from the wallet's own Safe any more, but is still in the list
+    expect(await devices()).toEqual([[0, mine], [1, team.public], [15, third.public]])
+    const lost = await payment(second, L, other.public, other, stamp)
+    await expect(client.call({ account: local.account, to: safe, data: lost })).rejects.toThrow()
+    await edit(keys[1].row, NO_KEY, until, proofs[1].proof, '0x')
+    expect(await devices()).toEqual([[0, mine], [15, third.public]])
+    await pays(await payment(DEVICE, F, mine))
+    await pays(await payment(last, L, third.public, third))
+
+    // the phone takes the free block too, with a key of type 4 beside its first one
+    expect(freeBlock(await readDevices(local, owner))).toBe(1)
+    const newer = await addPhone(L, second)
+    await pays(await payment(second, L, newer))
+    await pays(await payment(DEVICE, F, mine))
   } finally {
     proc.kill()
   }

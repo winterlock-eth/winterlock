@@ -74,7 +74,7 @@ async function messages(phone, client, chain, safe, owner, vote) {
       const request = phoneVoteRequest(keys, { chain, owner, safe, registration }, { method, params }, site)
       const { proofs: [{ proof }] } = await checkReply(directCore(), request, phone.answer(hexToBytes(request.bytes)))
       assert.equal(phone.safe(), safe)
-      const signature = contractSignature(owner, voteEnvelope(hash, proof))
+      const signature = contractSignature(owner, voteEnvelope(DEVICE, hash, proof))
       const valid = hash => client.readContract({ address: safe, abi: SAFE, functionName: 'isValidSignature', args: [hash, signature] })
       assert.equal(await valid(hash), '0x1626ba7e')
       await assert.rejects(valid(hashMessage('something else')))

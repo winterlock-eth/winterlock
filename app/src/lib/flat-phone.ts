@@ -124,12 +124,12 @@ export async function phoneVote(env: Env, k: PhoneKeys, at: At, content: VoteAsk
   const { proofs: [{ proof }] } = await askPhone(env, request, 'method' in content ? undefined
     : { at: `${at.chain}:${at.safe}:${content.nonce}`, cancels })
   assertUnlocked(env.db)
-  return voteEnvelope('method' in content ? bytesToHex(intent.payload) : content, proof)
+  return voteEnvelope(DEVICE, 'method' in content ? bytesToHex(intent.payload) : content, proof)
 }
 
-/** The owner's envelope around a raw proof (core/src/flat_owner.rs, envelope): the row, the leaf
+/** The owner's envelope around a raw proof (core/src/flat_owner.rs, envelope): the voting key's row, the leaf
  * selector, the ten SafeTx words or a message's hash, the proof's length and the proof. */
-export function voteEnvelope(content: SafeTx | Hex, proof: Hex): Uint8Array {
+export function voteEnvelope(row: bigint, content: SafeTx | Hex, proof: Hex): Uint8Array {
   const word = (n: bigint) => toHex(n, { size: 32 })
   const body = typeof content === 'string'
     ? [word(2n), keccak256(content)]
@@ -137,5 +137,5 @@ export function voteEnvelope(content: SafeTx | Hex, proof: Hex): Uint8Array {
         parseAbiParameters('address,uint256,bytes32,uint8,uint256,uint256,uint256,address,address,uint256'),
         [content.to, content.value, keccak256(content.data), content.operation, content.safeTxGas, content.baseGas,
           content.gasPrice, content.gasToken, content.refundReceiver, content.nonce])]
-  return hexToBytes(concatHex([word(DEVICE), ...body, word(BigInt(size(proof))), proof]))
+  return hexToBytes(concatHex([word(row), ...body, word(BigInt(size(proof))), proof]))
 }

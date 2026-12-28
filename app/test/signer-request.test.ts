@@ -31,7 +31,7 @@ describe('the shared vectors', () => {
   })
 
   // Bytes no request's fields give, so only a reader of them meets these.
-  const READER = ['empty', 'other format', 'unknown kind', 'one-time tree is reserved', 'trailing byte', 'cut short', 'too large', 'unknown flag in a grant', 'unknown holder']
+  const READER = ['empty', 'other format', 'unknown kind', 'one-time tree is reserved', 'trailing byte', 'cut short', 'too large', 'unknown flag in a grant', 'unknown holder', 'removal with one key too few']
   // The encoder repairs these two: it writes the domain's type out, and a number without its zero.
   const MENDED = ['typed data without EIP712Domain', 'integer with a leading zero']
 
@@ -47,6 +47,7 @@ describe('the shared vectors', () => {
     }
     expect(Object.fromEntries(refused.filter(v => ![...READER, ...MENDED].includes(v.name)).map(v => [v.name, why(v)]))).toMatchInlineSnapshot(`
       {
+        "17th device without the words": "That place in the signer isn’t for a payment key.",
         "32-byte personal message": "Use a nonempty message of up to 2000 bytes. The local wallet refuses 32-byte hashes.",
         "a 201-byte site name": "This site’s name is too long for the phone.",
         "accept by a successor of type 4": "This key type is only for payment keys.",
@@ -65,6 +66,7 @@ describe('the shared vectors', () => {
         "empty personal message": "Use a nonempty message of up to 2000 bytes. The local wallet refuses 32-byte hashes.",
         "enable a module": "The phone doesn’t sign this. It calls the Safe itself (function 0x610b5925). A call to the Safe itself can enable a module, set a guard or a fallback handler, or add a signer.",
         "expired": "This request has expired. Start again, or check this computer’s clock.",
+        "expired removal": "This request has expired. Start again, or check this computer’s clock.",
         "expired, on a device without the words": "This request has expired. Start again, or check this computer’s clock.",
         "fee without a receiver": "This fee names no receiver, so the Safe would pay whoever submits the transaction. The phone doesn’t sign it.",
         "guardian of type 4": "This key type is only for payment keys.",
@@ -77,6 +79,7 @@ describe('the shared vectors', () => {
         "manager of type 4": "This key type is only for payment keys.",
         "manager rights for a payment key": "These rights don’t fit a payment key.",
         "manager rights on a device without the words": "These rights don’t fit a payment key.",
+        "message at a second device's shared row": "A shared Safe’s payment key doesn’t sign messages.",
         "message for a shared Safe": "A shared Safe’s payment key doesn’t sign messages.",
         "message rights for a shared Safe": "These rights don’t fit a payment key.",
         "message rights for a shared Safe on a device without the words": "These rights don’t fit a payment key.",
@@ -84,13 +87,35 @@ describe('the shared vectors', () => {
         "new words of type 4": "This key type is only for payment keys.",
         "one-time key of a device without the words": "A payment key can’t have this key type.",
         "one-time payment key": "A payment key can’t have this key type.",
+        "own Safe at a second device's shared row": "This wallet’s own Safe has a different payment key.",
         "own Safe at a shared row": "This wallet’s own Safe has a different payment key.",
         "owner change": "The phone doesn’t sign this. It calls the Safe itself (function 0x0d582f13). A call to the Safe itself can enable a module, set a guard or a fallback handler, or add a signer.",
+        "payment at a row between two devices": "That place in the signer isn’t for a payment key.",
+        "payment at a second device's one-time row": "That place in the signer isn’t for a payment key.",
         "payment key of type 2": "A payment key can’t have this key type.",
         "release to a successor of type 4": "This key type is only for payment keys.",
+        "removal of a row between two devices": "Only payment keys can be removed.",
+        "removal of an unnamed key": "A key or registration in the phone’s request is missing.",
+        "removal of five keys": "One request removes 1 to 4 keys.",
+        "removal of more keys than were written": "The signer’s history in the phone’s request is inconsistent.",
+        "removal of nothing": "One request removes 1 to 4 keys.",
+        "removal of one row twice": "One request removes the keys of one device, in the order of their places.",
+        "removal of the guardian": "Only payment keys can be removed.",
+        "removal of the manager": "Only payment keys can be removed.",
+        "removal of two devices": "One request removes the keys of one device, in the order of their places.",
+        "removal on an empty head": "The signer’s history in the phone’s request is inconsistent.",
+        "removal out of order": "One request removes the keys of one device, in the order of their places.",
+        "removal that names the manager's key": "The key in this request isn’t a payment key.",
         "retire the manager": "Only payment keys or a guardian can be retired.",
         "retirement for a shared Safe": "Only a new key for this wallet’s own Safe can replace the old ones.",
+        "row after the last one for a shared Safe": "That place in the signer isn’t for a payment key.",
+        "row between two devices": "That place in the signer isn’t for a payment key.",
+        "row of a 17th device": "That place in the signer isn’t for a payment key.",
         "row of the one-time tree": "That place in the signer isn’t for a payment key.",
+        "second device that retires the others": "Only a new key for this wallet’s own Safe can replace the old ones.",
+        "second device with the rights for a shared Safe": "These rights don’t fit a payment key.",
+        "second device's one-time tree": "That place in the signer isn’t for a payment key.",
+        "shared Safe at the first row of a second device": "That address isn’t this wallet’s own Safe.",
         "shared Safe, another gas price": "The phone signs only a network fee in ETH with a gas price of 1.",
         "shared Safe, fee in a token": "The phone signs only a network fee in ETH with a gas price of 1.",
         "shared Safe, fee without a receiver": "This fee names no receiver, so the Safe would pay whoever submits the transaction. The phone doesn’t sign it.",
@@ -125,7 +150,7 @@ describe('the shared vectors', () => {
     expect(JSON.parse(last.form())).toEqual(last.data)
     expect(typed(refused, 'typed data, 8,001 characters').form).toThrow('too long to review on the phone')
     expect(() => signerRequest(readRequest(accepted.find(v => v.name === WALLET)!.request, KEY), now)).toThrow('too large to review')
-    expect([accepted.length, refused.length]).toEqual([49, 75])
+    expect([accepted.length, refused.length]).toEqual([64, 101])
   })
 
   it('names every vector it leaves to the phone’s reader', () => {
@@ -351,6 +376,19 @@ describe('the phone’s replies', () => {
     await expect(checkReply(core, later, bytes)).rejects.toThrow()
     // The phone's reply has to be for the key that was named.
     await expect(checkReply(core, grant, await phoneReply(core, grant, [manager, manager, manager], another.public))).rejects.toThrow()
+  })
+
+  it('takes a removal’s proofs in their order, each for its own place', async () => {
+    const remove = as('remove a device\'s keys for shared Safes')
+    const [first, second] = (await signerStatements(core, remove)).map(s => s.digest)
+    expect(first).not.toBe(second)
+    const bytes = await phoneReply(core, remove, [manager, manager])
+    expect(bytes.length).toBe(37 + 2 * 4_660)
+    const { material, proofs } = await checkReply(core, remove, bytes)
+    expect([material, proofs.map(p => [p.op, p.digest])]).toEqual([undefined, [[1, first], [1, second]]])
+    const swapped = concatBytes([bytes.slice(0, 37), bytes.slice(37 + 4_660), bytes.slice(37, 37 + 4_660)])
+    await expect(checkReply(core, remove, swapped)).rejects.toThrow('doesn’t hold')
+    await expect(checkReply(core, remove, bytes.slice(0, -4_660))).rejects.toThrow('isn’t complete')
   })
 
   it('takes the proofs of a key of type 4 by their own size and check', async () => {

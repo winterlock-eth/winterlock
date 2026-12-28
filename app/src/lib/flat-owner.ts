@@ -85,6 +85,21 @@ const RIGHTS = 8 | 16
 // Team Safes' payment keys: rows DEVICE + 2 and up (DEVICE + 1 is the one-time tree's), rights TX only
 export const TEAM_ROW = DEVICE + 2n
 const TEAM_RIGHTS = 8
+/** Each device that pays has a block of rows in group 1, all laid out alike: its key for the wallet's
+ * own Safe, its one-time tree's, then its keys for up to 30 shared Safes. So whatever a lost device
+ * holds is found and removed by its block. The rows above are the first block's. */
+export const DEVICE_BLOCKS = 16
+export const BLOCK_ROWS = 32
+export const blockRow = (block: number) => DEVICE + (BigInt(block) << 32n)
+/** The block that `row` is in and its place there, or undefined where no payment key can be: the one
+ * rule for these rows, as the signer app has it (request/src/lib.rs, device_row). */
+export function deviceRow(row: bigint): { block: number; at: number } | undefined {
+  const n = row - DEVICE
+  const [block, at] = [n >> 32n, n & 0xffff_ffffn]
+  return n >= 0n && block < DEVICE_BLOCKS && at < BLOCK_ROWS ? { block: Number(block), at: Number(at) } : undefined
+}
+/** Whether `row` is for a device's key for the wallet's own Safe, which pays and signs messages. */
+export const paysOwnSafe = (row: bigint) => deviceRow(row)?.at === 0
 
 interface Device {
   deviceDerivation?: Derivation

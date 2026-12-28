@@ -22,6 +22,9 @@ const abi = (types, values) => encodeAbiParameters(parseAbiParameters(types), va
 const NOW = 1_800_000_000n, DEADLINE = NOW + 3600n, SEPOLIA = 11155111, MAX = 24_576
 const EMPTY = { digest: zeroHash, epoch: 0n, writes: 0n }
 const DEVICE = 1n << 64n, TEAM = DEVICE + 2n, GUARDIAN = 2n << 64n
+// Each paying device has a block of rows: its own-Safe key first, a one-time tree's row, then its
+// keys for shared Safes, up to the block's row 31.
+const block = device => DEVICE + (BigInt(device) << 32n)
 
 // --- the wallet: genesis key, member and its own Safe
 const genesis = key('manager')
@@ -129,6 +132,35 @@ grant('payment key held by another device, allowing the type', { ...other, allow
 grant('payment key held by another device that replaces the others', { ...other, head: used, retire: true })
 grant('payment key held by another device for a shared Safe', { ...other, row: TEAM, head: used, scope: shared, rights: 8 })
 
+// Further devices, each in a block of its own. Nothing is retired.
+grant('payment key of a second device, this phone', { ...own, row: block(1), head: used, profile: 4 })
+grant('payment key of a second device, the computer', { ...own, holder: 1, row: block(1), head: used, material: key('computer') })
+grant('payment key of the last device', { ...other, row: block(15), head: used, allow: true })
+grant("a second device's key for a shared Safe", { ...other, row: block(1) + 2n, head: used, scope: shared, rights: 8 })
+grant("the last row for a shared Safe", { ...own, row: block(15) + 31n, head: used, scope: shared, rights: 8 })
+enrol('payment key of a second device without the words', { ...own, profile: 4, row: block(1), head: used })
+
+// Kind 0a removes keys of one device: an edit to an all-zero key at each row, in order, each on
+// the head that the one before it leaves.
+const NONE = { profile: zeroHash, material: zeroHash, scope: zeroAddress, rights: 0 }
+const removeRequest = (h, keys, options) => manage(10, [head(h), u(options?.count ?? keys.length, 1), ...keys.flatMap(([row, material]) => [u(row, 16), material])], options)
+function remove(name, h, keys, options = {}) {
+  const chain = options.chain ?? SEPOLIA
+  let at = h
+  const statements = keys.map(([row]) => {
+    const digest = statement(chain, 1, 0n, rootStamp(chain), editBody(row, at, NONE, DEADLINE))
+    at = { ...at, writes: at.writes + 1n, digest: keccak256(abi(`bytes32,bytes32,uint64,uint64,uint128,${KEY}`,
+      [tag('Winterlock.write.v1'), at.digest, at.epoch, at.writes, row, NONE.profile, NONE.material, NONE.scope, 0n, 0, NONE.rights])) }
+    return { op: 1, digest }
+  })
+  accepted.push({ name, request: removeRequest(h, keys, options), statements })
+}
+const four = { ...used, writes: 7n }
+for (const chain of [11155111, 421614, 84532]) remove(`remove a second device on ${chain}`, used, [[block(1), key('second device')]], { chain })
+remove('remove the first device', used, [[DEVICE, key('computer')]])
+remove("remove a device's four keys", four, [[block(2), key('a')], [block(2) + 1n, key('tree')], [block(2) + 2n, key('b')], [block(2) + 31n, key('c')]])
+remove("remove a device's keys for shared Safes", used, [[TEAM, key('a')], [TEAM + 5n, key('b')]])
+
 const simple = (name, kind, parts, op, row, body, options = {}) => accepted.push({
   name, request: manage(kind, parts, options), ...(options.made && { made: options.made }),
   statements: (Array.isArray(op) ? op : [op]).map(o => ({ op: o, digest: statement(SEPOLIA, o, row, options.stamp ?? rootStamp(SEPOLIA), body) })),
@@ -173,9 +205,12 @@ pay('token payment', { to: USDC, data: transfer(friend, 2_500_000n) })
 pay('contract call', { value: 5n, data: '0xdeadbeef00' }, { site: 'app.example.org' })
 pay('cancellation', { to: safe })
 pay('approval in a shared Safe', { value: 1n }, { row: TEAM + 4n, to: shared, chain: 84532 })
+pay('ETH payment by a second device', { value: 1n }, { row: block(1) })
+pay("a second device's approval in a shared Safe", { value: 1n }, { row: block(1) + 2n, to: shared })
 for (const [name, text] of [['text', 'Sign in to example.org\nNonce: 4217'], ['non-ASCII text', 'Gr\u00fc\u00dfe \u{1f44b}']])
   say(`personal message, ${name}`, 0x11, stringToHex(text), hashMessage(text), { site: 'example.org' })
 say('personal message, bytes', 0x11, '0x00ff10', hashMessage({ raw: '0x00ff10' }))
+say('personal message by a second device', 0x11, stringToHex('hi'), hashMessage('hi'), { row: block(1) })
 
 const DOMAIN = [{ name: 'name', type: 'string' }, { name: 'chainId', type: 'uint256' }, { name: 'verifyingContract', type: 'address' }]
 const permit = {
@@ -244,6 +279,30 @@ refuse('allowing a key type for a guardian', 'guardian', grantRequest({ holder: 
 refuse('unknown flag in a grant', 'complete', grantRequest({ ...own, profile: 4, flags: 4 }))
 refuse("another device's key that isn't named", 'who should hold it', grantRequest({ ...own, holder: 3, profile: 4, material: zeroHash }))
 refuse("another device's key that is the manager's", 'who should hold it', grantRequest({ ...own, holder: 3, profile: 4, material: genesis }))
+// The rows between the blocks belong to nobody.
+for (const [name, row] of [['row after the last one for a shared Safe', DEVICE + 32n], ['row between two devices', block(1) - 1n],
+  ['row of a 17th device', block(16)], ["second device's one-time tree", block(1) + 1n]])
+  refuse(name, 'place', grantRequest({ ...own, row, scope: shared, rights: 8 }))
+refuse("own Safe at a second device's shared row", 'own Safe', grantRequest({ ...own, row: block(1) + 2n, rights: 8 }))
+refuse('shared Safe at the first row of a second device', 'own Safe', grantRequest({ ...own, row: block(1), scope: shared, rights: 8 }))
+refuse('second device with the rights for a shared Safe', 'rights', grantRequest({ ...own, row: block(1), rights: 8 }))
+refuse('second device that retires the others', 'replace', grantRequest({ ...own, row: block(1), head: used, retire: true }))
+refuse('17th device without the words', 'place', enrolRequest({ ...own, profile: 4, row: block(16) }))
+const a = [DEVICE, key('a')], b = [TEAM, key('b')]
+refuse('removal of nothing', 'complete', removeRequest(used, []))
+refuse('removal of five keys', 'complete', removeRequest({ ...used, writes: 9n }, [0n, 2n, 3n, 4n, 5n].map(n => [DEVICE + n, key(`key ${n}`)])))
+refuse('removal of more keys than were written', 'complete', removeRequest({ ...used, writes: 1n }, [a, b]))
+refuse('removal on an empty head', 'complete', removeRequest(EMPTY, [a]))
+refuse('removal with one key too few', 'complete', removeRequest(used, [a], { count: 2 }))
+refuse('removal of an unnamed key', 'complete', removeRequest(used, [[DEVICE, zeroHash]]))
+refuse('removal out of order', 'order', removeRequest(used, [b, a]))
+refuse('removal of one row twice', 'order', removeRequest(used, [a, a]))
+refuse('removal of two devices', 'one device', removeRequest(used, [a, [block(1), key('b')]]))
+refuse('removal of the manager', 'Only payment keys', removeRequest(used, [[0n, key('a')]]))
+refuse('removal of the guardian', 'Only payment keys', removeRequest(used, [[GUARDIAN, key('guardian')]]))
+refuse('removal of a row between two devices', 'Only payment keys', removeRequest(used, [[DEVICE + 32n, key('a')]]))
+refuse("removal that names the manager's key", 'payment key', removeRequest(used, [[DEVICE, genesis]]))
+refuse('expired removal', 'expired', removeRequest(used, [a], { deadline: NOW }))
 refuse('unknown holder', 'complete', grantRequest({ ...own, holder: 4, profile: 4, material: key('computer') }))
 refuse('one-time key of a device without the words', 'key type', enrolRequest({ ...own, profile: 3 }))
 refuse('guardian row on a device without the words', 'place', enrolRequest({ ...own, profile: 4, row: GUARDIAN, scope: shared, rights: 32 }))
@@ -275,6 +334,9 @@ badPay('shared Safe, fee in a token', 'fee', { value: 1n, ...FEE, gasToken: USDC
 badPay('shared Safe, another gas price', 'fee', { value: 1n, ...FEE, gasPrice: 2n }, { row: TEAM, to: shared })
 badPay('shared Safe, fee without a receiver', 'fee', { value: 1n, ...FEE, refundReceiver: zeroAddress }, { row: TEAM, to: shared })
 refuse('message for a shared Safe', 'shared', vote(0x11, stringToHex('hi'), { row: TEAM, to: shared }))
+refuse("message at a second device's shared row", 'shared', vote(0x11, stringToHex('hi'), { row: block(1) + 2n, to: shared }))
+badPay('payment at a row between two devices', 'place', { value: 1n }, { row: DEVICE + 32n, to: shared })
+badPay("payment at a second device's one-time row", 'place', { value: 1n }, { row: block(1) + 1n })
 for (const [name, n] of [['empty', 0], ['32-byte', 32], ['long', 2001]]) refuse(`${name} personal message`, 'message', vote(0x11, '0x' + '61'.repeat(n)))
 const badTyped = (name, why, td) => refuse(name, why, vote(0x12, json(td)))
 badTyped('typed data without EIP712Domain', "isn't valid", { ...permit, types: bare })

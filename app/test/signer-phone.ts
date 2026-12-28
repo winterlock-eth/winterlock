@@ -53,6 +53,7 @@ export function readRequest(request: Hex, key: Hex): SignerAsk {
       case 6:
       case 7: return { kind: kind === 6 ? 'release' : 'accept', head: head(), era: big(8), profile: profile(), material: take(32) }
       case 9: return { kind: 'enrol', profile: profile(), row: big(16), head: head(), scope: getAddress(take(20)), rights: num(1) }
+      case 10: return { kind: 'remove', head: head(), keys: Array.from({ length: num(1) }, () => ({ row: big(16), material: take(32) })) }
       default: throw new Error('unknown kind')
     }
   })()
