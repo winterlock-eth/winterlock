@@ -12,12 +12,12 @@ import manifest from '../../../contracts/flat-owner.json'
 import { checkTypedAccounts, personalBytes } from './dapp-message'
 import type { TypedData } from './erc7730'
 import { flatMember, flatWallet } from './flat-address'
-import type { EMPTY_HEAD } from './flat-bootstrap'
+import { type EMPTY_HEAD, type Key as RowKey, NO_KEY, headAfter } from './flat-bootstrap'
 import { FLAT_DEADLINE_WINDOW } from './flat-deadline'
 import { checkedIntent } from './flat-intent'
 import { LEAN160_ID, LEAN160_PROOF_BYTES, LEAN160_PUBLIC_KEY_BYTES } from './flat-lean160'
 import { isFlatTestnet } from './flat-networks'
-import { DEVICE, TEAM_ROW, context } from './flat-owner'
+import { DEVICE, context, deviceRow, paysOwnSafe } from './flat-owner'
 import { flatSiteMessage } from './flat-site-message'
 import type { Core } from './keylog'
 import { type SafeTx, encodeForCore } from './safe'
@@ -32,6 +32,8 @@ const MAX_SITE = 200
 const MAX_TYPED = 8_000
 /** Bytes of every path, type and value the phone shows, for the domain and the message each. */
 const MAX_SHOWN = 16_000
+/** The keys one request can remove. */
+export const MAX_REMOVED = 4
 /** Arrays and structs around a value, not counting the message itself. */
 const MAX_DEPTH = 32
 
@@ -82,9 +84,19 @@ export interface EnrolAsk {
   rights: number
 }
 
+/** End keys of one device: `keys` are rows of its block in rising order, so its key for the wallet's
+ * own Safe goes first, each with the material the chain has there. The reply has a proof for each,
+ * in order, and each holds only once the one before it is on chain. */
+export interface RemoveAsk {
+  kind: 'remove'
+  head: Head
+  keys: { row: bigint; material: Hex }[]
+}
+
 export type ManagementAsk = { chain: number; genesis: Hex; plan: Hex; stamp: Hex; signer: Key; deadline: bigint } & (
   | GrantAsk
   | EnrolAsk
+  | RemoveAsk
   | { kind: 'configure'; profile: Profile; enable: boolean }
   | { kind: 'rotate'; head: Head; profile: Reusable }
   | { kind: 'retire'; group: bigint; epoch: bigint }
@@ -180,9 +192,10 @@ interface Place { chain: number; owner: Address; own?: Address }
 /** The rows of payment keys, each with the Safe it may pay from. */
 function checkScope({ owner, own }: Place, row: bigint, safe: Address) {
   if (!isAddress(safe, { strict: false }) || isAddressEqual(safe, zeroAddress) || isAddressEqual(safe, owner)) refuse('Invalid Safe address.')
-  if (row === DEVICE) {
+  const at = deviceRow(row)?.at
+  if (at === 0) {
     if (own && !isAddressEqual(safe, own)) refuse('That address isn’t this wallet’s own Safe.')
-  } else if (row < TEAM_ROW || row >= GUARDIAN_ROW) refuse('That place in the signer isn’t for a payment key.')
+  } else if (at === undefined || at === 1) refuse('That place in the signer isn’t for a payment key.')
   else if (own && isAddressEqual(safe, own)) refuse('This wallet’s own Safe has a different payment key.')
 }
 
@@ -206,14 +219,14 @@ interface Encoded { kind: number; body: Hex; plan: Plan }
 
 // --- management ---
 
-const KINDS = { grant: 1, configure: 2, rotate: 3, retire: 4, possess: 5, release: 6, accept: 7, enrol: 9 } as const
+const KINDS = { grant: 1, configure: 2, rotate: 3, retire: 4, possess: 5, release: 6, accept: 7, enrol: 9, remove: 10 } as const
 const HOLDERS = { phone: 0, computer: 1, guardian: 2, device: 3 } as const
 
 /** The place, type and rights of a payment key. */
 function checkPayment(k: Pick<GrantAsk, 'profile' | 'row' | 'scope' | 'rights'>, place: Place) {
   checkScope(place, k.row, k.scope)
   if (!PAYMENT_TYPES.includes(k.profile)) refuse('A payment key can’t have this key type.')
-  if (k.rights !== (k.row === DEVICE ? 24 : 8)) refuse('These rights don’t fit a payment key.')
+  if (k.rights !== (paysOwnSafe(k.row) ? 24 : 8)) refuse('These rights don’t fit a payment key.')
 }
 
 function checkGrant(g: GrantAsk, signer: { profile: Profile; material: Hex }, place: Place) {
@@ -225,6 +238,7 @@ function checkGrant(g: GrantAsk, signer: { profile: Profile; material: Hex }, pl
   }
   checkPayment(g, place)
   if (g.allow && g.profile === signer.profile) refuse('The wallet’s own key type is always allowed.')
+  // it would end the keys of every device, so never where one is added beside them
   if (g.retire && g.row !== DEVICE) refuse('Only a new key for this wallet’s own Safe can replace the old ones.')
 }
 
@@ -239,9 +253,11 @@ function management(ask: ManagementAsk, place: Place, genesis: Hex, now: bigint)
     op, by,
     digest: (core, made) => core.call('flatOperationDigest', { ctx: context(place.chain, place.owner, plan, row, stamp), op, body: hexToBytes(body(made)) }),
   })
-  const edit = (row: bigint, head: Head, profile: Signing, material: Hex, scope: Address, rights: number) =>
+  const write = (row: bigint, head: Head, k: RowKey) =>
     encodeAbiParameters(parseAbiParameters('uint128,bytes32,uint64,uint64,bytes32,bytes32,address,uint64,uint8,uint8,uint64'),
-      [row, head.digest, head.epoch, head.writes, profileId(profile), material, scope, 0n, 0, rights, deadline])
+      [row, head.digest, head.epoch, head.writes, k.profile, k.material, k.scope, k.start, k.height, k.rights, deadline])
+  const edit = (row: bigint, head: Head, profile: Signing, material: Hex, scope: Address, rights: number) =>
+    write(row, head, { profile: profileId(profile), material, scope, start: 0n, height: 0, rights })
   const retirement = (group: bigint, epoch: bigint) =>
     encodeAbiParameters(parseAbiParameters('uint64,uint64,uint64'), [group, epoch, deadline])
   const configuration = (profile: Profile, enable: boolean) =>
@@ -276,6 +292,22 @@ function management(ask: ManagementAsk, place: Place, genesis: Hex, now: bigint)
           material: { not: [signer.material, genesis] },
           expected: [statement(2, { profile }, made => edit(row, head, profile, made!, scope, rights))],
         }
+      }
+      case 'remove': {
+        const { keys } = ask
+        if (!keys.length || keys.length > MAX_REMOVED) refuse(`One request removes 1 to ${MAX_REMOVED} keys.`)
+        // each key was written once, so a head with fewer writes can't be the chain's
+        if (ask.head.writes < BigInt(keys.length)) refuse('The signer’s history in the phone’s request is inconsistent.')
+        let head = ask.head
+        const expected = keys.map(({ row, material }, i) => {
+          const place = deviceRow(row) ?? refuse('Only payment keys can be removed.')
+          if (i && (row <= keys[i - 1].row || place.block !== deviceRow(keys[i - 1].row)!.block)) refuse('One request removes the keys of one device, in the order of their places.')
+          if (word(material) === signer.material) refuse('The key in this request isn’t a payment key.')
+          const on = head
+          head = headAfter(row, on, NO_KEY)
+          return statement(1, signer, () => write(row, on, NO_KEY))
+        })
+        return { parts: [headHex(ask.head), uint(keys.length, 1), ...keys.flatMap(k => [uint(k.row, 16), k.material])], expected }
       }
       case 'configure': {
         const { profile, enable } = ask
@@ -389,7 +421,7 @@ function checkTokenTransfer(tx: SafeTx, owner: Address, safe: Address) {
 }
 
 function message({ chain, row, accounts = [] }: VoteAsk, { method, params }: Exclude<VoteAsk['content'], SafeTx>, owner: Address, safe: Address) {
-  if (row !== DEVICE) refuse('A shared Safe’s payment key doesn’t sign messages.')
+  if (!paysOwnSafe(row)) refuse('A shared Safe’s payment key doesn’t sign messages.')
   // the site's own request, by the checks and the decoder of its review
   const { hash, view } = flatSiteMessage({ safe, owner }, chain, method, params)
   if (method === 'personal_sign') {

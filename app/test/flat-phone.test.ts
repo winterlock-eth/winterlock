@@ -118,7 +118,7 @@ it('lays the raw proof out as the core does for a browser’s key', () => {
   for (const [content, message, payload] of [[tx, false, encodeForCore(tx)], [hash, true, hexToBytes(hash)]] as const) {
     const digest = wasm.flat_vote_digest(ctx, hexToBytes(safe), message, payload)
     const whole = key.flat_sign_vote(ctx, hexToBytes(safe), message, payload, digest)
-    expect(toHex(voteEnvelope(content, toHex(whole.slice(-4_660))))).toBe(toHex(whole))
+    expect(toHex(voteEnvelope(DEVICE, content, toHex(whole.slice(-4_660))))).toBe(toHex(whole))
   }
 })
 
@@ -237,7 +237,7 @@ anvil.each(TYPES)('sets up, pays, cancels and signs messages with the phone, on 
     await expect(flatPayment(env, local, unread)).rejects.toThrow(PhoneCancelled)
     // Nothing keeps the signature the phone may have given, though the Safe would take it now.
     expect(await readPendingFlat(env, local)).toBeUndefined()
-    const replay = { to: wallet.safe, data: execCalldata(old.tx, contractSignature(wallet.owner, voteEnvelope(old.tx, old.proof))), account }
+    const replay = { to: wallet.safe, data: execCalldata(old.tx, contractSignature(wallet.owner, voteEnvelope(DEVICE, old.tx, old.proof))), account }
     expect((await client.call(replay)).data).toBe(toHex(1n, { size: 32 }))
     // The same review again is the same request, which the phone signs without a warning.
     at.instead = () => { expect(at.ask!.another).toBe(false); cancel() }

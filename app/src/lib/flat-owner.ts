@@ -91,6 +91,15 @@ const TEAM_RIGHTS = 8
 export const DEVICE_BLOCKS = 16
 export const BLOCK_ROWS = 32
 export const blockRow = (block: number) => DEVICE + (BigInt(block) << 32n)
+/** The block that `row` is in and its place there, or undefined where no payment key can be: the one
+ * rule for these rows, as the signer app has it (request/src/lib.rs, device_row). */
+export function deviceRow(row: bigint): { block: number; at: number } | undefined {
+  const n = row - DEVICE
+  const [block, at] = [n >> 32n, n & 0xffff_ffffn]
+  return n >= 0n && block < DEVICE_BLOCKS && at < BLOCK_ROWS ? { block: Number(block), at: Number(at) } : undefined
+}
+/** Whether `row` is for a device's key for the wallet's own Safe, which pays and signs messages. */
+export const paysOwnSafe = (row: bigint) => deviceRow(row)?.at === 0
 
 interface Device {
   deviceDerivation?: Derivation
