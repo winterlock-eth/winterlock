@@ -901,22 +901,25 @@ fn show_management(out: &mut Show, w: &Wallet, r: &Request, action: &Management)
                     out.0.title = "Let the computer pay".into();
                     out.0.confirm_twice = true;
                     out.warn(if own {
-                        "After this, the computer can pay from your Safe without asking this phone."
+                        "After this, whoever uses that computer can spend everything in your Safe without asking this phone."
                     } else {
-                        "After this, the computer can approve payments of this shared Safe without asking this phone."
+                        "After this, whoever uses that computer can approve payments of this shared Safe in your name without asking this phone."
                     });
-                    out.warn("Compare the check code below with the one on the computer that will pay. If a word differs, don't approve.");
+                    // Matching words show which computer has the key, not whose computer it is.
+                    out.warn("Approve this only for your own computer, with its screen in front of you. If someone asks you to do this, for example to help you, don't approve, even if the check code matches.");
+                    out.warn("Compare the check code with the one on the computer that will pay. If a word differs, don't approve.");
                 }
                 // The computer says which it is, so this warns as much as the computer's own key.
                 Holder::OtherDevice => {
                     out.0.title = "Let another device pay".into();
                     out.0.confirm_twice = true;
                     out.warn(if own {
-                        "After this, whoever has that key can pay from your Safe without asking this phone."
+                        "After this, whoever has that device can spend everything in your Safe without asking this phone."
                     } else {
-                        "After this, whoever has that key can approve payments of this shared Safe without asking this phone."
+                        "After this, whoever has that device can approve payments of this shared Safe in your name without asking this phone."
                     });
-                    out.warn("Compare the check code below with the one on the other device's screen. If a word differs, don't approve.");
+                    out.warn("Approve this only for your own device, with its screen in front of you. If someone asks you to do this, for example to help you, don't approve, even if the check code matches.");
+                    out.warn("Compare the check code with the one on the other device's screen. If a word differs, don't approve.");
                 }
                 Holder::Guardian => {
                     out.0.title = "Add a guardian".into();
