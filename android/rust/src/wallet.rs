@@ -11,7 +11,7 @@
 use crate::{
     InputError, checksummed,
     companion_transfer::{TransferReview, transfer},
-    request::{Body, Content, DEVICE, Grant, Holder, Management, Profile, Request, member, solo_safe},
+    request::{Body, Content, Grant, Holder, MAX_REMOVED, Management, Profile, Request, device_row, member, pays_own_safe, solo_safe},
 };
 use std::sync::Arc;
 use winterlock_core::{
@@ -201,7 +201,8 @@ impl Input<'_> {
         Ok(Log { count, last })
     }
     fn manager_log(&mut self) -> Result<Log> {
-        self.log(DEVICE_KEY_BUDGET, 3)
+        // The most that one request asks of the words' key: a removal of that many keys.
+        self.log(DEVICE_KEY_BUDGET, MAX_REMOVED.into())
     }
     /// `typed`: the key names its type. Before the third format, every key was leanSPHINCS-f.
     fn stored(&mut self, typed: bool) -> Result<Stored> {
@@ -545,6 +546,14 @@ fn open(state: Secret, request: &[u8], now: u64) -> Result<(Wallet, Request)> {
             if matches!(action, Management::Rotate { profile, .. } if *profile != Profile::LeanSphincsF) {
                 return Err(refuse("This phone can't make a key of that type."));
             }
+            // The computer names the keys at the rows. Of its own keys the phone knows the place.
+            if let Management::Remove { keys, .. } = action
+                && w.keys.iter().any(|k| {
+                    k.chain == r.chain && keys.iter().any(|(row, key)| *key == k.key.public && *row != k.row)
+                })
+            {
+                return Err(refuse("This request names this phone's key at a different place."));
+            }
         }
     }
     Ok((w, r))
@@ -878,7 +887,7 @@ fn show_management(out: &mut Show, w: &Wallet, r: &Request, action: &Management)
     };
     match action {
         Management::Grant(g) => {
-            let own = g.row == DEVICE;
+            let own = pays_own_safe(g.row);
             match g.holder {
                 Holder::Phone if own => {
                     out.0.title = "Pay from this phone".into();
@@ -896,6 +905,7 @@ fn show_management(out: &mut Show, w: &Wallet, r: &Request, action: &Management)
                     } else {
                         "After this, the computer can approve payments of this shared Safe without asking this phone."
                     });
+                    out.warn("Compare the check code below with the one on the computer that will pay. If a word differs, don't approve.");
                 }
                 // The computer says which it is, so this warns as much as the computer's own key.
                 Holder::OtherDevice => {
@@ -920,8 +930,11 @@ fn show_management(out: &mut Show, w: &Wallet, r: &Request, action: &Management)
                     out.line("Key type", type_name(g.profile));
                 }
             }
-            if g.holder == Holder::OtherDevice {
-                // The words that device shows for the key. Unlike a recovery phrase, they are public.
+            if own && !g.retire && device_row(g.row).is_some_and(|(device, _)| device > 0) {
+                out.line("Other devices", "This adds a device. The ones that can already pay still can.");
+            }
+            if matches!(g.holder, Holder::Computer | Holder::OtherDevice) {
+                // The words its holder shows for the key. Unlike a recovery phrase, they are public.
                 out.line("Check code", check_code(&g.material).join(" "));
             }
             if g.holder != Holder::Phone {
@@ -936,6 +949,29 @@ fn show_management(out: &mut Show, w: &Wallet, r: &Request, action: &Management)
         }
         // open() refuses it: this phone's own payment keys come with the words' grant.
         Management::Enrol(_) => {}
+        Management::Remove { keys, .. } => {
+            out.0.title = "Remove a paying device".into();
+            out.0.confirm_twice = true;
+            let own = keys.iter().any(|(row, _)| pays_own_safe(*row));
+            out.line("What this does", if own {
+                "Ends these keys of one device on this network. Your other devices can still pay."
+            } else {
+                "Ends these keys of one device for shared Safes on this network. It doesn't end the device's key for your own Safe."
+            });
+            wallet(out);
+            for (row, key) in keys {
+                out.line(match device_row(*row) {
+                    Some((_, 0)) => "Key for your own Safe",
+                    Some((_, 1)) => "One-time keys",
+                    _ => "Key for a shared Safe",
+                }, check_code(key).join(" "));
+            }
+            if w.keys.iter().any(|k| k.chain == r.chain && keys.iter().any(|(_, key)| *key == k.key.public)) {
+                out.warn("This phone's own payment key is one of them. It stops working on this network.");
+            }
+            out.warn("The computer says which keys these are, and the phone can't check it. If you don't trust this computer, end all payment keys instead.");
+            out.warn("The device keeps its keys on your other networks until you remove it there too.");
+        }
         Management::Configure { profile, enable } => {
             out.line("Key type", type_name(*profile));
             if *enable {
@@ -1018,7 +1054,8 @@ pub fn wallet_review(state: Vec<u8>, request: Vec<u8>, now: u64) -> Result<Walle
         next_words: NextWords::None,
         own_payment_key: matches!(
             &r.body,
-            Body::Management { action: Management::Grant(Grant { holder: Holder::Phone, row: DEVICE, .. }), .. }
+            Body::Management { action: Management::Grant(Grant { holder: Holder::Phone, row, .. }), .. }
+                if pays_own_safe(*row)
         ),
     });
     match &r.body {
@@ -1070,7 +1107,7 @@ pub fn wallet_review(state: Vec<u8>, request: Vec<u8>, now: u64) -> Result<Walle
             if !site.is_empty() {
                 out.line("Site, as the computer says", visible(site));
             }
-            if *row != DEVICE {
+            if !pays_own_safe(*row) {
                 out.line("Approval", "One of this shared Safe's approvals. The phone can't see the other signers or how many are needed.");
             }
             let other = |(nonce, d): &(u64, Word)| Some(*nonce) == vote_nonce(&r) && *d != digest;

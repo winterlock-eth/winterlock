@@ -27,18 +27,37 @@ pub const MAX_BYTES: usize = 24_576;
 /// The extension names the latest block's time plus 3,600 seconds. The rest allows for clocks.
 pub const DEADLINE_AHEAD: u64 = 4_200;
 pub const MAX_PERSONAL: usize = 2_000;
+/// The keys that one request can remove: as many proofs as fit the largest reply there was before.
+/// No request asks one key for more signatures than this.
+pub const MAX_REMOVED: u8 = 4;
 const MAX_SITE: usize = 200;
 
-/// The wallet's own payment key, at the first row of group 1.
+/// The first device's payment key for the wallet's own Safe, at the first row of group 1.
 pub const DEVICE: u128 = 1 << 64;
-/// The first payment key of a shared Safe. The row between belongs to the one-time tree.
+/// The first device's first payment key for a shared Safe.
 pub const TEAM: u128 = DEVICE + 2;
 pub const GUARDIAN: u128 = 2 << 64;
 
+/// A wallet has at most this many paying devices. Each has a block of rows of its own, so that the
+/// chain shows which keys are one device's.
+pub const DEVICES: u128 = 16;
+/// The distance between the first rows of two blocks.
+const BLOCK: u128 = 1 << 32;
+/// The rows in use in a block: one for the wallet's own Safe, one for a one-time tree, and the
+/// rest for shared Safes. Few enough to read them all.
+pub const BLOCK_ROWS: u128 = 32;
+
+/// The number of the device that `row` belongs to, and the row's number in that device's block.
+/// The rows' one rule. The number says nothing about what kind of device it is.
+pub const fn device_row(row: u128) -> Option<(u8, u8)> {
+    let Some(n) = row.checked_sub(DEVICE) else { return None };
+    let (device, at) = (n / BLOCK, n % BLOCK);
+    if device < DEVICES && at < BLOCK_ROWS { Some((device as u8, at as u8)) } else { None }
+}
+
 /// Whether `row` is for a payment key of the wallet's own Safe, which signs payments and messages.
-/// A payment key at any other row is for a shared Safe and signs payments only. The rows' one rule.
-const fn pays_own_safe(row: u128) -> bool {
-    row == DEVICE
+pub const fn pays_own_safe(row: u128) -> bool {
+    matches!(device_row(row), Some((_, 0)))
 }
 
 const ZERO: Word = [0; 32];
@@ -135,6 +154,29 @@ pub struct Head {
     pub writes: u64,
 }
 
+/// What a row stores, as the contract encodes it. All zero removes the row's key.
+type Key = [Word; 6];
+const NO_KEY: Key = [ZERO; 6];
+
+fn reusable_key(profile: Profile, material: Word, scope: &Address, rights: u8) -> Key {
+    [profile.id(), material, word_address(scope), ZERO, ZERO, word_u64(rights.into())]
+}
+
+impl Head {
+    /// The head after `key` is written at `row` (FlatOwner._advance).
+    fn after(&self, row: u128, key: &Key) -> Result<Self> {
+        let place = [
+            keccak256(b"Winterlock.write.v1"),
+            self.digest,
+            word_u64(self.epoch),
+            word_u64(self.writes),
+            U256::from_u128(row).0,
+        ];
+        let digest = keccak256_parts(&[place.as_flattened(), key.as_flattened()]);
+        Ok(Self { digest, epoch: self.epoch, writes: self.writes.checked_add(1).ok_or(DAMAGED)? })
+    }
+}
+
 /// The signing context, as the computer claims it, and the key that must sign.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Authority {
@@ -186,6 +228,9 @@ pub enum Management {
     /// A payment key made here, on a device without the wallet's words, with its possession proof.
     /// The manager grants the key elsewhere, with a Grant that names it.
     Enrol(Grant),
+    /// Remove the payment keys at these rows, all of one device. The statements bind the rows and
+    /// the head and not the keys: which key is at a row is what the computer says.
+    Remove { head: Head, keys: Vec<(u128, Word)> },
     Configure { profile: Profile, enable: bool },
     Rotate { head: Head, profile: Profile },
     Retire { group: u64, epoch: u64 },
@@ -346,7 +391,7 @@ impl Request {
             own_safe,
         };
         let body = match kind {
-            0x01..=0x07 | 0x09 => management(kind, &mut r, &place, now)?,
+            0x01..=0x07 | 0x09 | 0x0a => management(kind, &mut r, &place, now)?,
             0x10..=0x12 => vote(kind, &mut r, &place)?,
             _ => return Err("This request needs a newer app."),
         };
@@ -375,21 +420,9 @@ impl Request {
             return Err("The key for this request is missing or already in use.");
         }
         let end = word_u64(deadline);
-        let edit = |row, head: Head, profile: Profile, material, scope, rights: u8| {
-            [
-                U256::from_u128(row).0,
-                head.digest,
-                word_u64(head.epoch),
-                word_u64(head.writes),
-                profile.id(),
-                material,
-                word_address(&scope),
-                ZERO,
-                ZERO,
-                word_u64(rights.into()),
-                end,
-            ]
-            .concat()
+        let edit = |row, head: &Head, key: &Key| {
+            let place = [U256::from_u128(row).0, head.digest, word_u64(head.epoch), word_u64(head.writes)];
+            [place.as_flattened(), key.as_flattened(), &end].concat()
         };
         let reset = |s: &Successor| {
             [
@@ -408,7 +441,7 @@ impl Request {
         let parts: Vec<(u8, Vec<u8>)> = match action {
             Management::Grant(g) => {
                 let material = made.unwrap_or(g.material);
-                let body = edit(g.row, g.effective()?, g.profile, material, g.scope, g.rights);
+                let body = edit(g.row, &g.effective()?, &reusable_key(g.profile, material, &g.scope, g.rights));
                 let mut out = vec![(1, body.clone())];
                 if g.holder == Holder::Phone {
                     out.push((2, body));
@@ -424,20 +457,29 @@ impl Request {
                 out
             }
             Management::Enrol(g) => {
-                vec![(2, edit(g.row, g.head, g.profile, made.unwrap(), g.scope, g.rights))]
+                vec![(2, edit(g.row, &g.head, &reusable_key(g.profile, made.unwrap(), &g.scope, g.rights)))]
+            }
+            Management::Remove { head, keys } => {
+                let mut head = *head;
+                let mut out = Vec::new();
+                for (row, _) in keys {
+                    out.push((1, edit(*row, &head, &NO_KEY)));
+                    head = head.after(*row, &NO_KEY)?;
+                }
+                out
             }
             Management::Configure { profile, enable } => {
                 vec![(0, [profile.id(), word_u64(*enable as u64), end].concat())]
             }
             Management::Rotate { head, profile } => {
-                let body = edit(0, *head, *profile, made.unwrap(), NONE, 3);
+                let body = edit(0, head, &reusable_key(*profile, made.unwrap(), &NONE, 3));
                 vec![(1, body.clone()), (2, body)]
             }
             Management::Retire { group, epoch } => {
                 vec![(3, [word_u64(*group), word_u64(*epoch), end].concat())]
             }
             Management::Possess { head, profile, material } => {
-                vec![(2, edit(GUARDIAN, *head, *profile, *material, NONE, 32))]
+                vec![(2, edit(GUARDIAN, head, &reusable_key(*profile, *material, &NONE, 32)))]
             }
             Management::Release(s) | Management::Accept(s) => {
                 row = GUARDIAN;
@@ -490,28 +532,19 @@ impl Request {
     /// The registration that a grant to `material` writes. A vote must name exactly this stamp.
     pub fn registration(&self, material: Word) -> Result<Word> {
         let (by, g) = self.key()?;
-        let head = g.effective()?;
-        let row = U256::from_u128(g.row).0;
+        let head = g.effective()?.after(g.row, &reusable_key(g.profile, material, &g.scope, g.rights))?;
         let hash = |words: &[Word]| keccak256(words.as_flattened());
-        let write = hash(&[
-            keccak256(b"Winterlock.write.v1"),
-            head.digest,
-            word_u64(head.epoch),
-            word_u64(head.writes),
-            row,
-            g.profile.id(),
-            material,
-            word_address(&g.scope),
-            ZERO,
-            ZERO,
-            word_u64(g.rights.into()),
-        ]);
         let fact = |role, profile: Profile| {
             hash(&[keccak256(b"Winterlock.fact.v1"), word_u64(role), profile.id()])
         };
-        let writes = head.writes.checked_add(1).ok_or(DAMAGED)?;
         let domain = self.context(by.plan, 0, by.stamp).domain();
-        let placement = hash(&[domain, row, write, word_u64(head.epoch), word_u64(writes)]);
+        let placement = hash(&[
+            domain,
+            U256::from_u128(g.row).0,
+            head.digest,
+            word_u64(head.epoch),
+            word_u64(head.writes),
+        ]);
         Ok(hash(&[
             keccak256(b"Winterlock.registration.v1"),
             by.stamp,
@@ -568,16 +601,16 @@ impl Place {
         if *safe == NONE || *safe == self.owner {
             return Err("Invalid Safe address.");
         }
-        if pays_own_safe(row) {
-            if !self.is_own(safe) {
-                return Err("That address isn't this wallet's own Safe.");
+        match device_row(row) {
+            Some((_, 0)) if !self.is_own(safe) => Err("That address isn't this wallet's own Safe."),
+            Some((_, 0)) => Ok(()),
+            // Row 1 belongs to the device's one-time tree.
+            None | Some((_, 1)) => Err("That place in the signer isn't for a payment key."),
+            Some(_) if self.own_safe.is_some_and(|own| own == *safe) => {
+                Err("This wallet's own Safe has a different payment key.")
             }
-        } else if !(TEAM..GUARDIAN).contains(&row) {
-            return Err("That place in the signer isn't for a payment key.");
-        } else if self.own_safe.is_some_and(|own| own == *safe) {
-            return Err("This wallet's own Safe has a different payment key.");
+            Some(_) => Ok(()),
         }
-        Ok(())
     }
 
     /// The rules for a payment key, whoever holds it and whoever reads the request.
@@ -651,8 +684,9 @@ fn management(kind: u8, r: &mut Reader<'_>, place: &Place, now: Option<u64>) -> 
                 if g.allow && g.profile == by.profile {
                     return Err("The wallet's own key type is always allowed.");
                 }
-                if g.retire && !pays_own_safe(g.row) {
-                    return Err("Only a new key for this wallet's own Safe can replace the old ones.");
+                // The retirement ends every device's keys, so nothing that adds one may ask for it.
+                if g.retire && g.row != DEVICE {
+                    return Err("Only a new first key for this wallet's own Safe can replace the old ones.");
                 }
             }
             Management::Grant(g)
@@ -701,6 +735,29 @@ fn management(kind: u8, r: &mut Reader<'_>, place: &Place, now: Option<u64>) -> 
             };
             place.check_payment_key(&g)?;
             Management::Enrol(g)
+        }
+        0x0a => {
+            let (head, count) = (r.head()?, r.byte()?);
+            // Each key was written once, so a head with fewer writes can't be the chain's.
+            if count == 0 || count > MAX_REMOVED || head.writes < count.into() {
+                return Err(DAMAGED);
+            }
+            let mut keys: Vec<(u128, Word)> = Vec::new();
+            for _ in 0..count {
+                let (row, material) = (u128::from_be_bytes(r.fixed()?), r.nonzero()?);
+                let (device, _) = device_row(row).ok_or("Only payment keys can be removed.")?;
+                // The key for the wallet's own Safe comes first in a block, and so in a request.
+                if keys.last().is_some_and(|(before, _)| {
+                    row <= *before || device_row(*before).is_none_or(|(other, _)| other != device)
+                }) {
+                    return Err("One request removes the keys of one device, in the order of their places.");
+                }
+                if material == by.key {
+                    return Err("The key in this request isn't a payment key.");
+                }
+                keys.push((row, material));
+            }
+            Management::Remove { head, keys }
         }
         _ => {
             let s = successor(r)?;
