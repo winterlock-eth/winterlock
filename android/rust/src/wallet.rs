@@ -18,7 +18,6 @@ use winterlock_core::{
     derive::{STATELESS_F_B, erc8499::{self, Derivation}},
     flat_owner::{Address, Word},
     hex,
-    keccak::keccak256_parts,
     leansphincs_f::{DEFAULT_KEPT_LEVEL, Key},
     leansphincs160::{self, key_material},
     leansphincs160_budget::{self, Step},
@@ -386,29 +385,6 @@ impl Wallet {
     }
 }
 
-/// Everything that identifies a grant except its deadline, whether the retirement is still due and
-/// whether the key's type is still to be allowed.
-fn place(r: &Request, plan: &Word, stamp: &Word, g: &Grant) -> Result<Word> {
-    let head = g.effective().map_err(refuse)?;
-    // The first key type isn't named, so that the keys an earlier version made keep their place.
-    let code = [g.profile.code()];
-    let named: &[u8] = if g.profile == Profile::LeanSphincsF { &[] } else { &code };
-    Ok(keccak256_parts(&[
-        b"Winterlock.phone.key.v1",
-        &r.chain.to_be_bytes(),
-        &r.owner,
-        plan,
-        stamp,
-        &g.row.to_be_bytes(),
-        &g.scope,
-        &[g.rights],
-        &head.digest,
-        &head.epoch.to_be_bytes(),
-        &head.writes.to_be_bytes(),
-        named,
-    ]))
-}
-
 /// The manager's key while its owner approves a request. Made once from the typed words, which
 /// can then be forgotten. The phone never stores it.
 #[derive(uniffi::Object)]
@@ -529,7 +505,7 @@ const NEEDS_NEXT: &str = "Changing the recovery words needs the new words too.";
 /// Read a request, and refuse what this phone's role never signs.
 fn open(state: Secret, request: &[u8], now: u64) -> Result<(Wallet, Request)> {
     let w = Wallet::decode(&state.0)?;
-    let r = Request::parse(request, now).map_err(refuse)?;
+    let r = Request::parse(request, Some(now)).map_err(refuse)?;
     let guards = matches!(&r.body, Body::Management { action: Management::Possess { .. } | Management::Release(_), .. });
     match (&w.guardian, &r.body) {
         (Some(g), Body::Management { by, action, .. }) if guards => {
@@ -555,6 +531,9 @@ fn open(state: Secret, request: &[u8], now: u64) -> Result<(Wallet, Request)> {
             if r.genesis != w.genesis {
                 return Err(refuse(OTHER_WALLET));
             }
+        }
+        (None, Body::Management { action: Management::Enrol(_), .. }) => {
+            return Err(refuse("This request is for a device without this wallet's recovery words."));
         }
         (None, Body::Management { by, action, .. }) => {
             if by.profile != Profile::LeanSphincsF || !w.managers.iter().any(|(key, _)| *key == by.key) {
@@ -692,7 +671,7 @@ pub fn wallet_reserve(
     let mut made = None;
     match action {
         Management::Grant(g @ Grant { holder: Holder::Phone, .. }) => {
-            let place = place(&r, &by.plan, &by.stamp, g)?;
+            let place = r.place().map_err(refuse)?;
             let at = match w.keys.iter().position(|k| k.place == place) {
                 Some(at) => at,
                 None => {
@@ -782,8 +761,8 @@ pub fn wallet_sign(
     let log = w.manager_log(&by.key)?;
     let opened;
     let made: Option<(Word, Signer<'_>, &Log)> = match action {
-        Management::Grant(g @ Grant { holder: Holder::Phone, .. }) => {
-            let place = place(&r, &by.plan, &by.stamp, g)?;
+        Management::Grant(Grant { holder: Holder::Phone, .. }) => {
+            let place = r.place().map_err(refuse)?;
             let k = w.keys.iter().find(|k| k.place == place).ok_or_else(unrecorded)?;
             opened = k.key.open()?;
             Some((k.key.public, opened.signer(), &k.key.log))
@@ -918,6 +897,17 @@ fn show_management(out: &mut Show, w: &Wallet, r: &Request, action: &Management)
                         "After this, the computer can approve payments of this shared Safe without asking this phone."
                     });
                 }
+                // The computer says which it is, so this warns as much as the computer's own key.
+                Holder::OtherDevice => {
+                    out.0.title = "Let another device pay".into();
+                    out.0.confirm_twice = true;
+                    out.warn(if own {
+                        "After this, whoever has that key can pay from your Safe without asking this phone."
+                    } else {
+                        "After this, whoever has that key can approve payments of this shared Safe without asking this phone."
+                    });
+                    out.warn("Compare the key below with the one on the other device's screen. If they differ, don't approve.");
+                }
                 Holder::Guardian => {
                     out.0.title = "Add a guardian".into();
                     out.0.confirm_twice = true;
@@ -926,6 +916,9 @@ fn show_management(out: &mut Show, w: &Wallet, r: &Request, action: &Management)
             }
             if g.holder != Holder::Guardian {
                 out.line("Safe", checksummed(&g.scope));
+                if g.profile != Profile::LeanSphincsF {
+                    out.line("Key type", type_name(g.profile));
+                }
             }
             if g.holder != Holder::Phone {
                 out.line("Key", hex::encode0x(&g.material));
@@ -937,6 +930,8 @@ fn show_management(out: &mut Show, w: &Wallet, r: &Request, action: &Management)
                 out.warn("This ends all earlier payment keys on this network, including the ones for shared Safes.");
             }
         }
+        // open() refuses it: this phone's own payment keys come with the words' grant.
+        Management::Enrol(_) => {}
         Management::Configure { profile, enable } => {
             out.line("Key type", type_name(*profile));
             if *enable {
