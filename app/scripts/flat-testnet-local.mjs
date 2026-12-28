@@ -2,8 +2,8 @@
 // flat wallet and a relayer in testnet mode pin there, at the real addresses: the seven shared flat
 // contracts, deployed through the CREATE2 deployer from the compiled artifacts (their runtime hashes
 // are the manifest's), the experimental leanSPHINCS 160 profile's verifier and adapter the same way
-// (flat-local.mjs, deployLean160), and Safe's canonical contracts from e2e/safe-canonical.json and
-// e2e/simulate_tx_accessor.json (anvil_setCode). Stand-ins answer what a relayer reads of the
+// (flat-local.mjs, deployLean160), and Safe's canonical contracts and Multicall3 from
+// e2e/safe-canonical.json, e2e/simulate_tx_accessor.json and e2e/multicall3.json (anvil_setCode). Stand-ins answer what a relayer reads of the
 // network besides, at addresses of their own that the relayer is told of (its local run's
 // RELAYER_ETH_USD_FEED_<id> and RELAYER_GAS_PRICE_ORACLE_<id>, `relayerEnv`): an ETH/USD feed (a
 // fixed price, updated now) and, on the OP Stack, a GasPriceOracle (a fixed L1 fee). Arbitrum's
@@ -131,8 +131,7 @@ export async function stageTestnet(url, chainId, deployGas) {
   }
   await deployLean160(client, account, deployGas)
   const safe = fixture('safe-canonical.json').contracts
-  const simulator = fixture('simulate_tx_accessor.json')
-  for (const c of [...Object.values(safe), simulator]) {
+  for (const c of [...Object.values(safe), fixture('simulate_tx_accessor.json'), fixture('multicall3.json')]) {
     if (keccak256(c.code) !== c.codeHash) throw new Error(`Unexpected canonical code for ${c.address}`)
     await setCode(c.address, c.code)
     if (await runtime(c.address) !== c.codeHash) throw new Error(`Unexpected runtime at ${c.address}`)
