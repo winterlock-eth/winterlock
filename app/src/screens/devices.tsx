@@ -1,17 +1,19 @@
 // Devices that pay, from Security (screens/security.tsx): every browser and phone that can pay from
 // the wallet on its network, read from the chain (lib/flat-devices.ts), then one of them on its own
-// screen. The chain holds a device's keys and nothing about it: which one is this browser's or this
+// screen, and its removal, but for this record's own. The chain holds a device's keys and nothing about it: which one is this browser's or this
 // wallet's phone's comes from this browser's record, and any other is told by its date and its
 // check code.
 
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { flatManagerSession } from '../core/flat-manager-client'
 import { shownName } from '../lib/account-networks'
-import { type ListedDevice, type WalletDevices, paysFrom, walletDevices } from '../lib/flat-devices'
+import { type ListedDevice, type WalletDevices, paysFrom, removeDevice, walletDevices } from '../lib/flat-devices'
 import { flatTestnets } from '../lib/flat-networks'
 import { blockRow, connectFlat, selectFlatNetwork, stored } from '../lib/flat-owner'
-import { ErrorLine, Progress, Screen, useAction } from '../ui'
+import { noManager } from '../lib/flat-phone'
+import { ErrorLine, HoldButton, Progress, Screen, ScreenFoot, useAction } from '../ui'
 import { useWallet } from '../wallet-context'
-import { Fact, Row } from './security'
+import { Fact, Row, SECURITY_TEXTS } from './security'
 
 const BASE = '/security/devices'
 
@@ -41,7 +43,7 @@ export const DEVICE_TEXTS = {
   added: (date: string) => `Added ${date}.`,
   undated: 'The date it was added isn’t known here.',
   // a device whose removal isn't finished: its key for the wallet's own Safe is gone
-  sharedOnly: 'It can’t pay from your wallet, but it still has keys for shared Safes.',
+  sharedOnly: 'Its removal isn’t finished: it can’t pay from your wallet, but still has keys for shared Safes.',
   gone: (network: string) => `This wallet’s key in this browser isn’t registered on ${network}. It can’t pay from your wallet there.`,
   none: (network: string) => `No device can pay from your wallet on ${network}.`,
   missing: 'This device isn’t in the list any more.',
@@ -57,6 +59,18 @@ export const DEVICE_TEXTS = {
   unknown: 'Unknown',
   code: 'Check code',
   codeNote: 'Winterlock in another browser shows these words for that browser’s own key.',
+  remove: 'Remove this device',
+  finish: 'Finish removing it',
+  removes: 'Removes',
+  // what goes, by whether it has a key for the wallet's own Safe and how many for shared ones
+  keys: (own: boolean, shared: number) => own
+    ? `Its payment key for your wallet${shared ? ` and for ${DEVICE_TEXTS.shared(shared)}` : ''}` : `Its keys for ${DEVICE_TEXTS.shared(shared)}`,
+  after: 'It can’t pay or sign for your wallet after this',
+  manager: 'Your manager key, in this browser',
+  hold: 'Hold to remove this device',
+  removed: 'The device is removed',
+  removedLead: (network: string) => `It can’t pay or sign for your wallet on ${network} any more.`,
+  back: 'Back to your devices',
 }
 
 const dated = (seconds: number) => new Date(seconds * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
@@ -89,6 +103,11 @@ export function DevicesView({ read, block }: { read: WalletDevices; block?: stri
             <Fact label={T.code} note={T.codeNote} testid="device-code">{d.code}</Fact>
           </dl>
         </div>
+        {!d.mine && (
+          <ScreenFoot>
+            <a class="btn btn--secondary" href={`#${BASE}/${block}/remove`} data-testid="device-remove">{own ? T.remove : T.finish}</a>
+          </ScreenFoot>
+        )}
       </Screen>
     )
   }
@@ -108,11 +127,54 @@ export function DevicesView({ read, block }: { read: WalletDevices; block?: stri
   )
 }
 
-/** The wallet's (browser-wallet.tsx): read from its network each time it opens. */
+/** A device's removal: what goes and on which network, then the hold; `done` once the chain has it.
+ * `act`: the removal as it runs, or why it stopped, after which the hold goes on where it was. */
+export function RemoveView({ read, block, act, done, onRemove }: {
+  read: WalletDevices; block: string; act?: Pick<ReturnType<typeof useAction>, 'step' | 'started' | 'busy' | 'error'>; done?: boolean; onRemove: () => void
+}) {
+  const T = DEVICE_TEXTS
+  const { chain, safe, holder, devices } = read
+  const network = shownName(chain)
+  if (done) return (
+    <Screen title={T.removed} testid="device-removed" data={{ block }}>
+      <p>{T.removedLead(network)}</p>
+      <ScreenFoot><a class="btn btn--primary" href={`#${BASE}`} data-testid="devices-back">{T.back}</a></ScreenFoot>
+    </Screen>
+  )
+  const d = devices.find(d => String(d.block) === block)
+  if (!d || d.mine) return <DevicesView read={read} block={block} />
+  return (
+    <Screen title={SECURITY_TEXTS.remove} back={act?.busy ? undefined : `${BASE}/${block}`} testid="device-removal" data={{ block }}>
+      <div class="tx-facts">
+        <dl class="tx-facts__group">
+          <Fact label={T.removes} note={T.after} testid="removal-keys">{T.keys(paysFrom(d, safe), d.keys.filter(k => k.safe !== safe).length)}</Fact>
+          <Fact label={T.network} testid="removal-network">{network}</Fact>
+          <Fact label={T.date}>{d.added === undefined ? T.undated : dated(d.added)}</Fact>
+          <Fact label={T.code}>{d.code}</Fact>
+        </dl>
+        <dl class="tx-facts__group">
+          <Fact label={SECURITY_TEXTS.feeLabel}>{SECURITY_TEXTS.feeRelayer}</Fact>
+          <Fact label={SECURITY_TEXTS.signed} note={SECURITY_TEXTS.signedNote}>{holder === 'phone' ? T.phone : T.manager}</Fact>
+        </dl>
+      </div>
+      <ErrorLine error={act?.error ?? null} />
+      {act?.busy ? <Progress step={act.step} started={act.started} />
+        : <ScreenFoot><HoldButton label={T.hold} tone="danger" testid="removal-hold" onDone={onRemove} /></ScreenFoot>}
+    </Screen>
+  )
+}
+
+/** The wallet's (browser-wallet.tsx): read from its network each time it opens, and again after a
+ * removal, also one that stopped halfway. */
 export default function Devices({ path }: { path: string }) {
   const { env } = useWallet()
   const act = useAction()
+  const removal = useAction()
   const [read, setRead] = useState<WalletDevices | null>(null)
+  // the device whose removal was last started, and whether it is done
+  const [last, setLast] = useState<{ block: string; done?: true } | null>(null)
+  const stale = useRef(false)
+  const [block, action] = path.split('/').slice(3)
   const load = () => act.run(async step => {
     step(DEVICE_TEXTS.reading)
     const { chain } = await stored(env.db)
@@ -120,8 +182,32 @@ export default function Devices({ path }: { path: string }) {
     if (flatTestnets()) selectFlatNetwork(chain)
     setRead(await walletDevices(env, await connectFlat()))
   })
+  const remove = () => removal.run(async step => {
+    const d = read!.devices.find(d => String(d.block) === block)!
+    setLast({ block })
+    const manager = read!.holder === 'phone' ? noManager : flatManagerSession()
+    try {
+      await removeDevice(env, manager, await connectFlat(), d, step)
+      setLast({ block, done: true })
+    } finally {
+      stale.current = true
+      manager.end()
+    }
+  })
   useEffect(() => { void load() }, [env])
-  if (read) return <DevicesView read={read} block={path.split('/')[3]} />
+  // The list as it was serves the removal's own screen until it is left.
+  useEffect(() => {
+    if (action === 'remove' || !stale.current) return
+    stale.current = false
+    setLast(null)
+    setRead(null)
+    void load()
+  }, [action])
+  if (read && block && action === 'remove') return (
+    <RemoveView read={read} block={block} act={removal.busy || last?.block === block ? removal : undefined} done={last?.block === block && last.done}
+      onRemove={() => void remove()} />
+  )
+  if (read) return <DevicesView read={read} block={block} />
   return (
     <Screen title={DEVICE_TEXTS.title} back="/security" testid="devices">
       <Progress step={act.step} started={act.started} />

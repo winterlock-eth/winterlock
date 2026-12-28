@@ -22,7 +22,7 @@ export interface UseRecord {
 
 export interface StatelessRecord {
   id?: number
-  kind: 'message' | 'flat-configure' | 'flat-grant' | 'flat-retire' | 'flat-possession' | 'flat-release' | 'flat-accept' | 'flat-payment'
+  kind: 'message' | 'flat-configure' | 'flat-grant' | 'flat-remove' | 'flat-retire' | 'flat-possession' | 'flat-release' | 'flat-accept' | 'flat-payment'
   signer: 'member' | 'device'
   chain: number
   detail: string

@@ -2,15 +2,24 @@
 // each has a block of rows with every key it holds, for the wallet's own Safe and for shared ones.
 // A row says nothing of what kind of device holds its key, or its name.
 
-import { type Address, type Hex, hexToBytes, isAddressEqual, zeroAddress, zeroHash } from 'viem'
+import {
+  type Address, type Hex, bytesToHex, encodeAbiParameters, encodeFunctionData, hexToBytes, isAddressEqual, parseAbiParameters, zeroAddress, zeroHash,
+} from 'viem'
 import manifest from '../../../contracts/flat-owner.json'
 import { MULTICALL3 } from './chains'
-import { blockTime } from './flat-deadline'
+import { NO_KEY, flatBootstrap, headAfter } from './flat-bootstrap'
+import { FLAT_DEADLINE_WINDOW, blockTime } from './flat-deadline'
 import { LEAN160_ID } from './flat-lean160'
 import {
-  BLOCK_ROWS, DEVICE_BLOCKS, type Env, type Local, OWNER_ABI, addresses, blockRow, checkedMember, registrationBlocks, stored, whenShown,
+  BLOCK_ROWS, DEVICE_BLOCKS, type Env, FLAT_VAULT_LOCK, type Local, NotShownError, OWNER_ABI, addresses, blockRow, checkedMember, context, readMember,
+  registrationBlocks, stored, whenShown,
 } from './flat-owner'
-import type { PaymentType } from './signer-request'
+import { PHONE_STEP } from './flat-phone'
+import { flatRelayUrl, heldRefusal, removeFlat } from './flat-relay'
+import { type Core, Refused, recordStatelessThen } from './keylog'
+import { assertUnlocked } from './sealed'
+import { askPhone } from './signer-exchange'
+import { MAX_REMOVED, type PaymentType, signerRequest, signerStatements } from './signer-request'
 
 export interface DeviceKey {
   row: bigint
@@ -96,6 +105,9 @@ export interface WalletDevices {
   devices: ListedDevice[]
 }
 
+/** The payment keys this record holds, or knows its phone holds. */
+const ownKeys = (k: Awaited<ReturnType<typeof stored>>) => [k.publicKey, ...(k.teams ?? []).map(t => t.key?.publicKey)]
+
 /** The devices that can pay from this browser's wallet, on its network, as the chain has them. */
 export async function walletDevices(env: Env, local: Local): Promise<WalletDevices> {
   const k = await stored(env.db)
@@ -108,7 +120,7 @@ export async function walletDevices(env: Env, local: Local): Promise<WalletDevic
     return { block, devices: await readDevices(local, owner, block) }
   })
   const blocks = await registrationBlocks(env.db, local, k, owner, block)
-  const own = [k.publicKey, ...(k.teams ?? []).map(t => t.key?.publicKey)]
+  const own = ownKeys(k)
   const listed = await Promise.all(devices.map(async (d): Promise<ListedDevice> => {
     const [{ material, stamp }] = d.keys
     // The list is whole without its dates.
@@ -124,4 +136,119 @@ export async function walletDevices(env: Env, local: Local): Promise<WalletDevic
     chain: local.chain, safe, ...(k.holder ? { holder: k.holder } : {}),
     devices: listed.sort((a, b) => Number(b.mine) - Number(a.mine) || a.block - b.block),
   }
+}
+
+/** Removals this open wallet has signed: asked again after a refusal, the same proofs are sent
+ * again, so the phone isn't asked twice and the manager's key doesn't sign twice. */
+const signedRemovals = new WeakMap<IDBDatabase, { at: string; deadline: bigint; proofs: Hex[] }>()
+/** What a signed removal must have left to be sent again: the relayer wants 5 minutes. */
+const REMOVAL_LEFT = 600n
+
+/** Why a device's removal is refused before anything is signed. */
+export const REMOVE_REFUSED = {
+  mine: 'This device’s own keys can’t be removed here.',
+  changed: 'This device’s keys changed since you opened the list. Open it again.',
+}
+
+/** End every key of the device `reviewed` on the wallet's network: its key for the wallet's own
+ * Safe first, then the rest, at most four in a transaction. The manager's key signs here, or on the
+ * phone. Stopped halfway it leaves the device in the list with the keys it still has, and asked
+ * again it goes on with those. Done already, it signs nothing. */
+export function removeDevice(env: Env, manager: Core, local: Local, reviewed: PayingDevice, step: (label: string) => void = () => {}) {
+  return navigator.locks.request(FLAT_VAULT_LOCK, { mode: 'exclusive' }, async () => {
+    const { db, core } = env
+    const { client, chain, relayer, testnet } = local
+    if (relayer !== flatRelayUrl()) throw new Error('The configured relayer changed.')
+    const k = await stored(db)
+    if (k.enrolling) throw new Error('Confirm the wallet setup first.')
+    if (k.chain !== chain) throw new Error('This test profile belongs to a different local chain.')
+    const { owner, safe } = await addresses(local, k.manager)
+    const known = new Set(reviewed.keys.map(key => key.stamp))
+    // the block the last removal landed in: nothing is read below it
+    let landed = 0n
+    for (;;) {
+      const { block, member, plan, keys } = await whenShown(local, async () => {
+        const latest = await client.getBlockNumber()
+        const block = latest > landed ? latest : landed
+        const [read, devices] = await Promise.all([readMember(local, owner, k.manager, block), readDevices(local, owner, block)])
+        return { block, ...read, keys: devices.find(d => d.block === reviewed.block)?.keys ?? [] }
+      })
+      if (!keys.length) return
+      if (keys.some(key => ownKeys(k).includes(key.material))) throw new Refused(REMOVE_REFUSED.mine)
+      if (keys.some(key => !known.has(key.stamp))) throw new Refused(REMOVE_REFUSED.changed)
+      const part = keys.slice(0, MAX_REMOVED)
+      const [head, time] = await Promise.all([
+        client.readContract({ ...member, functionName: 'head', args: [1n] }), blockTime(client, block),
+      ])
+      const at = [chain, owner, head.digest, head.epoch, head.writes, ...part.map(key => key.row)].join(':')
+      // A refusal whose Retry-After hasn't passed refuses again before any key signs.
+      if (relayer && testnet) heldRefusal('/flat/remove', true, chain)
+      let signed = signedRemovals.get(db)
+      if (signed?.at !== at || signed.deadline < time + REMOVAL_LEFT) {
+        const deadline = time + FLAT_DEADLINE_WINDOW
+        const profile = manifest.profiles.leanSphincsF.id as Hex
+        const { stamp } = flatBootstrap(chain, owner, profile, k.manager)
+        const ctx = context(chain, owner, plan, 0n, stamp)
+        let on = head
+        const intents = part.map(({ row }) => {
+          const { digest, epoch, writes } = on
+          on = headAfter(row, on, NO_KEY)
+          return { ctx, op: 1, body: hexToBytes(encodeAbiParameters(
+            parseAbiParameters('uint128,bytes32,uint64,uint64,bytes32,bytes32,address,uint64,uint8,uint8,uint64'),
+            [row, digest, epoch, writes, NO_KEY.profile, NO_KEY.material, NO_KEY.scope, NO_KEY.start, NO_KEY.height, NO_KEY.rights, deadline],
+          )) }
+        })
+        const digests = await Promise.all(intents.map(intent => core.call<Uint8Array>('flatOperationDigest', intent)))
+        const onchain = await client.readContract({ ...member, functionName: 'editDigest', args: [0n, part[0].row, NO_KEY, false, deadline] })
+        if (onchain !== bytesToHex(digests[0])) throw new Error('The flat owner disagrees with the removal digest.')
+        const proofs: Hex[] = []
+        if (k.holder === 'phone') {
+          const request = signerRequest({
+            kind: 'remove', chain, genesis: k.manager, plan, stamp, signer: { profile: 'leanSphincsF', material: k.manager }, deadline, head,
+            keys: part.map(({ row, material }) => ({ row, material })),
+          })
+          const statements = await signerStatements(core, request)
+          if (statements.length !== digests.length || statements.some((s, i) => s.digest !== bytesToHex(digests[i])))
+            throw new Error('The phone would sign something else than this review.')
+          step(PHONE_STEP)
+          proofs.push(...(await askPhone(env, request)).proofs.map(p => p.proof))
+        } else {
+          step('Signing the removal')
+          await manager.call('openFlatManager', {
+            seed: hexToBytes(k.managerSeed), derivation: k.managerDerivation, expected: hexToBytes(k.manager),
+          })
+          for (const [i, intent] of intents.entries()) proofs.push(bytesToHex(await recordStatelessThen(
+            db, core, { kind: 'flat', signer: 'member', publicKey: k.manager }, digests[i],
+            { kind: 'flat-remove', chain, detail: safe },
+            records => manager.call<Uint8Array>('flatSignGrant', { ...intent, records }),
+          )))
+        }
+        assertUnlocked(db)
+        signed = { at, deadline, proofs }
+        signedRemovals.set(db, signed)
+      }
+      const { deadline, proofs } = signed
+      step('Removing the device')
+      if (relayer) {
+        const hash = await removeFlat(relayer, {
+          chainId: chain, owner, manager: k.manager, rows: part.map(key => String(key.row)), deadline: String(deadline), proofs,
+        })
+        if (hash) {
+          // A public RPC can trail the relayer's node by a block or two.
+          const receipt = testnet
+            ? await client.waitForTransactionReceipt({ hash, timeout: 60_000 })
+            : await client.getTransactionReceipt({ hash })
+          if (receipt.status !== 'success' || receipt.transactionHash !== hash) throw new Error('Unexpected removal receipt.')
+          landed = receipt.blockNumber
+        }
+      } else for (const [i, { row }] of part.entries()) await local.send(owner, encodeFunctionData({
+        abi: OWNER_ABI, functionName: 'edit', args: [0n, row, NO_KEY, { deadline, proof: proofs[i] }, '0x', 0n],
+      }))
+      // Only the chain says that a key is gone, whatever the relayer answered.
+      await whenShown(local, async () => {
+        const rows = await Promise.all(part.map(({ row }) => client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'rowAt', args: [row] })))
+        if (rows.some(({ stamp }) => stamp !== zeroHash)) throw testnet ? new NotShownError(chain) : new Error('The removal isn’t on chain.')
+      })
+    }
+  })
 }

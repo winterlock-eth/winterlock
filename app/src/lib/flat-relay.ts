@@ -231,6 +231,29 @@ export async function grantFlat(url: string, g: FlatGrant): Promise<Hex | null> 
   return result.txHash
 }
 
+/** The end of 1 to 4 keys of one device (POST /flat/remove): their rows in rising order, in decimal,
+ * and the manager's proof for clearing each, on the head the one before it leaves. */
+interface FlatRemoval {
+  chainId: number
+  owner: Address
+  manager: Hex
+  rows: string[]
+  deadline: string
+  proofs: Hex[]
+}
+
+/** Sends the removal of a device's keys through the relayer, in one transaction it pays for. It
+ * doesn't count against the day's setups. A null transaction hash means the rows are empty already. */
+export async function removeFlat(url: string, { chainId, owner, manager, rows, deadline, proofs }: FlatRemoval): Promise<Hex | null> {
+  if (url !== flatRelayUrl()) throw new Error('The configured relayer changed.')
+  const result = await request<Pick<FlatRemoval, 'chainId' | 'owner' | 'rows'> & { txHash: Hex | null }>(url, '/flat/remove',
+    { chainId, owner, manager, rows, deadline, proofs }, 45_000)
+  if (result.chainId !== chainId || result.owner !== owner || !Array.isArray(result.rows) || result.rows.join() !== rows.join() ||
+      (result.txHash !== null && (typeof result.txHash !== 'string' || !/^0x[0-9a-f]{64}$/.test(result.txHash))))
+    throw new Error('The relayer returned a different removal.')
+  return result.txHash
+}
+
 function uint(n: string) {
   if (typeof n !== 'string' || !/^[1-9]\d{0,77}$/.test(n) || BigInt(n) >= 1n << 256n)
     throw new Error('Invalid relayer gas fields.')

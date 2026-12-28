@@ -10,7 +10,7 @@ import { page } from '../src/play/catalog'
 import { SECURITY_STATES } from '../src/play/states-security'
 import { STATES } from '../src/play/states'
 import { KEY_TIPS, keyTerms } from '../src/screens/key-terms'
-import { DEVICE_TEXTS, DevicesView, SAMPLE_DEVICES } from '../src/screens/devices'
+import { DEVICE_TEXTS, DevicesView, RemoveView, SAMPLE_DEVICES } from '../src/screens/devices'
 import { FLOWS, LockPanel, ONETIME_PAYMENTS, SAMPLES, SECURITY_TEXTS, SecurityPage, WordEntry, codeBlocks, feeTotal, flowRoute, securityGroups, typedWords } from '../src/screens/security'
 import { BAR_TEXTS, HoldButton, NetworkMark, Progress, Qr, Screen, ScreenFoot, Term, barActions } from '../src/ui'
 
@@ -391,6 +391,39 @@ describe('devices that pay', () => {
     expect(said([])).toContain(DEVICE_TEXTS.none('Sepolia'))
     // its key for the wallet's own Safe is gone, and one for a shared Safe isn't yet
     expect(said([{ ...mine, keys: others[1].keys }])).toContain(DEVICE_TEXTS.gone('Sepolia'))
+  })
+
+  it('any but this browser can be removed, and one half removed says that it goes on', () => {
+    const link = (block: string) => find(expand(DevicesView({ read: SAMPLE_DEVICES, block })), testid('device-remove')).map(n => [n.props.href, text(n)])
+    expect([link('0'), link('1'), link('2')]).toEqual([
+      [], [['#/security/devices/1/remove', DEVICE_TEXTS.remove]], [['#/security/devices/2/remove', DEVICE_TEXTS.finish]],
+    ])
+  })
+
+  it('a removal: what goes and where, who signs, and nothing sent before the hold', () => {
+    const onRemove = vi.fn()
+    const view = (p: Partial<Parameters<typeof RemoveView>[0]> = {}) => expand(RemoveView({ read: SAMPLE_DEVICES, block: '1', onRemove, ...p })) as Node
+    const said = (p?: Parameters<typeof view>[0]) => find(view(p), (n) => n.type === 'dd').map(text)
+    expect(said()).toEqual([
+      `Its payment key for your wallet and for 1 shared Safe${DEVICE_TEXTS.after}`, 'Sepolia', '15 Dec 2026', SAMPLE_DEVICES.devices[1].code,
+      'Paid by the relayer: nothing leaves your wallet', `${DEVICE_TEXTS.manager}With a deadline, and sent at once`,
+    ])
+    expect(said({ block: '2' })[0]).toBe(`Its keys for 1 shared Safe${DEVICE_TEXTS.after}`)
+    expect(said({ read: { ...SAMPLE_DEVICES, holder: 'phone' } }).at(-1)).toContain('Your phone')
+    // this browser's own opens as it does from the list
+    expect(find(view({ block: '0' }), (n) => n.type === HoldButton)).toHaveLength(0)
+
+    const act = { step: null, started: undefined, busy: false, error: null }
+    const hold = (p?: Parameters<typeof view>[0]) => find(view(p), (n) => n.type === HoldButton)
+    expect(hold()).toHaveLength(1)
+    // on its way: no second hold, and no way back
+    const busy = view({ act: { ...act, busy: true, step: { label: 'Removing the device' } } })
+    expect([find(busy, (n) => n.type === HoldButton).length, busy.props.back]).toEqual([0, undefined])
+    // stopped: it says why, and the hold goes on
+    const stopped = { act: { ...act, error: 'Try again in a minute.' } }
+    expect([text(view(stopped)).includes('Try again in a minute.'), hold(stopped).length]).toEqual([true, 1])
+    expect(text(view({ done: true }))).toContain('It can’t pay or sign for your wallet on Sepolia any more.')
+    expect(onRemove).not.toHaveBeenCalled()
   })
 })
 
