@@ -6,16 +6,18 @@ use std::{
     fmt,
     sync::{Arc, Mutex},
 };
-use winterlock_core::{hex, phrase};
+use winterlock_core::phrase;
 use winterlock_parts::Sender;
 
 uniffi::setup_scaffolding!();
 
 pub mod companion_transfer;
-pub mod request;
-pub mod typed_data;
 pub mod wallet;
 pub use companion_transfer::TransferReview;
+/// An address with EIP-55's checksum capitals.
+pub use winterlock_core::hex::checksum as checksummed;
+/// The requests, which the board's signer reads with the same code.
+pub use winterlock_request::{self as request, typed_data};
 #[cfg(any(not(target_os = "android"), feature = "flat-prototype"))]
 pub use companion_transfer::flat_review;
 
@@ -234,25 +236,10 @@ pub fn single_part(text: &str, ur_type: &str) -> Result<Vec<u8>, InputError> {
     }
 }
 
-/// An address with EIP-55's checksum capitals.
-pub fn checksummed(a: &[u8; 20]) -> String {
-    let lower = hex::encode(a);
-    let h = winterlock_core::keccak::keccak256(lower.as_bytes());
-    let mut out = String::from("0x");
-    for (i, c) in lower.chars().enumerate() {
-        let nibble = (h[i / 2] >> (if i % 2 == 0 { 4 } else { 0 })) & 0xf;
-        out.push(if c.is_ascii_alphabetic() && nibble >= 8 {
-            c.to_ascii_uppercase()
-        } else {
-            c
-        });
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use winterlock_core::hex;
     #[test]
     fn words_round_trip_and_check() {
         let words = words_of_seed(vec![0x9e; 16]).unwrap();

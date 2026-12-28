@@ -2,7 +2,7 @@
 // gives each accepted request byte for byte, with the digests viem gave the vectors, and refuses
 // what the phone refuses.
 import { readFileSync } from 'node:fs'
-import { type Address, type Hex, concatBytes, hashTypedData, keccak256, stringToBytes, toHex, zeroAddress, zeroHash } from 'viem'
+import { type Address, type Hex, concatBytes, hashTypedData, hexToBytes, keccak256, stringToBytes, toHex, zeroAddress, zeroHash } from 'viem'
 import { describe, expect, it } from 'vitest'
 import fixture from '../../android/rust/fixtures/signer_requests.json'
 import { type ManagementAsk, type SignerAsk, type VoteAsk, checkReply, phoneTypedData, readReply, readSetupCode, signerRequest, signerStatements } from '../src/lib/signer-request'
@@ -31,7 +31,7 @@ describe('the shared vectors', () => {
   })
 
   // Bytes no request's fields give, so only a reader of them meets these.
-  const READER = ['empty', 'other format', 'unknown kind', 'one-time tree is reserved', 'trailing byte', 'cut short', 'too large', 'unknown flag in a grant']
+  const READER = ['empty', 'other format', 'unknown kind', 'one-time tree is reserved', 'trailing byte', 'cut short', 'too large', 'unknown flag in a grant', 'unknown holder']
   // The encoder repairs these two: it writes the domain's type out, and a number without its zero.
   const MENDED = ['typed data without EIP712Domain', 'integer with a leading zero']
 
@@ -55,6 +55,9 @@ describe('the shared vectors', () => {
         "allowing the manager's own key type": "The wallet’s own key type is always allowed.",
         "allowing the manager's own key type for the computer's key": "The wallet’s own key type is always allowed.",
         "another Safe as the wallet's own": "That address isn’t this wallet’s own Safe.",
+        "another Safe as the wallet's own on a device without the words": "That address isn’t this wallet’s own Safe.",
+        "another device's key that is the manager's": "The key in this request doesn’t match who should hold it.",
+        "another device's key that isn't named": "The key in this request doesn’t match who should hold it.",
         "call to the owner": "Only a direct local ETH payment with optional relayer terms is supported.",
         "deadline too far ahead": "The deadline is too far ahead. Check this computer’s clock.",
         "delegatecall": "The phone signs only plain calls, not a delegatecall or a batch.",
@@ -62,19 +65,24 @@ describe('the shared vectors', () => {
         "empty personal message": "Use a nonempty message of up to 2000 bytes. The local wallet refuses 32-byte hashes.",
         "enable a module": "The phone doesn’t sign this. It calls the Safe itself (function 0x610b5925). A call to the Safe itself can enable a module, set a guard or a fallback handler, or add a signer.",
         "expired": "This request has expired. Start again, or check this computer’s clock.",
+        "expired, on a device without the words": "This request has expired. Start again, or check this computer’s clock.",
         "fee without a receiver": "This fee names no receiver, so the Safe would pay whoever submits the transaction. The phone doesn’t sign it.",
         "guardian of type 4": "This key type is only for payment keys.",
         "guardian possession of type 4": "This key type is only for payment keys.",
+        "guardian row on a device without the words": "That place in the signer isn’t for a payment key.",
         "guardian with manager rights": "A guardian can only get the right to recover.",
         "integer too wide": "the typed data doesn’t hash as EIP-712 says: Number "256" is not in safe 8-bit unsigned integer range (0 to 255)",
         "long personal message": "Use a nonempty message of up to 2000 bytes. The local wallet refuses 32-byte hashes.",
         "mainnet": "The phone doesn’t sign for this network.",
         "manager of type 4": "This key type is only for payment keys.",
         "manager rights for a payment key": "These rights don’t fit a payment key.",
+        "manager rights on a device without the words": "These rights don’t fit a payment key.",
         "message for a shared Safe": "A shared Safe’s payment key doesn’t sign messages.",
         "message rights for a shared Safe": "These rights don’t fit a payment key.",
+        "message rights for a shared Safe on a device without the words": "These rights don’t fit a payment key.",
         "missing field": "the typed data doesn’t hash as EIP-712 says: Invalid boolean value: "undefined" (type: undefined). Expected: \`true\` or \`false\`.",
         "new words of type 4": "This key type is only for payment keys.",
+        "one-time key of a device without the words": "A payment key can’t have this key type.",
         "one-time payment key": "A payment key can’t have this key type.",
         "own Safe at a shared row": "This wallet’s own Safe has a different payment key.",
         "owner change": "The phone doesn’t sign this. It calls the Safe itself (function 0x0d582f13). A call to the Safe itself can enable a module, set a guard or a fallback handler, or add a signer.",
@@ -117,7 +125,7 @@ describe('the shared vectors', () => {
     expect(JSON.parse(last.form())).toEqual(last.data)
     expect(typed(refused, 'typed data, 8,001 characters').form).toThrow('too long to review on the phone')
     expect(() => signerRequest(readRequest(accepted.find(v => v.name === WALLET)!.request, KEY), now)).toThrow('too large to review')
-    expect([accepted.length, refused.length]).toEqual([40, 66])
+    expect([accepted.length, refused.length]).toEqual([49, 75])
   })
 
   it('names every vector it leaves to the phone’s reader', () => {
@@ -304,6 +312,45 @@ describe('the phone’s replies', () => {
     const swapped = reply.slice()
     swapped.set(Buffer.from(f(5).public.slice(2), 'hex'), 37)
     await expect(checkReply(core, grant, swapped)).rejects.toThrow('doesn’t hold')
+  })
+
+  it.each(['leanSphincs160', 'leanSphincsF'] as const)('pairs a device without the words by two requests for one place (%s)', async profile => {
+    const lean = profile === 'leanSphincs160'
+    const [made, another] = lean ? [paymentKey160(wasm, 6), paymentKey160(wasm, 7)] : [paymentKey(wasm, 6), paymentKey(wasm, 7)]
+    const proof = lean ? 6_812 : 4_660
+    const enrol = as('payment key of a device without the words, after a retirement', { profile })
+    const { signer: _signer, ...place } = named('payment key of a device without the words, after a retirement') as ManagementAsk & { kind: 'enrol' }
+    // The device: its key and one proof, that it holds it.
+    const bytes = await phoneReply(core, enrol, [made], made.public, made.public)
+    expect(bytes.length).toBe(37 + 32 + proof)
+    const { material, proofs: [possession] } = await checkReply(core, enrol, bytes)
+    expect(material).toBe(made.public)
+    // Whoever has the words: the grant of that key, for the same place and deadline.
+    const { digest: _, ...before } = place.head
+    const grant = as('payment key held by another device that replaces the others', {
+      ...place, kind: 'grant', holder: 'device', profile, material, retire: true, allow: lean,
+      head: { digest: keccak256('0x01'), epoch: before.epoch - 1n, writes: 1n },
+    })
+    const reply = await checkReply(core, grant, await phoneReply(core, grant, [manager, manager, manager], material))
+    expect(reply.proofs.map(p => p.op)).toEqual(lean ? [1, 3, 0] : [1, 3])
+    // Both say the same of the key: what the device proves is what the phone's own key would.
+    const own = as('payment key of a device without the words, after a retirement', { ...place, kind: 'grant', holder: 'phone', profile, material: zeroHash, retire: false })
+    const [granted, held] = await signerStatements(core, own, made.public)
+    expect({ op: possession.op, digest: possession.digest }).toEqual(held)
+    expect(reply.proofs[0].digest).toBe(granted.digest)
+
+    // The same proof under another key's name, under the manager's own, and for another deadline.
+    const naming = (key: Hex) => {
+      const forged = bytes.slice()
+      forged.set(hexToBytes(key), 37)
+      return checkReply(core, enrol, forged)
+    }
+    await expect(naming(another.public)).rejects.toThrow('doesn’t hold')
+    await expect(naming(manager.public)).rejects.toThrow()
+    const later = as('payment key of a device without the words, after a retirement', { profile, deadline: place.deadline + 1n })
+    await expect(checkReply(core, later, bytes)).rejects.toThrow()
+    // The phone's reply has to be for the key that was named.
+    await expect(checkReply(core, grant, await phoneReply(core, grant, [manager, manager, manager], another.public))).rejects.toThrow()
   })
 
   it('takes the proofs of a key of type 4 by their own size and check', async () => {

@@ -25,6 +25,11 @@ rust:
   # Fixtures of the contracts' tests that the core's tests read.
   - 'contracts/test/fixtures/leansphincs-160-*.json'
   - 'device/**'
+  - 'request/**'
+  # The requests' vectors and pins, which the crate's tests read.
+  - 'android/rust/fixtures/signer_requests.json'
+  - 'contracts/flat-leansphincs-160.json'
+  - 'contracts/flat-tokens.json'
   - 'hardware/board-signer/logic/**'
 # The browser builds core-wasm and reads the board framing vectors.
 # Exercise the Android host tools and local Safe fixtures in the same job.
@@ -39,6 +44,7 @@ app:
   - 'Cargo.lock'
   - 'core/**'
   - 'device/**'
+  - 'request/**'
   - 'core-wasm/**'
   - 'hardware/board-signer/logic/**'
   - 'hardware/board-signer/wasm/**'

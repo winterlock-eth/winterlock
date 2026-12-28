@@ -158,6 +158,19 @@ jobs:
       - name: Device decision and log replay rules
         working-directory: device
         run: cargo test
+      - name: The signer's requests, and without typed data as a board reads them
+        working-directory: request
+        run: |
+          cargo test
+          cargo test --no-default-features
+      - name: The signer's requests without std, for a 32-bit chip
+        working-directory: request
+        # A stock target in place of the ESP32's, whose toolchain is Espressif's (request/check.sh).
+        run: |
+          rustup target add thumbv7m-none-eabi
+          for features in winterlock-core/tiny-keccak winterlock-core/tiny-keccak,typed-data; do
+            cargo build --lib --target thumbv7m-none-eabi --no-default-features --features "$features"
+          done
       - name: The board's logic
         working-directory: hardware/board-signer/logic
         run: |
