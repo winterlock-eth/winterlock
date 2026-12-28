@@ -38,7 +38,7 @@ export const JOIN_SAMPLE: JoinSample = {
 
 /** The sample's password and records, your wallet alone in the list and chosen; the team Safe's
  * transfers at the relayer. */
-async function seed(db: IDBDatabase, w: World) {
+export async function seed(db: IDBDatabase, w: World) {
   await password(db)
   await settings(db, w)
   await sampleAccount(db)
@@ -81,7 +81,7 @@ async function joined(db: IDBDatabase, w: World) {
 }
 
 /** The first element `selector` finds, once there is one. */
-async function shown(selector: string): Promise<HTMLElement> {
+export async function shown(selector: string): Promise<HTMLElement> {
   for (let i = 0; i < 300; i++) {
     const el = document.querySelector<HTMLElement>(selector)
     if (el) return el
@@ -90,7 +90,7 @@ async function shown(selector: string): Promise<HTMLElement> {
   throw new Error(`play: ${selector} never showed`)
 }
 
-const openMenu = async () => (await shown('[data-testid="safe-switch"]')).click()
+export const openMenu = async () => (await shown('[data-testid="safe-switch"]')).click()
 
 /** Taps "Add this Safe" once the name's field shows, after the check, with no name typed. */
 async function useUnnamed() {

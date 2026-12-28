@@ -25,6 +25,8 @@ export const TEXTS = {
   team: 'Safe',
   /** a team Safe given a name, on the toggle's first line (barName) */
   teamNamed: (name: string) => `Safe: ${name}`,
+  /** the menu's second row, under the member's wallet: an address or a Safe checked (screens/check.tsx) */
+  check: 'Check',
   /** the label over the Safes, and the control that shows the rest of them */
   safes: 'Safes',
   all: 'Show all',
@@ -57,8 +59,9 @@ export const TEXTS = {
 export const RECENT = 3
 
 /** Keep a site's request, read-only Safe checks and token details on one account; none while a Safe
- * is added (screens/join.tsx), as the member adds one rather than switches to one. */
-export const switcherShown = (hash: string) => hash !== '#/dapp' && !/^#\/safe\/[^/]+\/[^/]+\/(check$|token\/)/.test(hash) && !/^#\/join(\/|$)/.test(hash)
+ * is added (screens/join.tsx) or an address checked (screens/check.tsx), as the member adds or
+ * checks one rather than switches to one. */
+export const switcherShown = (hash: string) => hash !== '#/dapp' && !/^#\/safe\/[^/]+\/[^/]+\/(check$|token\/)/.test(hash) && !/^#\/(join|check)(\/|$)/.test(hash)
 
 /** A row of the switcher's menu: one address (#195, Max's Q63), as the entry of the list it opens,
  * the one chosen or else the one used last, with every entry of that address in the list

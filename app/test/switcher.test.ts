@@ -17,7 +17,7 @@ describe('where the switcher stands', () => {
   it('under the bar on every screen but a site’s request, the read-only Safe checks, a token’s page, and adding a Safe', () => {
     const check = (route: string) => route.endsWith('/check')
     const token = (route: string) => /^\/safe\/[^/]+\/[^/]+\/token\//.test(route)
-    const join = (route: string) => route === '/join' || route.startsWith('/join/')
+    const join = (route: string) => /^\/(join|check)(\/|$)/.test(route)
     for (const s of STATES) expect(switcherShown(`#${s.route}`), s.id).toBe(!check(s.route) && !token(s.route) && !join(s.route) && s.route !== '/dapp')
     // the play page's token pages: a detail of the account its home has chosen
     expect(STATES.filter((s) => token(s.route)).map((s) => s.id)).toEqual(expect.arrayContaining(['token-usdc', 'token-eth', 'token-unpriced']))
@@ -26,9 +26,9 @@ describe('where the switcher stands', () => {
       expect.arrayContaining(['safe-check', 'join-replace', 'join-replace-two', 'join-add', 'join-reading', 'join-check-failed', 'join-quorum', 'join-add-cant-tell']),
     )
     const safe = randAddress()
-    for (const hash of ['#/dapp', `#/safe/11155111/${safe}/check`, `#/safe/11155111/${safe}/token/native`, `#/safe/1/${safe}/token/${randAddress()}`, '#/join', '#/join/scan', `#/join/11155111/${safe}/key`]) expect(switcherShown(hash), hash).toBe(false)
+    for (const hash of ['#/dapp', `#/safe/11155111/${safe}/check`, `#/safe/11155111/${safe}/token/native`, `#/safe/1/${safe}/token/${randAddress()}`, '#/join', '#/join/scan', `#/join/11155111/${safe}/key`, '#/check', `#/check/11155111/${safe}`]) expect(switcherShown(hash), hash).toBe(false)
     // Send with a token chosen is no token's page
-    for (const hash of ['', '#/', `#/safe/11155111/${safe}`, `#/safe/11155111/${safe}/send/token/native`, `#/safe/11155111/${safe}/activity`, '#/settings', '#/flat', '#/joined']) expect(switcherShown(hash), hash).toBe(true)
+    for (const hash of ['', '#/', `#/safe/11155111/${safe}`, `#/safe/11155111/${safe}/send/token/native`, `#/safe/11155111/${safe}/activity`, '#/settings', '#/flat', '#/joined', '#/checks']) expect(switcherShown(hash), hash).toBe(true)
   })
 })
 
