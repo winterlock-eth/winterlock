@@ -98,7 +98,6 @@ describe('the words', () => {
     for (const path of ['/setup/start/create', '/setup/start/wallet/next', '/setup/start/safe/next'])
       expect(line(path)).toBe('One lock only. If you lose it, set this browser up again from your recovery words.')
     expect(line('/setup/device/phone')).toBe('One lock only. If you lose it, set this browser up again with your phone.')
-    expect(line('/setup/device/board')).toBe('One lock only. If you lose it, set this browser up again with your board.')
     expect(line('/flat')).toBe('One lock only. If you lose it, set this browser up again with your manager key.')
     expect(line('/setup/start/phone')).toBe('One lock only. If you lose it, pair your phone with this browser again.')
   })
@@ -138,7 +137,7 @@ describe('the words', () => {
   it('never says WebAuthn, PRF, admin key, or the recovery words by their count', () => {
     const words = () => ({
       ...TEXTS,
-      lost: ['words', 'phone', 'board', 'manager', 'companion'].map((a) => TEXTS.lost(a as never)),
+      lost: ['words', 'phone', 'manager', 'companion'].map((a) => TEXTS.lost(a as never)),
       forgotLead: [TEXTS.forgotLead('passkey'), TEXTS.forgotLead('password')],
       readForgotLead: [false, true].flatMap((g) => [false, true].map((p) => TEXTS.readForgotLead(g, p))),
       forgotDetails: [TEXTS.forgotDetails('passkey'), TEXTS.forgotDetails('password')],

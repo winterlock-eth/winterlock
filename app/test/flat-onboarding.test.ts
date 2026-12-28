@@ -24,9 +24,9 @@ describe('local wallet onboarding', () => {
   })
 
   it('asks for the password first on the routes that start a setup from the welcome’s doors, not on its intros', () => {
-    const doors = ['/setup/start/wallet/next', '/setup/start/safe/next', '/setup/device/phone', '/setup/device/board']
+    const doors = ['/setup/start/wallet/next', '/setup/start/safe/next', '/setup/device/phone']
     for (const path of ['/setup/start/create', ...doors]) expect(passwordFirst(path), path).toBe(true)
-    for (const path of ['/', '/setup/start/wallet', '/setup/start/safe', '/setup/device', '/setup/key']) expect(passwordFirst(path), path).toBe(false)
+    for (const path of ['/', '/setup/start/wallet', '/setup/start/safe', '/setup/device', '/setup/device/board', '/setup/key']) expect(passwordFirst(path), path).toBe(false)
     vi.stubEnv('DEV', false)
     for (const path of doors) expect(passwordFirst(path), path).toBe(false)
   })

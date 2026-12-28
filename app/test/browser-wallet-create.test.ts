@@ -1,9 +1,9 @@
 // BrowserWallet's creation under the panel over Home (screens/browser-wallet.tsx, createUnder):
 // rendered in a small DOM (test/mini-dom.ts) with the flat-owner calls, the manager worker, the
 // relayer's terms and WalletShell as stand-ins, and a fresh IndexedDB vault:
-//   - each welcome door (/setup/start/create, /setup/start/wallet/next, /setup/start/safe/next,
-//     /setup/device/board) reaches confirmEnrollment and carries ReadyOver
-//     over the reviewed Safe to /, then ends on its own ReadyAt once readFlat finishes;
+//   - each welcome door (/setup/start/create, /setup/start/wallet/next, /setup/start/safe/next)
+//     reaches confirmEnrollment and carries ReadyOver over the reviewed Safe to /, then ends on
+//     its own ReadyAt once readFlat finishes;
 //   - /setup/device/phone reads the phone's setup code first, and starts no manager session;
 //   - a failed creation drops the panel back to the review with its error, ends the manager
 //     session, and leaves Hold ready to run again and succeed.
@@ -183,7 +183,6 @@ describe('createUnder and the welcome doors', () => {
     ['/setup/start/create', 'create'],
     ['/setup/start/wallet/next', 'wallet'],
     ['/setup/start/safe/next', 'safe'],
-    ['/setup/device/board', 'more'],
   ] as const)('%s reaches confirmEnrollment and carries ReadyOver (%s) to /', async (path, wantEnd) => {
     const enroll = deferred<FlatAccount>()
     F.confirmEnrollment.mockImplementation(async (env, _manager, _local, review) => {

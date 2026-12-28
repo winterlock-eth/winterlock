@@ -9,9 +9,10 @@ import { flatMember } from '../src/lib/flat-address'
 import { initializer, soloCreation } from '../src/lib/solo'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
 import { EVM } from '../src/lib/derivation'
+import { flatManagerOps } from '../src/core/ops'
 import { all, get, putSetting } from '../src/lib/db'
 import { D6_ABI } from '../src/lib/flat-d6'
-import { LEAN160_ID, LEAN160_PROFILE } from '../src/lib/flat-lean160'
+import { LEAN160_ID, LEAN160_PINS, LEAN160_PROFILE } from '../src/lib/flat-lean160'
 import { flatBootstrap } from '../src/lib/flat-bootstrap'
 import { type FlatAsk, flatDapps } from '../src/lib/flat-dapps'
 import {
@@ -23,12 +24,13 @@ import { LOCAL_TEST_TOKEN as TST } from '../src/lib/flat-tokens'
 import { reviewCall, reviewTransfer } from '../src/lib/flat-transfer'
 import { ERC20_ABI, MULTISEND, SAFE_ABI, contractSignature, encodeForCore, execCalldata, safeTx } from '../src/lib/safe'
 import { type PhoneAsk, PhoneCancelled, exchanges } from '../src/lib/signer-exchange'
+import type { Core } from '../src/lib/keylog'
 import { checkReply, signerRequest } from '../src/lib/signer-request'
 import { lock, unlock } from '../src/lib/vault'
 import { PHONE_ALONE, walletJoin } from '../src/screens/wallet-team'
 import * as admin from '../src/wasm/admin.js'
 import { TEST_PASSWORD, directCore, freshDb, randAddress, wasm } from './flat-helpers'
-import { type TestKey, paymentKey, paymentKey160, phoneReply, testKey } from './signer-phone'
+import { type TestKey, paymentKey, paymentKey160, phoneReply, readRequest, testKey } from './signer-phone'
 
 const core = directCore()
 const relay = 'http://127.0.0.1:8547'
@@ -36,8 +38,15 @@ const manager = testKey(wasm, 'leanSphincsF', 11)
 // The phone's payment key: leanSPHINCS-f, or in a scenario's second run leanSPHINCS:160-v1 (`of`).
 const TYPES = ['leanSphincsF', 'leanSphincs160'] as const
 type KeyType = typeof TYPES[number]
-const keyOf = (type: KeyType, fill: number): TestKey => type === 'leanSphincs160' ? paymentKey160(wasm, fill) : paymentKey(wasm, fill)
-let pays = paymentKey(wasm, 12)
+// Each is made once: that takes a second or more, and longer on a busy host than a hook may take.
+const made = new Map<string, TestKey>()
+function keyOf(type: KeyType, fill: number): TestKey {
+  const name = `${type} ${fill}`
+  const key = made.get(name) ?? (type === 'leanSphincs160' ? paymentKey160(wasm, fill) : paymentKey(wasm, fill))
+  made.set(name, key)
+  return key
+}
+let pays = keyOf('leanSphincsF', 12)
 let type: KeyType = 'leanSphincsF'
 const of = (t: KeyType) => { type = t; pays = keyOf(t, 12) }
 /** The other type: what a browser is told that then finds the wallet's key on chain. */
@@ -65,8 +74,9 @@ async function browser() {
   const { db } = await freshDb()
   return { db, core }
 }
-/** The phone beside `env`'s browser. It keeps every request it saw; `instead` replaces one answer. */
-function phone(env: Env, key = pays) {
+/** The phone beside `env`'s browser. It keeps every request it saw; `instead` replaces one answer.
+ * With `byType` it answers a grant with its key of the type that the request names, as a phone does. */
+function phone(env: Env, one = pays, byType = false) {
   const at = { seen: [] as Hex[], ask: undefined as PhoneAsk | undefined, instead: undefined as undefined | (() => unknown) }
   exchanges.set(env.db, async ask => {
     const { request } = at.ask = ask
@@ -74,6 +84,8 @@ function phone(env: Env, key = pays) {
     const { instead } = at
     at.instead = undefined
     await instead?.()
+    const named = byType && request.kind === 1 ? readRequest(request.bytes, '0x') as { profile: KeyType } : undefined
+    const key = named ? keyOf(named.profile, 12) : one
     // a grant's statements: the manager's grant, the key's possession, and where the request
     // asks for it the manager's permission for the key's type
     const bytes = await (request.kind === 1
@@ -86,7 +98,7 @@ function phone(env: Env, key = pays) {
 const cancel = () => { throw new PhoneCancelled() }
 const saved = async (env: Env) => await stored(env.db) as PhoneKeys
 const enroll = async (env: Env, local: Local, told = type) => {
-  const review = await preparePhoneEnrollment(env, local, manager.public)
+  const review = await preparePhoneEnrollment(env, local, manager.public, told)
   return { review, confirm: (via = local) => confirmEnrollment(env, noManager, via, review, undefined, told) }
 }
 /** The wallet's record once it is set up. */
@@ -341,6 +353,75 @@ anvil.each(TYPES)('sets up, pays, cancels and signs messages with the phone, on 
     proc.kill()
   }
 }, 240_000)
+
+// The first browser starts with one type and stops: its code was closed (`asked`), or the phone's
+// reply is sealed and nothing was sent (`granted`). Another browser with the same phone finishes the
+// setup with the other type. The phone keeps a key for each type.
+anvil.each(TYPES.flatMap(t => ['asked', 'granted'].map(at => [t, at] as const)))('takes the type the wallet’s key has by now (started as %s, %s)', async (t, stopped) => {
+  vi.stubEnv('VITE_FLAT_RELAYER', '')
+  const { proc, url } = await startFlatLocal()
+  try {
+    vi.stubEnv('VITE_FLAT_RPC', url)
+    const local = await connectFlat(url)
+    const [first, second] = [await browser(), await browser()]
+    const [one, two] = [phone(first, pays, true), phone(second, pays, true)]
+    of(t)
+    const other = otherType()
+    const started = await enroll(first, local)
+    if (stopped === 'asked') one.instead = cancel
+    const registers = [started.review.owner, MULTISEND.address] as string[]
+    await expect(started.confirm({ ...local, send: async (address, data, value) => {
+      if (registers.includes(address)) throw new Error('lost before delivery')
+      return local.send(address, data, value)
+    } } as Local)).rejects.toThrow(stopped === 'asked' ? PhoneCancelled : 'lost before delivery')
+    expect((await saved(first)).publicKey).toBe(stopped === 'asked' ? undefined : keyOf(t, 12).public)
+
+    const wallet = await (await enroll(second, local, other)).confirm()
+    expect(two.seen).toHaveLength(1)
+
+    // Going on asks the phone once more, for the key the wallet has, and sends nothing.
+    const readonly = { ...local, send: async () => { throw new Error('nothing to send') } } as Local
+    expect(await started.confirm(readonly)).toEqual(wallet)
+    expect(one.seen).toHaveLength(2)
+    of(other)
+    expect(await saved(first)).toMatchObject(walletRecord())
+    expect((await saved(first)).type).toBe(other === 'leanSphincs160' ? other : undefined)
+    expect(await saved(first)).not.toHaveProperty('granted')
+  } finally {
+    proc.kill()
+  }
+}, 120_000)
+
+anvil('keeps nothing of a setup on a network without the key type’s contracts', async () => {
+  vi.stubEnv('VITE_FLAT_RELAYER', '')
+  const { proc, url, client } = await startFlatLocal()
+  try {
+    vi.stubEnv('VITE_FLAT_RPC', url)
+    const local = await connectFlat(url)
+    const session = flatManagerOps(wasm)
+    const member: Core = { call: async (method, args, progress) => session[method](args, progress ?? (() => {})) as any }
+    for (const { address } of LEAN160_PINS) {
+      const code = await client.getCode({ address })
+      await client.request({ method: 'anvil_setCode' as any, params: [address, '0x'] as any })
+      // The keys in this browser: refused before a key is made, so before the manager is opened.
+      const env = await browser()
+      await expect(prepareEnrollment(env, noManager, local, undefined, 'leanSphincs160')).rejects.toThrow(/code|contract/i)
+      await expect(setupFlat(env, noManager, local, undefined, 'leanSphincs160')).rejects.toThrow(/code|contract/i)
+      // The keys on the phone: at the review, and if the contracts are gone by the confirmation.
+      const at = phone(env)
+      await expect(enroll(env, local, 'leanSphincs160')).rejects.toThrow(/code|contract/i)
+      const review = await preparePhoneEnrollment(env, local, manager.public, 'leanSphincsF')
+      await expect(confirmEnrollment(env, noManager, local, review, undefined, 'leanSphincs160')).rejects.toThrow(/code|contract/i)
+      expect(at.seen).toEqual([])
+      expect(await get(env.db, 'settings', 'flat-owner.v1')).toBeUndefined()
+      // Nothing is in the way of a type whose contracts are there.
+      expect(await prepareEnrollment(env, member, local, undefined, 'leanSphincsF')).toMatchObject({ chain: 31337 })
+      await client.request({ method: 'anvil_setCode' as any, params: [address, code] as any })
+    }
+  } finally {
+    proc.kill()
+  }
+}, 120_000)
 
 anvil('shows the same code again when the member allows the key’s type meanwhile', async () => {
   of('leanSphincs160')
