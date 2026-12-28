@@ -7,7 +7,8 @@
 //   1. a new wallet chooses Base Sepolia (preselected), sees the relayer's terms, among them the
 //      first ETH and test USDC, and is set up through the relayer: the Safe, empty before, holds
 //      exactly the granted wei and 2 test USDC after the setup transaction, and Home lists both;
-//      its address shows Base Sepolia on Receive;
+//      its address shows Base Sepolia on Receive, and Security lists this browser alone as a
+//      device that pays;
 //   2. a payment through the relayer, its fee in ETH paid from that first ETH alone; on the
 //      pending screen it says it paid, checks again by itself, and once blocks are mined past its
 //      confirmation shows it paid without a click;
@@ -198,6 +199,23 @@ try {
   await panel.until(el('ready-over-done') + ' !== null', 'wallet ready', 90_000)
   await panel.click('ready-over-done')
   await panel.until(el('safe') + ' !== null && ' + el('ready-over') + ' === null', 'wallet home')
+
+  // Security lists the devices that pay, read from the chain: this browser alone, and its key's
+  // check code. Its date is in the chain's history, which the wallet reads from Base Sepolia's own
+  // deployment block on: far above this copy's few blocks.
+  const row = id => `document.querySelector('[data-testid="security-row"][data-row="${id}"]')`
+  await panel.eval("location.hash = '#/security'")
+  await panel.until(row('devices') + ' !== null', 'Devices that pay in Security')
+  await panel.eval(row('devices') + '.click()')
+  await panel.until(el('device-list') + ' !== null', 'the devices that pay', 90_000)
+  assert.equal(await text('device-list'), 'This browserThe date it was added isn’t known here.')
+  await shot('devices')
+  await panel.eval(row('device-0') + '.click()')
+  await panel.until(el('device-code') + ' !== null', 'this browser among the devices', 90_000)
+  assert.match(await panel.eval(el('device-code') + ".querySelector('dd span span').textContent"), /^([a-z]+ ){7}[a-z]+$/)
+  await shot('device')
+  await panel.eval("location.hash = '#/'")
+  await panel.until(el('safe') + ' !== null', 'Home again', 90_000)
   const [setup] = sent('/flat/setup')
   assert.equal(setup.status, 200, JSON.stringify(setup.json))
   assert.equal(setup.json.safe, safe)

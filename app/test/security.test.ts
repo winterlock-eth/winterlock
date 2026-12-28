@@ -10,6 +10,9 @@ import { page } from '../src/play/catalog'
 import { SECURITY_STATES } from '../src/play/states-security'
 import { STATES } from '../src/play/states'
 import { KEY_TIPS, keyTerms } from '../src/screens/key-terms'
+import { AddDeviceView, JOIN_TEXTS, JoinView, SAMPLE_CODE, SAMPLE_JOIN } from '../src/screens/device-join'
+import { DEVICE_TEXTS, DevicesView, RemoveView, SAMPLE_DEVICES } from '../src/screens/devices'
+import { NO_WORDS } from '../src/lib/flat-owner'
 import { FLOWS, LockPanel, ONETIME_PAYMENTS, SAMPLES, SECURITY_TEXTS, SecurityPage, WordEntry, codeBlocks, feeTotal, flowRoute, securityGroups, typedWords } from '../src/screens/security'
 import { BAR_TEXTS, HoldButton, NetworkMark, Progress, Qr, Screen, ScreenFoot, Term, barActions } from '../src/ui'
 
@@ -57,7 +60,10 @@ describe('the bar’s menu', () => {
     // routes, in its one screen across routes, so a connected site stays connected (browser-wallet.tsx)
     const wallet = readFileSync(new URL('../src/screens/browser-wallet.tsx', import.meta.url), 'utf8')
     expect(wallet).toContain("const security = path === '/security' || path.startsWith('/security/')")
-    expect(wallet).toMatch(/if \(intro\) return <Intro kind=\{intro\} \/>\n {2}if \(security\) return withAlerts\(<Security path=\{path\} \/>\)\n/)
+    expect(wallet).toContain(`  if (intro) return <Intro kind={intro} />
+  if (/^\\/security\\/devices(\\/|$)/.test(path)) return withAlerts(<Devices path={path} />)
+  if (security) return withAlerts(<Security path={path} />)
+`)
   })
 })
 
@@ -73,6 +79,9 @@ describe('the Security list', () => {
       ['Lock automatically', 'After 1 hour without use', '/security/lock'],
       ['Change your password', 'It encrypts the keys kept in this browser.', '/security/password'],
     ])
+    // once it has a wallet, the devices that pay from it
+    const made = securityGroups({ live: true, wallet: true, autoLock: 60, sample: SAMPLES.a, lock })
+    expect(made.map((g) => [g.id, g.rows.map((r) => r.href)])).toEqual([['browser', [undefined, '/security/lock', '/security/password']], ['devices', ['/security/devices']]])
     expect(g.rows[0].run).toBe(lock)
   })
 
@@ -349,6 +358,123 @@ describe('the words', () => {
   it('never “Show my words”, “coming soon”, an owner or a swap; a key is never a signer', () => {
     expect(all).not.toMatch(/show my words|coming soon|\bowners?\b|\bswap/i)
     expect(all).not.toMatch(/\bsigners?\b/i)
+  })
+})
+
+describe('devices that pay', () => {
+  const rows = (read = SAMPLE_DEVICES) => find(expand(DevicesView({ read })), testid('security-row')).map((r) => [r.props.href, text(r)])
+  const facts = (block: string, read = SAMPLE_DEVICES) => {
+    const screen = expand(DevicesView({ read, block })) as Node
+    return [screen.props.title, ...find(screen, (n) => n.type === 'dd').map(text)]
+  }
+
+  it('each with its date, this browser named, and one whose removal isn’t finished told apart', () => {
+    expect(rows()).toEqual([
+      ['#/security/devices/0', 'This browserAdded 11 Dec 2026.'],
+      ['#/security/devices/1', 'Another deviceAdded 15 Dec 2026.'],
+      ['#/security/devices/2', `Another device${DEVICE_TEXTS.undated} ${DEVICE_TEXTS.sharedOnly}`],
+    ])
+    expect(find(expand(DevicesView({ read: SAMPLE_DEVICES })), testid('device-gone'))).toHaveLength(0)
+    expect(rows({ ...SAMPLE_DEVICES, holder: 'phone' })[0][1]).toContain('Your phone')
+  })
+
+  it('one on its own: what it pays from, its network, its key type and check code', () => {
+    const [mine, other, half] = SAMPLE_DEVICES.devices
+    expect(facts('0')).toEqual(['This browser', 'Your wallet', 'Sepolia', '11 Dec 2026', 'leanSPHINCS:160-v1', mine.code + DEVICE_TEXTS.codeNote])
+    expect(facts('1')).toEqual(['Another device', 'Your wallet and 1 shared Safe', 'Sepolia', '15 Dec 2026', 'leanSPHINCS:160-v1', other.code + DEVICE_TEXTS.codeNote])
+    expect(facts('2')).toEqual(['Another device', `1 shared Safe${DEVICE_TEXTS.sharedOnly}`, 'Sepolia', DEVICE_TEXTS.undated, 'leanSPHINCS:160-v1', half.code + DEVICE_TEXTS.codeNote])
+    expect(find(expand(DevicesView({ read: SAMPLE_DEVICES, block: '7' })), testid('device-missing'))).toHaveLength(1)
+  })
+
+  it('says when this browser isn’t one of them any more, and when none is left', () => {
+    const [mine, ...others] = SAMPLE_DEVICES.devices
+    const said = (devices: typeof others) => text(expand(DevicesView({ read: { ...SAMPLE_DEVICES, devices } })))
+    expect(said(others)).toContain(DEVICE_TEXTS.gone('Sepolia'))
+    expect(said([])).toContain(DEVICE_TEXTS.none('Sepolia'))
+    // its key for the wallet's own Safe is gone, and one for a shared Safe isn't yet
+    expect(said([{ ...mine, keys: others[1].keys }])).toContain(DEVICE_TEXTS.gone('Sepolia'))
+  })
+
+  it('any but this browser can be removed, and one half removed says that it goes on', () => {
+    const link = (block: string) => find(expand(DevicesView({ read: SAMPLE_DEVICES, block })), testid('device-remove')).map(n => [n.props.href, text(n)])
+    expect([link('0'), link('1'), link('2')]).toEqual([
+      [], [['#/security/devices/1/remove', DEVICE_TEXTS.remove]], [['#/security/devices/2/remove', DEVICE_TEXTS.finish]],
+    ])
+  })
+
+  it('a removal: what goes and where, who signs, and nothing sent before the hold', () => {
+    const onRemove = vi.fn()
+    const view = (p: Partial<Parameters<typeof RemoveView>[0]> = {}) => expand(RemoveView({ read: SAMPLE_DEVICES, block: '1', onRemove, ...p })) as Node
+    const said = (p?: Parameters<typeof view>[0]) => find(view(p), (n) => n.type === 'dd').map(text)
+    expect(said()).toEqual([
+      `Its payment key for your wallet and for 1 shared Safe${DEVICE_TEXTS.after}`, 'Sepolia', '15 Dec 2026', SAMPLE_DEVICES.devices[1].code,
+      'Paid by the relayer: nothing leaves your wallet', `${DEVICE_TEXTS.manager}With a deadline, and sent at once`,
+    ])
+    expect(said({ block: '2' })[0]).toBe(`Its keys for 1 shared Safe${DEVICE_TEXTS.after}`)
+    expect(said({ read: { ...SAMPLE_DEVICES, holder: 'phone' } }).at(-1)).toContain('Your phone')
+    // this browser's own opens as it does from the list
+    expect(find(view({ block: '0' }), (n) => n.type === HoldButton)).toHaveLength(0)
+
+    const act = { step: null, started: undefined, busy: false, error: null }
+    const hold = (p?: Parameters<typeof view>[0]) => find(view(p), (n) => n.type === HoldButton)
+    expect(hold()).toHaveLength(1)
+    // on its way: no second hold, and no way back
+    const busy = view({ act: { ...act, busy: true, step: { label: 'Removing the device' } } })
+    expect([find(busy, (n) => n.type === HoldButton).length, busy.props.back]).toEqual([0, undefined])
+    // stopped: it says why, and the hold goes on
+    const stopped = { act: { ...act, error: 'Try again in a minute.' } }
+    expect([text(view(stopped)).includes('Try again in a minute.'), hold(stopped).length]).toEqual([true, 1])
+    expect(text(view({ done: true }))).toContain('It can’t pay or sign for your wallet on Sepolia any more.')
+    expect(onRemove).not.toHaveBeenCalled()
+  })
+
+  it('a browser without the words shows the list, and offers neither to add nor to remove', () => {
+    const list = (joined?: true) => expand(DevicesView({ read: { ...SAMPLE_DEVICES, joined } })) as Node
+    expect(find(list(), testid('device-add-go')).map((n) => [n.props.href, text(n)])).toEqual([['#/security/devices/add', JOIN_TEXTS.add]])
+    expect([find(list(true), testid('device-add-go')).length, text(list(true)).includes(NO_WORDS)]).toEqual([0, true])
+    const read = { ...SAMPLE_DEVICES, joined: true as const }
+    expect(find(expand(DevicesView({ read, block: '1' })), testid('device-remove'))).toHaveLength(0)
+    expect(find(expand(RemoveView({ read, block: '1', onRemove: () => {} })), (n) => n.type === HoldButton)).toHaveLength(0)
+  })
+
+  const act = { step: null, started: undefined, busy: false, error: null }
+  it('adding one: the code, the answer, then the words to compare over the hold', () => {
+    const onAdd = vi.fn()
+    const view = (p: Partial<Parameters<typeof AddDeviceView>[0]> = {}) => expand(AddDeviceView({
+      chain: SAMPLE_JOIN.chain, code: SAMPLE_CODE, answer: '', onAnswer: () => {}, onNext: () => {}, onAdd, act, ...p })) as Node
+    const next = (answer: string) => find(view({ answer }), testid('device-add-next'))[0].props.disabled
+    expect(find(view(), testid('join-code'))[0].props.value).toBe(SAMPLE_CODE)
+    expect([next(''), next('  '), next('winterlock-key-1.x')]).toEqual([true, true, false])
+    // nothing to hold before the answer was read
+    expect(find(view({ answer: 'x' }), (n) => n.type === HoldButton)).toHaveLength(0)
+
+    const device = { ...SAMPLE_JOIN, type: 'leanSphincs160' as const, material: `0x${'11'.repeat(32)}` as const }
+    expect(find(view({ device }), (n) => n.type === 'dd').map(text)).toEqual([
+      SAMPLE_JOIN.code, JOIN_TEXTS.addsKey + JOIN_TEXTS.addsNote, 'Sepolia', 'Paid by the relayer: nothing leaves your wallet', `${DEVICE_TEXTS.manager}With a deadline, and sent at once`,
+    ])
+    // first of all whose device it is: matching words don't say that
+    expect(find(view({ device }), (n) => n.type === 'p').slice(0, 2).map(text)).toEqual([JOIN_TEXTS.own, JOIN_TEXTS.compare])
+    expect(text(find(view(), testid('code-own')))).toBe(JOIN_TEXTS.codeOwn)
+    // while the answer is read, it can't be changed
+    const reading = view({ answer: 'x', act: { ...act, busy: true, step: { label: JOIN_TEXTS.reading } } })
+    expect([find(reading, testid('join-answer-entry'))[0].props.disabled, find(reading, testid('device-add-next')).length]).toEqual([true, 0])
+    expect(find(view({ device }), (n) => n.type === HoldButton)).toHaveLength(1)
+    const busy = view({ device, act: { ...act, busy: true, step: { label: 'Adding the device' } } })
+    expect([find(busy, (n) => n.type === HoldButton).length, busy.props.back]).toEqual([0, undefined])
+    expect(text(view({ device, done: true }))).toContain(JOIN_TEXTS.addedLead('Sepolia'))
+    expect(onAdd).not.toHaveBeenCalled()
+  })
+
+  it('joining: the code, then the wallet’s address and this browser’s words beside its answer', () => {
+    const view = (p: Partial<Parameters<typeof JoinView>[0]> = {}) => expand(JoinView({ code: '', onCode: () => {}, onNext: () => {}, onAnother: () => {}, act, ...p })) as Node
+    expect(find(view(), testid('join-next'))[0].props.disabled).toBe(true)
+    const answered = view({ joining: SAMPLE_JOIN })
+    expect(find(answered, testid('join-answer-text'))[0].props.value).toBe(SAMPLE_JOIN.answer)
+    expect(text(find(answered, testid('join-words')))).toContain(SAMPLE_JOIN.code)
+    expect(text(answered)).toContain(JOIN_TEXTS.same)
+    // out of date: the code again, and the old answer gone
+    const stale = view({ joining: SAMPLE_JOIN, stale: true })
+    expect([find(stale, testid('join-stale')).length, find(stale, testid('join-code-entry')).length, find(stale, testid('join-answer-text')).length]).toEqual([1, 1, 0])
   })
 })
 

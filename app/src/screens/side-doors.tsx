@@ -20,9 +20,12 @@ export type AdminDevice = 'phone'
 export const MORE_TEXTS = {
   ask: 'Where should your manager key live?',
   phone: 'An old phone with Winterlock Signer',
+  have: 'Is your wallet in another browser already?',
+  join: 'Join a wallet',
 } as const
 
-export function AdminDeviceChoices(props: { onChoose(d: AdminDevice): void; disabled?: boolean }) {
+/** More options' choices: where the manager key lives, and a wallet that another browser has. */
+export function AdminDeviceChoices(props: { onChoose(d: AdminDevice): void; onJoin?(): void; disabled?: boolean }) {
   return (
     <>
       <p data-testid="admin-ask">{MORE_TEXTS.ask}</p>
@@ -31,6 +34,16 @@ export function AdminDeviceChoices(props: { onChoose(d: AdminDevice): void; disa
           {MORE_TEXTS.phone}
         </button>
       </div>
+      {props.onJoin && (
+        <>
+          <p data-testid="join-ask">{MORE_TEXTS.have}</p>
+          <div class="actions">
+            <button type="button" class="btn btn--secondary" data-testid="welcome-join" disabled={props.disabled} onClick={props.onJoin}>
+              {MORE_TEXTS.join}
+            </button>
+          </div>
+        </>
+      )}
     </>
   )
 }
@@ -51,6 +64,9 @@ export const introWays = (kind: IntroKind) => ({ back: '/', next: `/setup/start/
 
 /** Where a wallet whose keys the offline phone holds starts: More options' phone. */
 export const PHONE_SETUP = '/setup/device/phone'
+
+/** Where a browser joins a wallet it doesn't have the words of (screens/device-join.tsx). */
+export const JOIN_SETUP = '/setup/start/join'
 
 /** The setup a route starts, by the path it came from, kept by the route through the password and
  * the review: the welcome's "Create a new wallet" at /setup/start/create, the intros' Create wallet

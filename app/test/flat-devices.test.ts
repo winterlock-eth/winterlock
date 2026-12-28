@@ -13,7 +13,8 @@ import { flatManagerOps } from '../src/core/ops'
 import { MULTICALL3 } from '../src/lib/chains'
 import { flatBootstrap } from '../src/lib/flat-bootstrap'
 import { flatDeadline } from '../src/lib/flat-deadline'
-import { type PayingDevice, freeBlock, paysFrom, readDevices } from '../src/lib/flat-devices'
+import { type PayingDevice, REMOVE_REFUSED, freeBlock, paysFrom, readDevices, removeDevice, walletDevices } from '../src/lib/flat-devices'
+import { type StatelessRecord, all } from '../src/lib/db'
 import { LEAN160_ID } from '../src/lib/flat-lean160'
 import { BLOCK_ROWS, DEVICE, DEVICE_BLOCKS, OWNER_ABI, TEAM_ROW, blockRow, browserKeys, connectFlat, context, setupFlat, stored } from '../src/lib/flat-owner'
 import { type Core, recordStatelessThen } from '../src/lib/keylog'
@@ -162,6 +163,22 @@ describe('a local chain', () => {
       { row: shared, material: toHex(made.material), type: 'leanSphincs160', safe: SHARED, rights: 8 },
     ] })
 
+    // as the wallet lists them: which is this browser's, when each was added, and a check code each
+    const seen = vi.spyOn(globalThis, 'fetch')
+    const logs = () => seen.mock.calls.filter(([, init]) => String(init?.body).includes('"eth_getLogs"')).length
+    const list = await walletDevices(env, local)
+    expect(list).toMatchObject({ chain: local.chain, safe, devices: [{ ...first, mine: true }, { ...second, mine: false }] })
+    expect(list).not.toHaveProperty('holder')
+    const [a, b] = list.devices
+    expect([a.code, b.code].map(c => c.split(' ').length)).toEqual([8, 8])
+    expect(a.code).not.toBe(b.code)
+    for (const { added } of list.devices) expect(Math.abs(added! - Date.now() / 1000)).toBeLessThan(600)
+    // dates once found are kept
+    const before = logs()
+    expect(before).toBeGreaterThan(0)
+    expect(await walletDevices(env, local)).toEqual(list)
+    expect(logs()).toBe(before)
+
     await edit(own)
     const half = await readDevices(local, owner)
     expect(half).toEqual([mine, { block: 1, keys: [second.keys[1]] }])
@@ -171,7 +188,7 @@ describe('a local chain', () => {
     // as on a test network, through Multicall3
     expect([multicall3.address, multicall3.codeHash]).toEqual([MULTICALL3, keccak256(multicall3.code as Hex)])
     await createTestClient({ mode: 'anvil', transport: http(url) }).setCode({ address: MULTICALL3, bytecode: multicall3.code as Hex })
-    const seen = vi.spyOn(globalThis, 'fetch')
+    seen.mockClear()
     expect(await readDevices({ client: local.client, testnet: true }, owner)).toEqual([mine])
     expect(seen.mock.calls.filter(([, init]) => String(init?.body).includes('"eth_call"'))).toHaveLength(2)
     seen.mockRestore()
@@ -179,5 +196,46 @@ describe('a local chain', () => {
     await edit(own, made)
     const again = (await readDevices(local, owner))[1].keys[0]
     expect([again.material, again.stamp === second.keys[0].stamp]).toEqual([second.keys[0].material, false])
+
+    // The wallet removes it, by now with five keys: at most four in a round.
+    for (const at of [2n, 3n, 4n, 31n]) await edit(blockRow(1) + at, made, randAddress(), 8)
+    const [here, device] = await readDevices(local, owner)
+    expect(brief([device])).toEqual([[1, 0n, 2n, 3n, 4n, 31n]])
+    const removals = async () => (await all<StatelessRecord>(db, 'stateless')).filter(r => r.kind === 'flat-remove').length
+    const steps: string[] = []
+    const remove = (d: PayingDevice, to = local) => removeDevice(env, manager, to, d, label => steps.push(label))
+    // not this browser's own, and not one whose keys aren't those shown
+    await expect(remove(here)).rejects.toThrow(REMOVE_REFUSED.mine)
+    await expect(remove({ block: 1, keys: device.keys.slice(0, 4) })).rejects.toThrow(REMOVE_REFUSED.changed)
+    expect([await removals(), steps]).toEqual([0, []])
+
+    // Nothing sent: the same four proofs serve the next try.
+    /** The chain, whose sends fail after the first `n`. */
+    const stops = (n: number) => ({ ...local, send: async (...args: Parameters<typeof local.send>) => {
+      if (n-- <= 0) throw new Error('Stopped.')
+      return local.send(...args)
+    } })
+    await expect(remove(device, stops(0))).rejects.toThrow('Stopped.')
+    expect(await removals()).toBe(4)
+    // Stopped after two: the wallet's own Safe is first out of its reach, and the list still has it.
+    await expect(remove(device, stops(2))).rejects.toThrow('Stopped.')
+    expect(await removals()).toBe(4)
+    const left = (await walletDevices(env, local)).devices[1]
+    expect(brief([left])).toEqual([[1, 3n, 4n, 31n]])
+    expect(paysFrom(left, safe)).toBe(false)
+    // Asked again from the list that was open before, it goes on with the three left.
+    await remove(device)
+    expect(await removals()).toBe(7)
+    expect(await readDevices(local, owner)).toEqual([mine])
+    // Done already: nothing is signed or sent.
+    steps.length = 0
+    await remove(device, stops(0))
+    expect([await removals(), steps]).toEqual([7, []])
+    // five at once, in two rounds
+    for (const at of [0n, 2n, 3n, 4n, 31n]) await edit(blockRow(1) + at, made, at ? randAddress() : safe, at ? 8 : 24)
+    await remove((await readDevices(local, owner))[1])
+    expect(await removals()).toBe(12)
+    expect(steps).toEqual(['Signing the removal', 'Removing the device', 'Signing the removal', 'Removing the device'])
+    expect(await readDevices(local, owner)).toEqual([mine])
   }, 120_000)
 })

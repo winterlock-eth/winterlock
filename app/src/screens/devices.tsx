@@ -1,0 +1,223 @@
+// Devices that pay, from Security (screens/security.tsx): every browser and phone that can pay from
+// the wallet on its network, read from the chain (lib/flat-devices.ts), then one of them on its own
+// screen, and its removal, but for this record's own. The chain holds a device's keys and nothing about it: which one is this browser's or this
+// wallet's phone's comes from this browser's record, and any other is told by its date and its
+// check code.
+
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { flatManagerSession } from '../core/flat-manager-client'
+import { shownName } from '../lib/account-networks'
+import { type ListedDevice, type WalletDevices, paysFrom, removeDevice, walletDevices } from '../lib/flat-devices'
+import { flatTestnets } from '../lib/flat-networks'
+import { NO_WORDS, blockRow, connectFlat, selectFlatNetwork, stored } from '../lib/flat-owner'
+import { noManager } from '../lib/flat-phone'
+import { ErrorLine, HoldButton, Progress, Screen, ScreenFoot, useAction } from '../ui'
+import { useWallet } from '../wallet-context'
+import { AddDevice } from './device-join'
+import { Fact, Row, SECURITY_TEXTS } from './security'
+
+export const DEVICES = '/security/devices'
+const BASE = DEVICES
+
+const word = (n: number) => `0x${n.toString(16).padStart(64, '0')}` as const
+const SAFE = '0x1111111111111111111111111111111111111111'
+const SHARED = '0x2222222222222222222222222222222222222222'
+const sampleKey = (row: bigint, safe: `0x${string}` = SAFE) =>
+  ({ row, stamp: word(1), material: word(1), type: 'leanSphincs160' as const, safe, rights: safe === SAFE ? 24 : 8 })
+/** The play page's sample: this browser, a device with a shared Safe's key, and one whose removal
+ * isn't finished. */
+export const SAMPLE_DEVICES: WalletDevices = {
+  chain: 11155111, safe: SAFE,
+  devices: [
+    { block: 0, mine: true, added: 1_797_000_000, code: 'basket lunar garden evidence island jacket kitten ladder', keys: [sampleKey(blockRow(0))] },
+    { block: 1, mine: false, added: 1_797_300_000, code: 'marble orbit velvet canyon ribbon stadium walnut zebra', keys: [sampleKey(blockRow(1)), sampleKey(blockRow(1) + 2n, SHARED)] },
+    { block: 2, mine: false, code: 'anchor bridge copper dragon empty forest guitar hammer', keys: [sampleKey(blockRow(2) + 2n, SHARED)] },
+  ],
+}
+
+/** Every sentence of these screens, in one place. */
+export const DEVICE_TEXTS = {
+  title: 'Devices that pay',
+  lead: (network: string) => `These devices have payment keys from your wallet on ${network}.`,
+  browser: 'This browser',
+  phone: 'Your phone',
+  other: 'Another device',
+  added: (date: string) => `Added ${date}.`,
+  undated: 'The date it was added isn’t known here.',
+  // a device whose removal isn't finished: its key for the wallet's own Safe is gone
+  sharedOnly: 'Its removal isn’t finished: it can’t pay from your wallet, but still has keys for shared Safes.',
+  gone: (network: string) => `This wallet’s key in this browser isn’t registered on ${network}. It can’t pay from your wallet there.`,
+  none: (network: string) => `No device can pay from your wallet on ${network}.`,
+  missing: 'This device isn’t in the list any more.',
+  reading: 'Reading the devices',
+  again: 'Try again',
+  pays: 'Pays from',
+  own: 'Your wallet',
+  shared: (n: number) => `${n} shared Safe${n === 1 ? '' : 's'}`,
+  network: 'Network',
+  date: 'Added',
+  type: 'Key type',
+  types: { leanSphincsF: 'leanSphincs-f', leanSphincs160: 'leanSPHINCS:160-v1' },
+  unknown: 'Unknown',
+  code: 'Check code',
+  codeNote: 'Winterlock in another browser shows these words for that browser’s own key.',
+  remove: 'Remove this device',
+  finish: 'Finish removing it',
+  removes: 'Removes',
+  // what goes, by whether it has a key for the wallet's own Safe and how many for shared ones
+  keys: (own: boolean, shared: number) => own
+    ? `Its payment key for your wallet${shared ? ` and for ${DEVICE_TEXTS.shared(shared)}` : ''}` : `Its keys for ${DEVICE_TEXTS.shared(shared)}`,
+  after: 'It can’t pay or sign for your wallet after this',
+  manager: 'Your manager key, in this browser',
+  hold: 'Hold to remove this device',
+  removed: 'The device is removed',
+  removedLead: (network: string) => `It can’t pay or sign for your wallet on ${network} any more.`,
+  back: 'Back to your devices',
+}
+
+const dated = (seconds: number) => new Date(seconds * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+
+/** What the list calls a device. */
+export const deviceName = (d: Pick<ListedDevice, 'mine'>, holder?: 'phone') =>
+  !d.mine ? DEVICE_TEXTS.other : holder === 'phone' ? DEVICE_TEXTS.phone : DEVICE_TEXTS.browser
+
+/** The list, or the device in `block` of it. */
+export function DevicesView({ read, block }: { read: WalletDevices; block?: string }) {
+  const T = DEVICE_TEXTS
+  const { chain, safe, holder, joined, devices } = read
+  const network = shownName(chain)
+  if (block !== undefined) {
+    const d = devices.find(d => String(d.block) === block)
+    if (!d) return <Screen title={T.title} back={BASE} testid="device"><p data-testid="device-missing">{T.missing}</p></Screen>
+    const own = paysFrom(d, safe)
+    const shared = d.keys.filter(k => k.safe !== safe).length
+    const { type } = d.keys[0]
+    return (
+      <Screen title={deviceName(d, holder)} back={BASE} testid="device" data={{ block }}>
+        <div class="tx-facts">
+          <dl class="tx-facts__group">
+            <Fact label={T.pays} testid="device-pays" note={own ? undefined : T.sharedOnly}>
+              {[...(own ? [T.own] : []), ...(shared ? [T.shared(shared)] : [])].join(' and ')}
+            </Fact>
+            <Fact label={T.network}>{network}</Fact>
+            <Fact label={T.date} testid="device-added">{d.added === undefined ? T.undated : dated(d.added)}</Fact>
+            <Fact label={T.type}>{type ? T.types[type] : T.unknown}</Fact>
+            <Fact label={T.code} note={T.codeNote} testid="device-code">{d.code}</Fact>
+          </dl>
+        </div>
+        {!d.mine && !joined && (
+          <ScreenFoot>
+            <a class="btn btn--secondary" href={`#${BASE}/${block}/remove`} data-testid="device-remove">{own ? T.remove : T.finish}</a>
+          </ScreenFoot>
+        )}
+      </Screen>
+    )
+  }
+  return (
+    <Screen title={T.title} back="/security" testid="devices" data={{ chain: String(chain) }}>
+      {!devices.some(d => d.mine && paysFrom(d, safe)) && <p class="note note--pending" data-testid="device-gone">{T.gone(network)}</p>}
+      <p>{devices.length ? T.lead(network) : T.none(network)}</p>
+      <ul class="list" data-testid="device-list">
+        {devices.map(d => (
+          <Row key={d.block} row={{
+            id: `device-${d.block}`, title: deviceName(d, holder), href: `${BASE}/${d.block}`,
+            meta: [d.added === undefined ? T.undated : T.added(dated(d.added)), ...(paysFrom(d, safe) ? [] : [T.sharedOnly])].join(' '),
+          }} />
+        ))}
+      </ul>
+      {joined ? <p class="t-small t-muted" data-testid="devices-elsewhere">{NO_WORDS}</p>
+        : <ScreenFoot><a class="btn btn--primary" href={`#${BASE}/add`} data-testid="device-add-go">{SECURITY_TEXTS.add}</a></ScreenFoot>}
+    </Screen>
+  )
+}
+
+/** A device's removal: what goes and on which network, then the hold; `done` once the chain has it.
+ * `act`: the removal as it runs, or why it stopped, after which the hold goes on where it was. */
+export function RemoveView({ read, block, act, done, onRemove }: {
+  read: WalletDevices; block: string; act?: Pick<ReturnType<typeof useAction>, 'step' | 'started' | 'busy' | 'error'>; done?: boolean; onRemove: () => void
+}) {
+  const T = DEVICE_TEXTS
+  const { chain, safe, holder, devices } = read
+  const network = shownName(chain)
+  if (done) return (
+    <Screen title={T.removed} testid="device-removed" data={{ block }}>
+      <p>{T.removedLead(network)}</p>
+      <ScreenFoot><a class="btn btn--primary" href={`#${BASE}`} data-testid="devices-back">{T.back}</a></ScreenFoot>
+    </Screen>
+  )
+  const d = devices.find(d => String(d.block) === block)
+  if (!d || d.mine || read.joined) return <DevicesView read={read} block={block} />
+  return (
+    <Screen title={SECURITY_TEXTS.remove} back={act?.busy ? undefined : `${BASE}/${block}`} testid="device-removal" data={{ block }}>
+      <div class="tx-facts">
+        <dl class="tx-facts__group">
+          <Fact label={T.removes} note={T.after} testid="removal-keys">{T.keys(paysFrom(d, safe), d.keys.filter(k => k.safe !== safe).length)}</Fact>
+          <Fact label={T.network} testid="removal-network">{network}</Fact>
+          <Fact label={T.date}>{d.added === undefined ? T.undated : dated(d.added)}</Fact>
+          <Fact label={T.code}>{d.code}</Fact>
+        </dl>
+        <dl class="tx-facts__group">
+          <Fact label={SECURITY_TEXTS.feeLabel}>{SECURITY_TEXTS.feeRelayer}</Fact>
+          <Fact label={SECURITY_TEXTS.signed} note={SECURITY_TEXTS.signedNote}>{holder === 'phone' ? T.phone : T.manager}</Fact>
+        </dl>
+      </div>
+      <ErrorLine error={act?.error ?? null} />
+      {act?.busy ? <Progress step={act.step} started={act.started} />
+        : <ScreenFoot><HoldButton label={T.hold} tone="danger" testid="removal-hold" onDone={onRemove} /></ScreenFoot>}
+    </Screen>
+  )
+}
+
+/** The wallet's (browser-wallet.tsx): read from its network each time it opens, and again after a
+ * removal, also one that stopped halfway. */
+export default function Devices({ path }: { path: string }) {
+  const { env } = useWallet()
+  const act = useAction()
+  const removal = useAction()
+  const [read, setRead] = useState<WalletDevices | null>(null)
+  // the device whose removal was last started, and whether it is done
+  const [last, setLast] = useState<{ block: string; done?: true } | null>(null)
+  const stale = useRef(false)
+  const [block, action] = path.split('/').slice(3)
+  const load = () => act.run(async step => {
+    step(DEVICE_TEXTS.reading)
+    const { chain } = await stored(env.db)
+    // Security opens without the wallet being read, so the network may not be chosen yet.
+    if (flatTestnets()) selectFlatNetwork(chain)
+    setRead(await walletDevices(env, await connectFlat()))
+  })
+  const remove = () => removal.run(async step => {
+    const d = read!.devices.find(d => String(d.block) === block)!
+    setLast({ block })
+    const manager = read!.holder === 'phone' ? noManager : flatManagerSession()
+    try {
+      await removeDevice(env, manager, await connectFlat(), d, step)
+      setLast({ block, done: true })
+    } finally {
+      stale.current = true
+      manager.end()
+    }
+  })
+  useEffect(() => { void load() }, [env])
+  // The list as it was serves the removal's own screen until it is left.
+  useEffect(() => {
+    if (action === 'remove' || block === 'add' || !stale.current) return
+    stale.current = false
+    setLast(null)
+    setRead(null)
+    void load()
+  }, [action, block])
+  if (block === 'add') return <AddDevice onAdded={() => { stale.current = true }} />
+  if (read && block && action === 'remove') return (
+    <RemoveView read={read} block={block} act={removal.busy || last?.block === block ? removal : undefined} done={last?.block === block && last.done}
+      onRemove={() => void remove()} />
+  )
+  if (read) return <DevicesView read={read} block={block} />
+  return (
+    <Screen title={DEVICE_TEXTS.title} back="/security" testid="devices">
+      <Progress step={act.step} started={act.started} />
+      <ErrorLine error={act.error} />
+      {act.error && <button type="button" class="btn btn--secondary" data-testid="devices-again" onClick={() => void load()}>{DEVICE_TEXTS.again}</button>}
+    </Screen>
+  )
+}

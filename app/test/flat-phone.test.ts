@@ -14,9 +14,11 @@ import { all, get, putSetting } from '../src/lib/db'
 import { D6_ABI } from '../src/lib/flat-d6'
 import { LEAN160_ID, LEAN160_PINS, LEAN160_PROFILE } from '../src/lib/flat-lean160'
 import { flatBootstrap } from '../src/lib/flat-bootstrap'
+import { flatDeadline } from '../src/lib/flat-deadline'
+import { REMOVE_REFUSED, removeDevice, walletDevices } from '../src/lib/flat-devices'
 import { type FlatAsk, flatDapps } from '../src/lib/flat-dapps'
 import {
-  DEVICE, type Local, OWNER_ABI, context, cancelPendingFlat, confirmEnrollment, connectFlat, dropPhoneEnrollment, flatMessage, flatPayment,
+  DEVICE, type Local, OWNER_ABI, blockRow, context, cancelPendingFlat, confirmEnrollment, connectFlat, dropPhoneEnrollment, flatMessage, flatPayment,
   grantTeamKey, prepareEnrollment, preparePhoneEnrollment, readFlat, readPendingFlat, replaceFlatDevice, resumeFlatPayment, setupFlat, stored,
 } from '../src/lib/flat-owner'
 import { type PhoneKeys, noManager, voteEnvelope } from '../src/lib/flat-phone'
@@ -27,7 +29,7 @@ import { type PhoneAsk, PhoneCancelled, exchanges } from '../src/lib/signer-exch
 import type { Core } from '../src/lib/keylog'
 import { checkReply, signerRequest } from '../src/lib/signer-request'
 import { lock, unlock } from '../src/lib/vault'
-import { PHONE_ALONE, walletJoin } from '../src/screens/wallet-team'
+import { JOINED_ALONE, PHONE_ALONE, walletJoin } from '../src/screens/wallet-team'
 import * as admin from '../src/wasm/admin.js'
 import { TEST_PASSWORD, directCore, freshDb, randAddress, wasm } from './flat-helpers'
 import { type TestKey, paymentKey, paymentKey160, phoneReply, readRequest, testKey } from './signer-phone'
@@ -90,7 +92,8 @@ function phone(env: Env, one = pays, byType = false) {
     // asks for it the manager's permission for the key's type
     const bytes = await (request.kind === 1
       ? phoneReply(core, request, [manager, key, manager], key.public, key.public)
-      : phoneReply(core, request, [key]))
+      // a removal's: the manager's alone
+      : phoneReply(core, request, request.kind === 10 ? Array(4).fill(manager) : [key]))
     return checkReply(core, request, bytes)
   })
   return at
@@ -140,11 +143,65 @@ it('never takes a record with a missing seed for a phone’s wallet, nor one wit
 
 it('refuses to add a shared Safe, before it asks anyone', async () => {
   vi.stubGlobal('fetch', async () => { throw new Error('asked') })
-  const port = walletJoin({ owner: randAddress(), safe: randAddress(), holder: 'phone' }, 31337)
   const env = {} as never
-  for (const asked of [() => port.find!(env, () => {}), () => port.read!(env, 31337, to), () => port.grant!(env, 31337, to, () => {})])
-    await expect((async () => asked())()).rejects.toThrow(PHONE_ALONE)
+  for (const [how, why] of [[{ holder: 'phone' }, PHONE_ALONE], [{ joined: true }, JOINED_ALONE]] as const) {
+    const port = walletJoin({ owner: randAddress(), safe: randAddress(), ...how }, 31337)
+    for (const asked of [() => port.find!(env, () => {}), () => port.read!(env, 31337, to), () => port.grant!(env, 31337, to, () => {})])
+      await expect((async () => asked())()).rejects.toThrow(why)
+  }
 })
+
+anvil('removes another device by one request to the phone, which it isn’t asked for twice', async () => {
+  vi.stubEnv('VITE_FLAT_RELAYER', '')
+  const { proc, url, client } = await startFlatLocal()
+  try {
+    vi.stubEnv('VITE_FLAT_RPC', url)
+    const local = await connectFlat(url)
+    const env = await browser()
+    const at = phone(env)
+    const { owner, safe } = await (await enroll(env, local)).confirm()
+
+    // another device, with its key for the wallet's own Safe and one for a shared Safe
+    const other = keyOf('leanSphincsF', 13)
+    const profile = manifest.profiles.leanSphincsF.id as Hex
+    const { plan, stamp } = flatBootstrap(31337, owner, profile, manager.public)
+    for (const [row, scope, rights] of [[blockRow(1), safe, 24], [blockRow(1) + 2n, randAddress(), 8]] as const) {
+      const head = await client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'head', args: [1n] })
+      const place = {
+        chain: 31337, genesis: manager.public, plan, stamp, signer: { profile: 'leanSphincsF', material: manager.public },
+        profile: 'leanSphincsF', row, head, scope, rights, deadline: await flatDeadline(client),
+      } as const
+      const enrol = signerRequest({ ...place, kind: 'enrol' })
+      const { proofs: [possession] } = await checkReply(core, enrol, await phoneReply(core, enrol, [other], other.public, other.public))
+      const grant = signerRequest({ ...place, kind: 'grant', holder: 'device', material: other.public, retire: false })
+      const { proofs: [granted] } = await checkReply(core, grant, await phoneReply(core, grant, [manager], other.public))
+      await local.send(owner, encodeFunctionData({ abi: OWNER_ABI, functionName: 'edit', args: [
+        0n, row, { profile, material: other.public, scope, start: 0n, height: 0, rights }, { deadline: place.deadline, proof: granted.proof }, possession.proof, 0n,
+      ] }))
+    }
+    const { holder, devices: [mine, second] } = await walletDevices(env, local)
+    expect([holder, mine.mine, second.mine, second.keys.length]).toEqual(['phone', true, false, 2])
+    const before = at.seen.length
+
+    // the phone's own key isn't removed this way, and a closed dialog changes nothing
+    await expect(removeDevice(env, noManager, local, mine)).rejects.toThrow(REMOVE_REFUSED.mine)
+    expect(at.seen).toHaveLength(before)
+    at.instead = cancel
+    await expect(removeDevice(env, noManager, local, second)).rejects.toThrow(PhoneCancelled)
+    expect((await walletDevices(env, local)).devices).toHaveLength(2)
+
+    // One request names both keys. Lost on its way, the phone's answer is sent again without it.
+    await expect(removeDevice(env, noManager, { ...local, send: async () => { throw new Error('lost') } }, second)).rejects.toThrow('lost')
+    expect(at.seen).toHaveLength(before + 2)
+    await removeDevice(env, noManager, local, second)
+    expect(at.seen).toHaveLength(before + 2)
+    expect(at.ask!.request.kind).toBe(10)
+    expect((await walletDevices(env, local)).devices.map(d => d.block)).toEqual([0])
+    expect(await signed(env)).toEqual([])
+  } finally {
+    proc.kill()
+  }
+}, 120_000)
 
 anvil.each(TYPES)('sets up, pays, cancels and signs messages with the phone, on the direct path (%s)', async (t) => {
   of(t)

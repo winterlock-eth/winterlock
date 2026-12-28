@@ -13,6 +13,7 @@
     "flat:extension": "node --experimental-transform-types scripts/flat-extension.mjs",
     "flat:testnets": "node --experimental-transform-types scripts/flat-testnets.mjs",
     "flat:testnets:phone": "node --experimental-transform-types scripts/flat-testnets-phone.mjs",
+    "flat:testnets:devices": "node --experimental-transform-types scripts/flat-testnets-devices.mjs",
     "flat:live": "node --experimental-transform-types scripts/flat-live.mjs",
     "flat:chains": "node scripts/flat-chains.mjs",
     "flat:chains:test": "node scripts/flat-chains.mjs --test",

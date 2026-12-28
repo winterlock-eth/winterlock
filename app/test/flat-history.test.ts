@@ -12,9 +12,11 @@ import { flatManagerOps } from '../src/core/ops'
 import { FLAT_CHAIN_PARAMS } from '../src/lib/flat-chain-params'
 import { ACTIVITY_BLOCKS, readFlatActivity } from '../src/lib/flat-home'
 import {
-  FACTORY_ABI, connectFlat, flatConfigurations, flatHistoryStart, flatPayment, flatSafeHistoryStart, lastFlatOutcome, readFlat, readPendingFlat, requireNoPayment,
+  FACTORY_ABI, OWNER_ABI, connectFlat, flatConfigurations, flatHistoryStart, flatPayment, flatSafeHistoryStart, lastFlatOutcome, readFlat, readPendingFlat,
+  registrationBlocks, requireNoPayment,
   resolveFlatPayment, resumeFlatPayment, retirePendingFlat, setupFlat, stored,
 } from '../src/lib/flat-owner'
+import { setting, writeStrict } from '../src/lib/db'
 import { FlatWaitingError } from '../src/lib/flat-receipt'
 import type { Core } from '../src/lib/keylog'
 import { HistoryUnavailableError, LongReadError } from '../src/lib/log-range'
@@ -95,6 +97,28 @@ localTest('reads the owner\'s configurations from the wallet\'s first block, and
   asked.mockClear()
   expect(await flatConfigurations(db, local, k, wallet.owner, head)).toEqual(history)
   expect(asked.mock.calls.map(([a]) => a.fromBlock)).toEqual([BigInt(k.since!)])
+}, 120_000)
+
+localTest('keeps each registration’s block beside them, also while a long gap is caught up', async () => {
+  const { db, local, wallet, mine } = await fixture()
+  const { client } = local
+  const k = await stored(db)
+  const blocks = async () => registrationBlocks(db, local, k, wallet.owner, await client.getBlockNumber())
+  const found = await blocks()
+  const [granted] = await client.getContractEvents({ address: wallet.owner, abi: OWNER_ABI, eventName: 'Written', args: { stamp: wallet.registration }, fromBlock: 0n, strict: true })
+  expect(found.get(wallet.registration)).toBe(granted.blockNumber)
+  expect(await flatConfigurations(db, local, k, wallet.owner, await client.getBlockNumber())).toHaveLength(NEW_WALLET_PROFILES.length)
+  FLAT_CHAIN_PARAMS[31337].logBlocks = 2n
+  await mine(250)
+  expect(await blocks()).toEqual(found)
+
+  // a record from before registrations were kept: its dates aren't known, its configurations are
+  const key = `flat-configured.v1:${local.chain}:${wallet.owner}`
+  const { written, ...old } = (await setting<Record<string, unknown>>(db, key))!
+  expect(written).toHaveLength(found.size)
+  await writeStrict(db, 'settings', [{ key, value: old }])
+  expect(await blocks()).toEqual(new Map())
+  expect(await flatConfigurations(db, local, k, wallet.owner, await client.getBlockNumber())).toHaveLength(NEW_WALLET_PROFILES.length)
 }, 120_000)
 
 localTest('catches a long gap up over several reads, within the chain\'s cap, and refuses until then', async () => {
