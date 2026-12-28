@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
-  type Hex, encodeAbiParameters, encodeFunctionData, getAddress, hexToBytes, keccak256, pad, parseAbiParameters, parseEventLogs, stringToHex, toHex,
+  type Hex, createTestClient, encodeAbiParameters, encodeFunctionData, getAddress, hexToBytes, http, keccak256, pad, parseAbiParameters, parseEventLogs, stringToHex, toHex,
 } from 'viem'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import manifest from '../../contracts/flat-owner.json'
@@ -96,6 +96,13 @@ describe('the device worker’s key', () => {
     expect(await make(k.entropy)).toEqual(k)
     expect(toHex((await make(rand(32))).publicKey)).not.toBe(toHex(k.publicKey))
     await expect(core.call('flatL160Key', { entropy: k.entropy.slice(1) })).rejects.toThrow('expected 32 bytes')
+  })
+
+  it('has a check code of eight words, the same as on a phone and a board', async () => {
+    const { cases } = JSON.parse(readFileSync(new URL('../../core/tests/vectors/key_check_code.json', import.meta.url), 'utf8'))
+    expect(cases).toHaveLength(12)
+    for (const c of cases) expect(await core.call('flatL160CheckCode', { material: hexToBytes(`0x${c.material}`) })).toBe(c.words)
+    await expect(core.call('flatL160CheckCode', { material: new Uint8Array(40) })).rejects.toThrow('expected 32 bytes')
   })
 
   it('signs only what its records hold last, and its proof is the public key and the signature', async () => {
@@ -190,11 +197,18 @@ describe('a local chain', () => {
     const receipt = await local.send(owner, configure(LEAN160_PROFILE))
     expect(parseEventLogs({ abi: CONFIGURED_ABI, logs: receipt.logs }).map(l => l.args)).toEqual([{ id: LEAN160_ID, enabled: true }])
     expect(await active()).toBe(true)
-    // The wallet's own key and Safe are as before. Its payment key is a leanSPHINCS-f one, so a
-    // member that allows one more profile no longer reads as verified.
+    // The wallet's own key and Safe are as before. Its payment key is a leanSPHINCS-f one. The one
+    // profile more is what another device's key needs, so the wallet stays verified, while that
+    // profile's contracts have the pinned code.
     const after = await readFlat(env, local)
-    expect(after).toMatchObject({ owner, safe: wallet.safe, registration: wallet.registration })
-    expect(after.verifiedQuorum).toBeUndefined()
+    expect(after).toMatchObject({ owner, safe: wallet.safe, registration: wallet.registration, verifiedQuorum: true })
+    const [{ address }] = LEAN160_PINS
+    const code = (await client.getCode({ address }))!
+    const setCode = (bytecode: Hex) => createTestClient({ mode: 'anvil', transport: http(url) }).setCode({ address, bytecode })
+    await setCode('0x00')
+    expect((await readFlat(env, local)).verifiedQuorum).toBeUndefined()
+    await setCode(code)
+    expect((await readFlat(env, local)).verifiedQuorum).toBe(true)
 
     // A key of the profile that this browser's core made, granted by the manager at a row of a
     // shared Safe's payment key: the member checks the manager's grant and the key's possession.

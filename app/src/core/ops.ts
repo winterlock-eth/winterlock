@@ -110,6 +110,10 @@ export function deviceOps(w: typeof Wasm): Record<string, Op> {
     flatL160Vote(a: FlatVote & FlatL160) {
       return w.flat_l160_vote(a.entropy, a.publicKey, a.keptNodes, a.ctx, a.safe, a.message, a.payload, a.records)
     },
+    /** Eight words to compare on two devices before a key is allowed. No secret. */
+    flatL160CheckCode(a: { material: Uint8Array }) {
+      return w.flat_l160_check_code(a.material)
+    },
     /** As statelessStep, for a leanSPHINCS:160-v1 device key and with its limit: 1 record it first, 2 sign, 0 the budget is spent. */
     flatL160Step(a: { records: Uint8Array; digest: Uint8Array }) {
       return w.flat_l160_step(a.records, a.digest)

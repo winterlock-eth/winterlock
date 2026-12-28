@@ -2,11 +2,14 @@
 // each has a block of rows with every key it holds, for the wallet's own Safe and for shared ones.
 // A row says nothing of what kind of device holds its key, or its name.
 
-import { type Address, type Hex, isAddressEqual, zeroAddress, zeroHash } from 'viem'
+import { type Address, type Hex, hexToBytes, isAddressEqual, zeroAddress, zeroHash } from 'viem'
 import manifest from '../../../contracts/flat-owner.json'
 import { MULTICALL3 } from './chains'
+import { blockTime } from './flat-deadline'
 import { LEAN160_ID } from './flat-lean160'
-import { BLOCK_ROWS, DEVICE_BLOCKS, type Local, OWNER_ABI, blockRow } from './flat-owner'
+import {
+  BLOCK_ROWS, DEVICE_BLOCKS, type Env, type Local, OWNER_ABI, addresses, blockRow, checkedMember, registrationBlocks, stored, whenShown,
+} from './flat-owner'
 import type { PaymentType } from './signer-request'
 
 export interface DeviceKey {
@@ -71,4 +74,54 @@ export const paysFrom = (device: PayingDevice, safe: Address) =>
 export function freeBlock(devices: PayingDevice[]): number | undefined {
   const taken = new Set(devices.map(d => d.block))
   return Array.from({ length: DEVICE_BLOCKS }, (_, i) => i).find(i => !taken.has(i))
+}
+
+/** A device as the wallet's list shows it. */
+export interface ListedDevice extends PayingDevice {
+  /** it holds one of this record's keys: this browser, or the phone that holds this wallet's keys */
+  mine: boolean
+  /** its first key's check code: eight words that another screen shows for the same key */
+  code: string
+  /** when its first key was granted, in Unix seconds; missing where the wallet's history isn't read
+   * that far, or was read before it kept registrations */
+  added?: number
+}
+
+export interface WalletDevices {
+  chain: number
+  safe: Address
+  /** the keys this record knows are on a phone */
+  holder?: 'phone'
+  /** this browser's or this phone's first */
+  devices: ListedDevice[]
+}
+
+/** The devices that can pay from this browser's wallet, on its network, as the chain has them. */
+export async function walletDevices(env: Env, local: Local): Promise<WalletDevices> {
+  const k = await stored(env.db)
+  if (k.enrolling) throw new Error('Confirm the wallet setup first.')
+  if (k.chain !== local.chain) throw new Error('This test profile belongs to a different local chain.')
+  const { owner, safe } = await addresses(local, k.manager)
+  const { devices, block } = await whenShown(local, async () => {
+    const block = await local.client.getBlockNumber()
+    await checkedMember(local, owner, k.manager, block)
+    return { block, devices: await readDevices(local, owner, block) }
+  })
+  const blocks = await registrationBlocks(env.db, local, k, owner, block)
+  const own = [k.publicKey, ...(k.teams ?? []).map(t => t.key?.publicKey)]
+  const listed = await Promise.all(devices.map(async (d): Promise<ListedDevice> => {
+    const [{ material, stamp }] = d.keys
+    // The list is whole without its dates.
+    const at = blocks.get(stamp)
+    const added = at === undefined ? undefined : await blockTime(local.client, at).then(Number, () => undefined)
+    return {
+      ...d, mine: d.keys.some(key => own.includes(key.material)),
+      code: await env.core.call<string>('flatL160CheckCode', { material: hexToBytes(material) }),
+      ...(added === undefined ? {} : { added }),
+    }
+  }))
+  return {
+    chain: local.chain, safe, ...(k.holder ? { holder: k.holder } : {}),
+    devices: listed.sort((a, b) => Number(b.mine) - Number(a.mine) || a.block - b.block),
+  }
 }

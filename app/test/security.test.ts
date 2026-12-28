@@ -10,6 +10,7 @@ import { page } from '../src/play/catalog'
 import { SECURITY_STATES } from '../src/play/states-security'
 import { STATES } from '../src/play/states'
 import { KEY_TIPS, keyTerms } from '../src/screens/key-terms'
+import { DEVICE_TEXTS, DevicesView, SAMPLE_DEVICES } from '../src/screens/devices'
 import { FLOWS, LockPanel, ONETIME_PAYMENTS, SAMPLES, SECURITY_TEXTS, SecurityPage, WordEntry, codeBlocks, feeTotal, flowRoute, securityGroups, typedWords } from '../src/screens/security'
 import { BAR_TEXTS, HoldButton, NetworkMark, Progress, Qr, Screen, ScreenFoot, Term, barActions } from '../src/ui'
 
@@ -57,7 +58,10 @@ describe('the bar’s menu', () => {
     // routes, in its one screen across routes, so a connected site stays connected (browser-wallet.tsx)
     const wallet = readFileSync(new URL('../src/screens/browser-wallet.tsx', import.meta.url), 'utf8')
     expect(wallet).toContain("const security = path === '/security' || path.startsWith('/security/')")
-    expect(wallet).toMatch(/if \(intro\) return <Intro kind=\{intro\} \/>\n {2}if \(security\) return withAlerts\(<Security path=\{path\} \/>\)\n/)
+    expect(wallet).toContain(`  if (intro) return <Intro kind={intro} />
+  if (/^\\/security\\/devices(\\/|$)/.test(path)) return withAlerts(<Devices path={path} />)
+  if (security) return withAlerts(<Security path={path} />)
+`)
   })
 })
 
@@ -73,6 +77,9 @@ describe('the Security list', () => {
       ['Lock automatically', 'After 1 hour without use', '/security/lock'],
       ['Change your password', 'It encrypts the keys kept in this browser.', '/security/password'],
     ])
+    // once it has a wallet, the devices that pay from it
+    const made = securityGroups({ live: true, wallet: true, autoLock: 60, sample: SAMPLES.a, lock })
+    expect(made.map((g) => [g.id, g.rows.map((r) => r.href)])).toEqual([['browser', [undefined, '/security/lock', '/security/password']], ['devices', ['/security/devices']]])
     expect(g.rows[0].run).toBe(lock)
   })
 
@@ -349,6 +356,41 @@ describe('the words', () => {
   it('never “Show my words”, “coming soon”, an owner or a swap; a key is never a signer', () => {
     expect(all).not.toMatch(/show my words|coming soon|\bowners?\b|\bswap/i)
     expect(all).not.toMatch(/\bsigners?\b/i)
+  })
+})
+
+describe('devices that pay', () => {
+  const rows = (read = SAMPLE_DEVICES) => find(expand(DevicesView({ read })), testid('security-row')).map((r) => [r.props.href, text(r)])
+  const facts = (block: string, read = SAMPLE_DEVICES) => {
+    const screen = expand(DevicesView({ read, block })) as Node
+    return [screen.props.title, ...find(screen, (n) => n.type === 'dd').map(text)]
+  }
+
+  it('each with its date, this browser named, and one whose removal isn’t finished told apart', () => {
+    expect(rows()).toEqual([
+      ['#/security/devices/0', 'This browserAdded 11 Dec 2026.'],
+      ['#/security/devices/1', 'Another deviceAdded 15 Dec 2026.'],
+      ['#/security/devices/2', `Another device${DEVICE_TEXTS.undated} ${DEVICE_TEXTS.sharedOnly}`],
+    ])
+    expect(find(expand(DevicesView({ read: SAMPLE_DEVICES })), testid('device-gone'))).toHaveLength(0)
+    expect(rows({ ...SAMPLE_DEVICES, holder: 'phone' })[0][1]).toContain('Your phone')
+  })
+
+  it('one on its own: what it pays from, its network, its key type and check code', () => {
+    const [mine, other, half] = SAMPLE_DEVICES.devices
+    expect(facts('0')).toEqual(['This browser', 'Your wallet', 'Sepolia', '11 Dec 2026', 'leanSPHINCS:160-v1', mine.code + DEVICE_TEXTS.codeNote])
+    expect(facts('1')).toEqual(['Another device', 'Your wallet and 1 shared Safe', 'Sepolia', '15 Dec 2026', 'leanSPHINCS:160-v1', other.code + DEVICE_TEXTS.codeNote])
+    expect(facts('2')).toEqual(['Another device', `1 shared Safe${DEVICE_TEXTS.sharedOnly}`, 'Sepolia', DEVICE_TEXTS.undated, 'leanSPHINCS:160-v1', half.code + DEVICE_TEXTS.codeNote])
+    expect(find(expand(DevicesView({ read: SAMPLE_DEVICES, block: '7' })), testid('device-missing'))).toHaveLength(1)
+  })
+
+  it('says when this browser isn’t one of them any more, and when none is left', () => {
+    const [mine, ...others] = SAMPLE_DEVICES.devices
+    const said = (devices: typeof others) => text(expand(DevicesView({ read: { ...SAMPLE_DEVICES, devices } })))
+    expect(said(others)).toContain(DEVICE_TEXTS.gone('Sepolia'))
+    expect(said([])).toContain(DEVICE_TEXTS.none('Sepolia'))
+    // its key for the wallet's own Safe is gone, and one for a shared Safe isn't yet
+    expect(said([{ ...mine, keys: others[1].keys }])).toContain(DEVICE_TEXTS.gone('Sepolia'))
   })
 })
 

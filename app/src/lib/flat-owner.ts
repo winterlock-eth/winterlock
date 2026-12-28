@@ -654,19 +654,45 @@ async function registrationState(local: Local, k: Saved, cosigner?: Address) {
 }
 
 const CONFIGURED = 'flat-configured.v1:'
-const CONFIGURED_ABI = parseAbi(['event Configured(bytes32 indexed id, bool enabled)'])
-/** The most eth_getLogs requests one read spends catching up an owner's configuration history. */
+const HISTORY_ABI = parseAbi([
+  'struct Key { bytes32 profile; bytes32 material; address scope; uint64 start; uint8 height; uint8 rights; }',
+  'event Configured(bytes32 indexed id, bool enabled)',
+  'event Written(uint128 indexed row, bytes32 indexed stamp, Key key)',
+])
+/** The most eth_getLogs requests one read spends catching up an owner's history. */
 const CONFIGURED_REQUESTS = 100
 type Configuration = { id: Hex; enabled: boolean }
+/** A key's registration and its block. */
+type Written = { stamp: Hex; block: string }
+type OwnerEvent = Configuration | Written
+/** `events`: the Configured ones. `written` is missing, and later incomplete, in a record from before
+ * registrations were kept: it has those since. */
+type KeptHistory = { to: string; hash: Hex; events: Configuration[]; written?: Written[] }
 
-/** The owner's Configured events from the wallet's first block to `blockNumber`, in order. The part
+const configured = (e: OwnerEvent): e is Configuration => 'id' in e
+const written = (e: OwnerEvent): e is Written => 'stamp' in e
+
+/** The owner's Configured events from the wallet's first block to `blockNumber`, in order. */
+export async function flatConfigurations(...args: Parameters<typeof ownerHistory>): Promise<Configuration[]> {
+  return (await ownerHistory(...args)).filter(configured)
+}
+
+/** The block of each registration, by its stamp, as far as the owner's history has been read. */
+export async function registrationBlocks(...args: Parameters<typeof ownerHistory>): Promise<Map<Hex, bigint>> {
+  const [db, { chain }, , owner] = args
+  const events: OwnerEvent[] = await ownerHistory(...args)
+    .catch(async () => (await setting<KeptHistory>(db, CONFIGURED + chain + ':' + owner))?.written ?? [])
+  return new Map(events.filter(written).map(e => [e.stamp, BigInt(e.block)]))
+}
+
+/** The owner's events from the wallet's first block to `blockNumber`, each kind in order. The part
  * that is final is kept, sealed, so that a later read starts where this one ended. A long gap is
  * caught up over several reads, and refused until then. */
-export async function flatConfigurations(db: IDBDatabase, local: Pick<Local, 'chain' | 'client'>, k: Pick<Keys, 'chain' | 'since'>,
-  owner: Address, blockNumber: bigint): Promise<Configuration[]> {
+async function ownerHistory(db: IDBDatabase, local: Pick<Local, 'chain' | 'client'>, k: Pick<Keys, 'chain' | 'since'>,
+  owner: Address, blockNumber: bigint): Promise<OwnerEvent[]> {
   const { client, chain } = local
   const key = CONFIGURED + chain + ':' + owner
-  let kept = await setting<{ to: string; hash: Hex; events: Configuration[] }>(db, key)
+  let kept = await setting<KeptHistory>(db, key)
   // Another chain under the same id (a restarted Anvil) or a deep reorganization: read it all again.
   if (kept && (await client.getBlock({ blockNumber: BigInt(kept.to) }).catch(() => undefined))?.hash !== kept.hash) kept = undefined
   const floor = walletFloor(k)
@@ -674,16 +700,17 @@ export async function flatConfigurations(db: IDBDatabase, local: Pick<Local, 'ch
   const head = await finalBlock(client, chain)
   const final = head < blockNumber ? head : blockNumber
   const read = async (fromBlock: bigint, toBlock: bigint) => (await readChainLogs(chain, range => client.getContractEvents({
-    address: owner, abi: CONFIGURED_ABI, eventName: 'Configured', strict: true, ...range,
-  }), { fromBlock, toBlock, floor, maxRequests: CONFIGURED_REQUESTS })).map(e => ({ id: e.args.id, enabled: e.args.enabled }))
-  let events = kept?.events ?? []
+    address: owner, abi: HISTORY_ABI, strict: true, ...range,
+  }), { fromBlock, toBlock, floor, maxRequests: CONFIGURED_REQUESTS })).map((e): OwnerEvent => e.eventName === 'Configured'
+    ? { id: e.args.id, enabled: e.args.enabled } : { stamp: e.args.stamp, block: String(e.blockNumber) })
+  let events: OwnerEvent[] = [...kept?.events ?? [], ...kept?.written ?? []]
   if (start <= final) {
     const step = BigInt(CONFIGURED_REQUESTS) * logBlocks(chain)
     const to = start + step - 1n < final ? start + step - 1n : final
     events = [...events, ...await read(start, to)]
     const { hash } = await client.getBlock({ blockNumber: to })
-    await writeStrict(db, 'settings', [{ key, value: { to: String(to), hash, events } }])
-    if (to < final) throw new LongReadError(`The owner's configuration history is read up to block ${to} of ${final}.`)
+    await writeStrict(db, 'settings', [{ key, value: { to: String(to), hash, events: events.filter(configured), written: events.filter(written) } satisfies KeptHistory }])
+    if (to < final) throw new LongReadError(`The owner's history is read up to block ${to} of ${final}.`)
   }
   return [...events, ...await read(start > final ? start : final + 1n, blockNumber)]
 }
@@ -697,12 +724,16 @@ export async function readFlat(env: Env, local: Local, cosigner?: Address) {
     // Unreadable history leaves the Safe unverified, as an extra configuration does.
     const events = await flatConfigurations(env.db, local, k, state.owner, blockNumber).catch(() => [])
     // Conservative for this profile: any additional configuration needs a new check. A wallet
-    // with leanSPHINCS:160-v1 payment keys has allowed that one profile more, once, and nothing else.
-    const expected = typeOf(k) === 'leanSphincs160' ? [profile, LEAN160_ID] : [profile]
-    if (events.length === expected.length && events.every((e, i) => e.enabled && e.id === expected[i])) {
+    // with a leanSPHINCS:160-v1 payment key has allowed that one profile more, once, and nothing
+    // else: one made with it, or one with a leanSPHINCS-f key that a device with such a key joined.
+    const own = typeOf(k) === 'leanSphincs160'
+    const joined = !own && events.length === 2
+    const expected = own || joined ? [profile, LEAN160_ID] : [profile]
+    if (events.length === expected.length && events.every((e, i) => e.enabled && e.id === expected[i]) &&
+        (!joined || await checkContracts(local, true, 'leanSphincs160').then(() => true, () => false))) {
       // readSafe and readMember checked the one-owner Safe, threshold, modules
       // and pinned leanSPHINCS implementation at this block. addresses checked the pinned code of
-      // the payment keys' profile.
+      // the payment keys' profile, or the line above of the one a joined device needs.
       state.verifiedQuorum = hasVerifiedQuorum({
         threshold: 1, modules: 0, verdict: { kind: 'protected' },
         signers: [{ address: state.owner, kind: 'hash-based', quantumSafe: true }],

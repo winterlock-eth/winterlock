@@ -34,7 +34,7 @@ export function walletRoute(path: string, env: Partial<ImportMetaEnv>, ordinary:
     if (env.VITE_FLAT_NETWORKS !== 'testnets' || !ordinary || env.VITE_FLAT_RPC || env.VITE_FLAT_SECOND_RPC ||
         env.VITE_FLAT_GUARDIAN_MODE || !relayerOrigin(env.VITE_FLAT_RELAYER)) return null
     // our screens' routes (screens/router.tsx): Settings and its parts, Security's This browser
-    // (wallet.tsx), a Safe's Home, Details, what waits and a queued transaction, Send's list, its
+    // and the devices that pay (screens/devices.tsx), a Safe's Home, Details, what waits and a queued transaction, Send's list, its
     // form on a token and the payment that waits (screens/flat-send.tsx); Connected sites
     // (screens/flat-sites.tsx); Activity, filtered to a token, or as a row left it (screens/
     // activity.tsx, BACK), and an entry's details, by its id as
@@ -42,8 +42,8 @@ export function walletRoute(path: string, env: Partial<ImportMetaEnv>, ordinary:
     // an encoded ":"); the welcome's doors: the intros and the setups they and More options start
     // (screens/side-doors.tsx); Add a Safe at an address alone, on the wallet's network
     // (screens/join.tsx)
-    return ['/', '/settings', '/install', '/setup/start/create', '/security', '/security/lock', '/security/password'].includes(path) ||
-      /^\/settings\/[a-z-]+$/.test(path) || DOORS.test(path) ||
+    return ['/', '/settings', '/install', '/setup/start/create', '/security', '/security/lock', '/security/password', '/security/devices'].includes(path) ||
+      /^\/security\/devices\/(\d|1[0-5])$/.test(path) || /^\/settings\/[a-z-]+$/.test(path) || DOORS.test(path) ||
       /^\/safe\/(84532|421614|11155111)\/0x[\da-fA-F]{40}(\/(send(\/waiting|\/(pick|token)\/(native|0x[\da-fA-F]{40}))?|receive|activity(\/(back|native|0x[\da-fA-F]{40}|tx\/0x[\da-fA-F]{64}(%3A\d+)?))?|details|waiting|owners|sites|tx\/0x[\da-fA-F]{64}|token\/(native|0x[\da-fA-F]{40})))?$/.test(path) ||
       /^\/join(\/(84532|421614|11155111)\/0x[\da-fA-F]{40}(\/(key|review|sending|done|ask))?|\/0x[\da-fA-F]{40})?$/.test(path) ? 'ordinary' : null
   }

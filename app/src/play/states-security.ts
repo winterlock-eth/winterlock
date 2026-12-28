@@ -92,6 +92,8 @@ export const SECURITY_STATES: State[] = [
   ...ending('onetime', 'one-time keys for the next 2 payments on each network'),
   { id: 'security-onetime-low', label: 'Security, one-time keys running low: 1 payment left on Ethereum, 2 on Arbitrum One and Base; after the last, payments there use the payment key', route: '/security/24/onetime/left', seed },
   { id: 'security-key', label: 'Security, This browser’s payment key: made here, never from your words; what it can and can’t do, its networks, its key type; Move payments to another device', route: '/security/key', seed },
+  { id: 'security-devices', label: 'Security, Devices that pay, as the wallet reads them on its network: this browser, another device, and one whose removal isn’t finished', route: '/security/devices', seed },
+  { id: 'security-device', label: 'Security, Devices that pay, another device: what it pays from, when it was added, its key type and its check code', route: '/security/devices/1', seed },
   step('add', 'pair', 'the code the new device scans (“Join a wallet”), waiting for it; its answer after 5 s, 1 of 4'),
   step('add', 'device', 'the new device’s answer, MacBook Air: the code to compare, its payment key, the proof it holds it, 2 of 4'),
   step('add', 'words', 'type your 12 words to approve, 3 of 4'),

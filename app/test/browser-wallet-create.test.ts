@@ -324,6 +324,7 @@ describe('the submitting strip (#364)', () => {
 describe('the submitting strip on Settings and Security', () => {
   /** A delivery that ends while `path` shows, the wallet then holding `pending`. */
   async function deliveredOn(path: string, pending?: object) {
+    F.stored.mockResolvedValue({ chain: CHAIN })
     await mount(path)
     let end!: () => void
     const out = submit('sending', CHAIN, SAFE, async (step) => {

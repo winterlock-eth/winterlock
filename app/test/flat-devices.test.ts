@@ -13,7 +13,7 @@ import { flatManagerOps } from '../src/core/ops'
 import { MULTICALL3 } from '../src/lib/chains'
 import { flatBootstrap } from '../src/lib/flat-bootstrap'
 import { flatDeadline } from '../src/lib/flat-deadline'
-import { type PayingDevice, freeBlock, paysFrom, readDevices } from '../src/lib/flat-devices'
+import { type PayingDevice, freeBlock, paysFrom, readDevices, walletDevices } from '../src/lib/flat-devices'
 import { LEAN160_ID } from '../src/lib/flat-lean160'
 import { BLOCK_ROWS, DEVICE, DEVICE_BLOCKS, OWNER_ABI, TEAM_ROW, blockRow, browserKeys, connectFlat, context, setupFlat, stored } from '../src/lib/flat-owner'
 import { type Core, recordStatelessThen } from '../src/lib/keylog'
@@ -162,6 +162,22 @@ describe('a local chain', () => {
       { row: shared, material: toHex(made.material), type: 'leanSphincs160', safe: SHARED, rights: 8 },
     ] })
 
+    // as the wallet lists them: which is this browser's, when each was added, and a check code each
+    const seen = vi.spyOn(globalThis, 'fetch')
+    const logs = () => seen.mock.calls.filter(([, init]) => String(init?.body).includes('"eth_getLogs"')).length
+    const list = await walletDevices(env, local)
+    expect(list).toMatchObject({ chain: local.chain, safe, devices: [{ ...first, mine: true }, { ...second, mine: false }] })
+    expect(list).not.toHaveProperty('holder')
+    const [a, b] = list.devices
+    expect([a.code, b.code].map(c => c.split(' ').length)).toEqual([8, 8])
+    expect(a.code).not.toBe(b.code)
+    for (const { added } of list.devices) expect(Math.abs(added! - Date.now() / 1000)).toBeLessThan(600)
+    // dates once found are kept
+    const before = logs()
+    expect(before).toBeGreaterThan(0)
+    expect(await walletDevices(env, local)).toEqual(list)
+    expect(logs()).toBe(before)
+
     await edit(own)
     const half = await readDevices(local, owner)
     expect(half).toEqual([mine, { block: 1, keys: [second.keys[1]] }])
@@ -171,7 +187,7 @@ describe('a local chain', () => {
     // as on a test network, through Multicall3
     expect([multicall3.address, multicall3.codeHash]).toEqual([MULTICALL3, keccak256(multicall3.code as Hex)])
     await createTestClient({ mode: 'anvil', transport: http(url) }).setCode({ address: MULTICALL3, bytecode: multicall3.code as Hex })
-    const seen = vi.spyOn(globalThis, 'fetch')
+    seen.mockClear()
     expect(await readDevices({ client: local.client, testnet: true }, owner)).toEqual([mine])
     expect(seen.mock.calls.filter(([, init]) => String(init?.body).includes('"eth_call"'))).toHaveLength(2)
     seen.mockRestore()
