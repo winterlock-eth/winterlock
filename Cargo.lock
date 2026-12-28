@@ -1461,6 +1461,7 @@ dependencies = [
  "ur",
  "winterlock-core",
  "winterlock-parts",
+ "winterlock-request",
 ]
 
 [[package]]
@@ -1529,6 +1530,14 @@ version = "0.1.0"
 dependencies = [
  "serde_json",
  "ur",
+]
+
+[[package]]
+name = "winterlock-request"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "winterlock-core",
 ]
 
 [[package]]

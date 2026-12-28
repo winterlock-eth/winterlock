@@ -95,7 +95,8 @@ pub fn to_phrase_12(seed: &[u8; 16]) -> [&'static str; WORDS_12] {
     core::array::from_fn(|i| LIST[bits11(&bits, i)])
 }
 
-fn bits11(b: &[u8], i: usize) -> usize {
+/// The 11 bits of `b` from bit 11 · i on, most significant first: a word's place in the list.
+pub(crate) fn bits11(b: &[u8], i: usize) -> usize {
     let mut v = 0usize;
     for k in 0..11 {
         let bit = 11 * i + k;

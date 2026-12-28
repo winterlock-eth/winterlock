@@ -24,6 +24,8 @@ interface Review {
 }
 
 const scheme = (tree?: FlatAccount['tree']) => tree ? 'D6 one-time key' : 'Reusable device key'
+/** The reusable device key's type, by name. */
+const reusable = (wallet: FlatAccount) => wallet.keyType === 'leanSphincs160' ? 'leanSPHINCS:160-v1' : 'leanSphincsF'
 
 const outcomes = {
   paid: 'The payment executed. Do not send it again.',
@@ -293,7 +295,7 @@ export default function FlatWallet() {
           ) : review ? (
             <Panel title={review.cancel ? 'Review cancellation' : 'Review payment'}>
               <p>Safe nonce {review.tx.nonce.toString()} · <strong data-testid="flat-review-scheme">{scheme(review.tree)}</strong></p>
-              <p>Verifier · {review.tree ? 'WOTS D6' : 'leanSphincsF'} · {review.tree ? 'Transactions only' : 'Transactions and messages'}</p>
+              <p>Verifier · {review.tree ? 'WOTS D6' : reusable(wallet)} · {review.tree ? 'Transactions only' : 'Transactions and messages'}</p>
               <Addr label="Authorized Safe only" value={wallet.safe} />
               {review.request && <>
                 <p>Imported eth_sendTransaction · Chain {review.request.chain} · {wallet.cosigner ? '2 of 2' : '1 of 1'}</p>
@@ -372,7 +374,7 @@ export default function FlatWallet() {
               )}
               {!wallet.cosigner && <>
                 <Panel title="Test a message">
-                  <p class="t-small">Messages always use the reusable leanSphincsF device key for this Safe only. Signing a message pays no refund.</p>
+                  <p class="t-small">Messages always use the reusable {reusable(wallet)} device key for this Safe only. Signing a message pays no refund.</p>
                   <label class="field">Message<input class="input" disabled={act.busy} value={text} onInput={e => { setText(e.currentTarget.value); setSigned(false) }} data-testid="flat-message" /></label>
                   <button class="btn btn--secondary" type="button" disabled={act.busy || !text} onClick={signMessage} data-testid="flat-sign">Sign and verify</button>
                   {signed && <p class="okline" data-testid="flat-verified">The Safe accepted the signature.</p>}

@@ -56,7 +56,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::Error;
-use crate::keccak::{Keccak256, RATE, keccak256, permute};
+use crate::keccak::{Keccak256, RATE, keccak256, keccak256_parts, permute};
 
 /// The bytes of a hash value.
 pub const NB: usize = 20;
@@ -819,6 +819,22 @@ pub fn signature_counters(sig: &[u8]) -> Option<[u32; 3]> {
 /// The key material a member stores for a key of this type: keccak256(P ‖ root).
 pub fn key_material(pk: &[u8; PK_BYTES]) -> [u8; 32] {
     keccak256(pk)
+}
+
+/// The words of a key's check code.
+pub const CHECK_WORDS: usize = 8;
+
+/// A key's check code: eight words of BIP-39's English list, 11 bits each from the first bit of
+/// keccak256("winterlock.key-check.v1" ‖ key material) on. Two devices show it for the same key, and
+/// a person compares the words before the key is allowed. It takes the 32 bytes that a member stores
+/// ([`key_material`]), so a device that sees only those can show it too.
+///
+/// 88 bits, because keys of this type are cheap to vary: the last sibling of the top tree is any
+/// 20 bytes to a verifier, so another key costs about three hashes a try. The code is no secret and
+/// no recovery phrase.
+pub fn check_code(material: &[u8; 32]) -> [&'static str; CHECK_WORDS] {
+    let h = keccak256_parts(&[b"winterlock.key-check.v1", material]);
+    core::array::from_fn(|i| crate::phrase::wordlist()[crate::phrase::bits11(&h, i)])
 }
 
 /// The 40-byte message that stands for a 32-byte digest: the digest, then eight zero bytes.

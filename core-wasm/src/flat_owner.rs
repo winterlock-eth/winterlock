@@ -159,6 +159,13 @@ impl FlatL160Key {
     }
 }
 
+/// The check code of a key by its material, eight words with a space between: a person compares them
+/// on two devices before the key is allowed. They are no secret and no recovery phrase.
+#[wasm_bindgen]
+pub fn flat_l160_check_code(material: &[u8]) -> Result<String, JsError> {
+    Ok(l160::check_code(&arr::<32>(material, "material")?).join(" "))
+}
+
 /// Makes the device key of 32 fresh random bytes: about 630,000 Keccak-f permutations.
 #[wasm_bindgen]
 pub fn flat_l160_key(entropy: &[u8]) -> Result<FlatL160Key, JsError> {

@@ -1,7 +1,8 @@
 // Security, from the screen bar's menu (design/components.css, 54): the list in four groups, This
 // browser, Recovery words, Devices and Recovery, then each change's screens to its end. The wallet
-// opens the list with This browser alone (Lock now, Lock automatically, Change your password),
-// which act on this browser's vault (lib/vault.ts); the play page's Settings shows the same rows
+// opens the list with This browser (Lock now, Lock automatically, Change your password), which acts
+// on this browser's vault (lib/vault.ts), and with the devices that pay from the wallet
+// (screens/devices.tsx); the play page's Settings shows the same rows
 // (LockPanel), their screens going back to Settings. The play page's catalog (play/catalog.tsx,
 // /security/…) shows every group and every change with sample data, one-time keys too: there,
 // nothing is signed or sent, and the stand-in device, guardian and networks answer by themselves.
@@ -10,6 +11,7 @@ import type { ComponentChildren, JSX } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { namesOf, shownName } from '../lib/account-networks'
 import { short } from '../lib/chain'
+import { stored } from '../lib/flat-owner'
 import { AUTO_LOCK_CHOICES, autoLockOf, changePassword, lock, setAutoLock, vaultView } from '../lib/vault'
 import { Chevron, ErrorLine, Glyph, HoldButton, NetworkMark, Panel, Progress, Qr, Screen, ScreenFoot, type StepSpec, Term, go, useAction } from '../ui'
 import { useWallet } from '../wallet-context'
@@ -89,6 +91,8 @@ export const SECURITY_TEXTS = {
   keyMeta: (nets: number[]) => `It pays for your wallet on ${namesOf(nets)}.`,
   move: 'Move payments to another device',
   moveMeta: 'Another device pays; this browser stops.',
+  devices: 'Devices that pay',
+  devicesMeta: 'Every browser and phone that can pay from your wallet.',
   add: 'Add a device',
   addMeta: 'Another browser or your phone pays too.',
   remove: 'Remove a device',
@@ -170,12 +174,13 @@ export function browserRows(p: { autoLock: number; lock: () => void; from?: stri
   ]
 }
 
-/** The Security list's groups and rows, in order. `live`: the wallet's, This browser alone, as only
- * it acts here; else the catalog's for `sample`, every group. `autoLock`: the minutes chosen. */
-export function securityGroups(p: { live: boolean; autoLock: number; sample: Sample; lock: () => void }): SecurityGroup[] {
+/** The Security list's groups and rows, in order. `live`: the wallet's, This browser and, once it has
+ * a wallet (`wallet`), the devices that pay from it, as only they act here; else the catalog's for
+ * `sample`, every group. `autoLock`: the minutes chosen. */
+export function securityGroups(p: { live: boolean; wallet?: boolean; autoLock: number; sample: Sample; lock: () => void }): SecurityGroup[] {
   const T = SECURITY_TEXTS
   const browser: SecurityGroup = { id: 'browser', rows: browserRows(p) }
-  if (p.live) return [browser]
+  if (p.live) return [browser, ...(p.wallet ? [{ id: 'devices' as const, rows: [{ id: 'devices', title: T.devices, meta: T.devicesMeta, href: '/security/devices' }] }] : [])]
   const s = p.sample
   const g = s.guardian
   return [
@@ -209,7 +214,7 @@ export function securityGroups(p: { live: boolean; autoLock: number; sample: Sam
 }
 
 /** One row of the list: a link that opens, a button that acts at once, or a row that does neither. */
-function Row(props: { row: SecurityRow }) {
+export function Row(props: { row: SecurityRow }) {
   const r = props.row
   const main = (
     <span class="list-row__main">
@@ -256,7 +261,12 @@ export function LockPanel() {
 /** The Security list. */
 function SecurityList(props: { live: boolean; sample: Sample }) {
   const db = useWallet().env.db
-  const groups = securityGroups({ live: props.live, autoLock: autoLockOf(db), sample: props.sample, lock: () => lock(db) })
+  // whether this browser has a wallet that was made: only its record is read
+  const [wallet, setWallet] = useState(false)
+  useEffect(() => {
+    if (props.live) void stored(db).then((k) => setWallet(!k.enrolling), () => setWallet(false))
+  }, [db, props.live])
+  const groups = securityGroups({ live: props.live, wallet, autoLock: autoLockOf(db), sample: props.sample, lock: () => lock(db) })
   return (
     <Screen title={SECURITY_TEXTS.title} back="/" testid="security" data={{ words: props.live ? '' : String(props.sample.words) }}>
       {vaultView(db).status !== 'none' && (
@@ -428,7 +438,7 @@ function NetRow(props: { chain: number; state?: 'sent' | 'done'; fee?: { micro: 
 }
 
 /** A row of a transaction's facts (52). */
-function Fact(props: { label: ComponentChildren; children: ComponentChildren; note?: ComponentChildren; testid?: string }) {
+export function Fact(props: { label: ComponentChildren; children: ComponentChildren; note?: ComponentChildren; testid?: string }) {
   return (
     <div class="tx-facts__row" data-testid={props.testid}>
       <dt>{props.label}</dt>

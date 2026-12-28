@@ -13,7 +13,7 @@ import { chosenKey, keepKnown, knownKey, lastKnown } from '../lib/last-known'
 import type { Hex, SafeAccount } from '../lib/db'
 import { joinedSafes } from '../lib/safe-list'
 import { waitingForYou } from '../lib/waiting-badge'
-import { BAR_TEXTS, Screen } from '../ui'
+import { BAR_TEXTS, Screen, go } from '../ui'
 import { BatchScreen } from './batch'
 import { ConnectedSites, DappAskScreen } from './dapp-ask'
 import { type JoinPort, JoinPage } from './join'
@@ -23,6 +23,8 @@ import { WordsPage } from './recovery-words'
 import { InspectSafe } from './safe-ask'
 import { OwnWaitingContext, SafeScreen } from './safe-home'
 import { WaitsForYouContext, readWaitsNow } from './switcher'
+import { AddDeviceView, JoinView, KeyGone, SAMPLE_CODE, SAMPLE_JOIN } from './device-join'
+import { DevicesView, RemoveView, SAMPLE_DEVICES } from './devices'
 import { SecurityPage } from './security'
 import { Settings } from './settings'
 import { routeNetwork } from './token'
@@ -71,6 +73,15 @@ export function route(path: string, device: SafeAccount | null, routes: Routes):
   if (p[0] === 'settings') return <Settings at={p[1]} />
   // Security, from the bar's menu: every group and change, with sample data (screens/security.tsx);
   // the wallet's, This browser alone, opens before the router (wallet.tsx)
+  if (full && p[0] === 'security' && p[1] === 'devices' && (p[3] === 'remove' || p[3] === 'removed'))
+    return <RemoveView key={path} read={SAMPLE_DEVICES} block={p[2]} done={p[3] === 'removed'} onRemove={() => go(`/security/devices/${p[2]}/removed`)} />
+  if (full && p[0] === 'security' && p[1] === 'devices' && ['add', 'review', 'added'].includes(p[2]))
+    return <AddDeviceView key={path} chain={SAMPLE_JOIN.chain} code={SAMPLE_CODE} answer="" done={p[2] === 'added'} onAnswer={() => {}} onNext={() => {}}
+      device={p[2] === 'review' ? { ...SAMPLE_JOIN, type: 'leanSphincs160', material: `0x${'11'.repeat(32)}` } : undefined} onAdd={() => go('/security/devices/added')} />
+  if (full && p[0] === 'security' && p[1] === 'devices' && ['join', 'answer', 'stale'].includes(p[2]))
+    return <JoinView key={path} code="" joining={p[2] === 'join' ? undefined : SAMPLE_JOIN} stale={p[2] === 'stale'} onCode={() => {}} onNext={() => {}} onAnother={() => {}} />
+  if (full && p[0] === 'security' && p[1] === 'devices' && p[2] === 'gone') return <KeyGone key={path} chain={SAMPLE_JOIN.chain} safe={SAMPLE_JOIN.safe} joined onCheck={() => {}} />
+  if (full && p[0] === 'security' && p[1] === 'devices') return <DevicesView key={path} read={SAMPLE_DEVICES} block={p[2]} />
   if (full && p[0] === 'security') return <SecurityPage key={path} p={p} />
   // setup's recovery words and their check, before there is a wallet (screens/recovery-words.tsx)
   if (full && p[0] === 'words') return <WordsPage key={path} p={p} />

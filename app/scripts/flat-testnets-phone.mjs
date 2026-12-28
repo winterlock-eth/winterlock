@@ -52,10 +52,13 @@ async function messages(phone, client, chain, safe, owner, vote) {
     const { flatSiteMessage } = await load('/src/lib/flat-dapps.ts')
     const { contractSignature } = await load('/src/lib/safe.ts')
     const { OWNER_ABI } = await load('/src/lib/flat-owner.ts')
+    const { LEAN160_ID } = await load('/src/lib/flat-lean160.ts')
     const { directCore } = await load('/test/flat-helpers.ts')
     const { readRequest } = await load('/test/signer-phone.ts')
     const { genesis: manager, row, stamp: registration } = readRequest('0x' + vote, '0x')
     const { key } = await client.readContract({ address: owner, functionName: 'rowAt', args: [row], abi: OWNER_ABI })
+    // the wallet's record of the phone's key, with its type as the row on chain has it
+    const keys = { manager, publicKey: key.material, ...(key.profile === LEAN160_ID ? { type: 'leanSphincs160' } : {}) }
     const site = 'https://example.com'
     const typed = {
       domain: { name: 'Example', chainId: chain }, primaryType: 'Login',
@@ -68,10 +71,10 @@ async function messages(phone, client, chain, safe, owner, vote) {
     ]) {
       const { hash } = flatSiteMessage({ safe, owner }, chain, method, params)
       assert.equal(hash, expected)
-      const request = phoneVoteRequest({ manager, publicKey: key.material }, { chain, owner, safe, registration }, { method, params }, site)
+      const request = phoneVoteRequest(keys, { chain, owner, safe, registration }, { method, params }, site)
       const { proofs: [{ proof }] } = await checkReply(directCore(), request, phone.answer(hexToBytes(request.bytes)))
       assert.equal(phone.safe(), safe)
-      const signature = contractSignature(owner, voteEnvelope(hash, proof))
+      const signature = contractSignature(owner, voteEnvelope(DEVICE, hash, proof))
       const valid = hash => client.readContract({ address: safe, abi: SAFE, functionName: 'isValidSignature', args: [hash, signature] })
       assert.equal(await valid(hash), '0x1626ba7e')
       await assert.rejects(valid(hashMessage('something else')))

@@ -39,7 +39,8 @@ export function readRequest(request: Hex, key: Hex): SignerAsk {
   const rest = (() => {
     switch (kind) {
       case 1: {
-        const start = { kind: 'grant', holder: (['phone', 'computer', 'guardian'] as const)[num(1)], profile: profile(), row: big(16), head: head() }
+        const start = { kind: 'grant', holder: (['phone', 'computer', 'guardian', 'device'] as const)[num(1)], profile: profile(), row: big(16), head: head() }
+        if (!start.holder) throw new Error('unknown holder')
         // one byte of flags: 1 retires first, 2 allows the key's type first
         const flags = num(1)
         if (flags > 3) throw new Error('unknown flag')
@@ -51,6 +52,8 @@ export function readRequest(request: Hex, key: Hex): SignerAsk {
       case 5: return { kind: 'possess', head: head(), profile: profile(), material: take(32) }
       case 6:
       case 7: return { kind: kind === 6 ? 'release' : 'accept', head: head(), era: big(8), profile: profile(), material: take(32) }
+      case 9: return { kind: 'enrol', profile: profile(), row: big(16), head: head(), scope: getAddress(take(20)), rights: num(1) }
+      case 10: return { kind: 'remove', head: head(), keys: Array.from({ length: num(1) }, () => ({ row: big(16), material: take(32) })) }
       default: throw new Error('unknown kind')
     }
   })()

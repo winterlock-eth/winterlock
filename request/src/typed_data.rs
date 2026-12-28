@@ -1,7 +1,14 @@
 //! EIP-712 hashing from the JSON the extension sends. What is shown comes from the same walk that
 //! hashes it, so a field that isn't in the types can't appear and can't hide.
+use alloc::{
+    borrow::ToOwned,
+    collections::{BTreeMap, BTreeSet},
+    format,
+    string::{String, ToString},
+    vec,
+    vec::Vec,
+};
 use serde_json::{Map, Value};
-use std::collections::{BTreeMap, BTreeSet};
 use winterlock_core::{
     U256,
     flat_owner::{Address, Word},
@@ -131,7 +138,7 @@ fn encode_type(types: &Types, primary: &str) -> Result<String, Refusal> {
         }
     }
     found.remove(primary);
-    Ok(std::iter::once(primary)
+    Ok(core::iter::once(primary)
         .chain(found)
         .map(|name| {
             let fields: Vec<_> = types[name].iter().map(|(f, k)| format!("{k} {f}")).collect();
@@ -193,7 +200,7 @@ impl Walk<'_> {
     fn line(&mut self, path: &str, kind: &str, value: String, size: usize) -> Result<(), Refusal> {
         self.shown += path.len() + kind.len() + size;
         if self.shown > MAX_SHOWN {
-            return Err("This typed message is too long to review on the phone.");
+            return Err("This typed message is too long to review on this device.");
         }
         self.lines.push(Line { path: path.into(), kind: kind.into(), value });
         Ok(())
@@ -235,7 +242,7 @@ impl Walk<'_> {
             }
             "address" => {
                 let a: Address = hex_bytes(v)?.try_into().map_err(|_| UNREADABLE)?;
-                (winterlock_core::abi::word_address(&a), crate::checksummed(&a))
+                (winterlock_core::abi::word_address(&a), hex::checksum(&a))
             }
             _ if self.types.contains_key(kind) => return self.hash_struct(path, kind, v, depth + 1),
             _ => {
@@ -280,7 +287,7 @@ pub fn review(json: &[u8], chain: u64, accounts: &[Address]) -> Result<Reviewed,
     let types = types(get("types")?)?;
     let primary = get("primaryType")?.as_str().ok_or(UNREADABLE)?;
     if matches!(primary, "SafeTx" | "SafeMessage" | "SafeOp" | "EIP712Domain") {
-        return Err("This message could count as another Safe's approval. The phone never signs it.");
+        return Err("This message could count as another Safe's approval. This device never signs it.");
     }
     if !types.contains_key(primary) {
         return Err(UNREADABLE);
@@ -288,7 +295,7 @@ pub fn review(json: &[u8], chain: u64, accounts: &[Address]) -> Result<Reviewed,
     let (domain, message) = (get("domain")?, get("message")?);
     let pretty = serde_json::to_string_pretty(message).map_err(|_| UNREADABLE)?;
     if pretty.encode_utf16().count() > MAX_PRETTY {
-        return Err("This typed message is too long to review on the phone.");
+        return Err("This typed message is too long to review on this device.");
     }
     let fields = types.get("EIP712Domain").ok_or(UNREADABLE)?;
     check_domain(fields, domain.as_object().ok_or(UNREADABLE)?, chain, accounts)?;

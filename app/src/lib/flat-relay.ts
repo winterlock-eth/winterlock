@@ -5,7 +5,7 @@
 // request until then: nothing here repeats a write or asks for a signature by itself.
 import { type Address, type Hex, getAddress, zeroAddress } from 'viem'
 import { exactUnits, feeUnits } from './amounts'
-import type { FlatAccount, TeamAccount } from './flat-owner'
+import { DEVICE, type FlatAccount, type TeamAccount } from './flat-owner'
 import { endpointProblem, flatNetworkName, flatTestnets } from './flat-networks'
 import { type Refusal, type RelayerTerms, refusalText } from './flat-refusals'
 import type { Quote, RelayedView, RelayerTerms as Terms, SafeTxJson } from './relayer'
@@ -71,9 +71,10 @@ export const relayerLowEth = (e: unknown) => e instanceof RelayError && e.status
 
 /** Requests the relayer asked to wait for (Retry-After), by kind: until then they aren't sent. */
 const held = new Map<string, RelayError>()
-// a team Safe's key grant counts against the same day's setups as a setup (relayer: POST /flat/grant)
+// a team Safe's key grant and another device's count against the same day's setups as a setup
+// (relayer: POST /flat/grant, POST /flat/device)
 const holdKey = (path: string, post: boolean, chain?: number) =>
-  `${post ? 'POST' : 'GET'} ${path.startsWith('/transactions/') ? '/transactions/' : path === '/flat/grant' ? '/flat/setup' : path} ${chain ?? ''}`
+  `${post ? 'POST' : 'GET'} ${path.startsWith('/transactions/') ? '/transactions/' : path === '/flat/grant' || path === '/flat/device' ? '/flat/setup' : path} ${chain ?? ''}`
 
 /** Throws the refusal the relayer gave for this kind of request if its Retry-After hasn't passed. */
 export function heldRefusal(path: string, post: boolean, chain?: number) {
@@ -218,16 +219,40 @@ export interface FlatGrant {
   keyType?: 4
 }
 
-/** Sends a team Safe's key grant through the relayer, sponsored as a setup. A null transaction hash
- * means the row already holds this key. */
-export async function grantFlat(url: string, g: FlatGrant): Promise<Hex | null> {
+/** Sends a team Safe's key grant through the relayer, sponsored as a setup; or with `device` one
+ * more device's key for the wallet's own Safe, in the first row of an empty block (POST
+ * /flat/device). A null transaction hash means the row already holds this key. */
+export async function grantFlat(url: string, g: FlatGrant, device?: 'device'): Promise<Hex | null> {
   if (url !== flatRelayUrl()) throw new Error('The configured relayer changed.')
-  const { chainId, owner, safe, manager, row, device, deadline, grant, possession, keyType } = g
-  const result = await request<Pick<FlatGrant, 'chainId' | 'owner' | 'safe' | 'row' | 'device'> & { txHash: Hex | null }>(url, '/flat/grant',
-    { chainId, owner, safe, manager, row, device, deadline, grant, possession, keyType }, 45_000)
-  if (result.chainId !== chainId || result.owner !== owner || result.safe !== safe || result.row !== row || result.device !== device ||
+  const { chainId, owner, safe, manager, row, deadline, grant, possession, keyType } = g
+  const result = await request<Pick<FlatGrant, 'chainId' | 'owner' | 'safe' | 'row' | 'device'> & { txHash: Hex | null }>(url, device ? '/flat/device' : '/flat/grant',
+    { chainId, owner, safe, manager, row, device: g.device, deadline, grant, possession, keyType }, 45_000)
+  if (result.chainId !== chainId || result.owner !== owner || result.safe !== safe || result.row !== row || result.device !== g.device ||
       (result.txHash !== null && (typeof result.txHash !== 'string' || !/^0x[0-9a-f]{64}$/.test(result.txHash))))
     throw new Error('The relayer returned a different grant.')
+  return result.txHash
+}
+
+/** The end of 1 to 4 keys of one device (POST /flat/remove): their rows in rising order, in decimal,
+ * and the manager's proof for clearing each, on the head the one before it leaves. */
+interface FlatRemoval {
+  chainId: number
+  owner: Address
+  manager: Hex
+  rows: string[]
+  deadline: string
+  proofs: Hex[]
+}
+
+/** Sends the removal of a device's keys through the relayer, in one transaction it pays for. It
+ * doesn't count against the day's setups. A null transaction hash means the rows are empty already. */
+export async function removeFlat(url: string, { chainId, owner, manager, rows, deadline, proofs }: FlatRemoval): Promise<Hex | null> {
+  if (url !== flatRelayUrl()) throw new Error('The configured relayer changed.')
+  const result = await request<Pick<FlatRemoval, 'chainId' | 'owner' | 'rows'> & { txHash: Hex | null }>(url, '/flat/remove',
+    { chainId, owner, manager, rows, deadline, proofs }, 45_000)
+  if (result.chainId !== chainId || result.owner !== owner || !Array.isArray(result.rows) || result.rows.join() !== rows.join() ||
+      (result.txHash !== null && (typeof result.txHash !== 'string' || !/^0x[0-9a-f]{64}$/.test(result.txHash))))
+    throw new Error('The relayer returned a different removal.')
   return result.txHash
 }
 
@@ -272,7 +297,7 @@ export function withFlatRefund(tx: SafeTx, quote: FlatQuote): SafeTx {
  * (relayer/src/quote.ts, signersFor). Where the Safe's ETH doesn't cover what `tx` sends and the
  * fee, whether the relayer refuses the quote for it or the quote shows it, refused as LowEth, in
  * the shared Safe's words from a team Safe. */
-export async function quoteFlat(chain: number, wallet: Pick<FlatAccount, 'safe' | 'owner' | 'registration' | 'balance'>, tx: SafeTx,
+export async function quoteFlat(chain: number, wallet: Pick<FlatAccount, 'safe' | 'owner' | 'registration' | 'balance' | 'row'>, tx: SafeTx,
   team?: Pick<TeamAccount, 'owners' | 'threshold'>): Promise<FlatQuote | undefined> {
   const url = flatRelayUrl()
   if (!url) return
@@ -285,6 +310,8 @@ export async function quoteFlat(chain: number, wallet: Pick<FlatAccount, 'safe' 
   const q = await request<Quote>(url, '/quote', {
     chainId: chain, safe, to: tx.to, value: tx.value.toString(), data: tx.data, operation: tx.operation,
     nonce: tx.nonce.toString(), currency: 'ETH',
+    // which of the wallet's devices signs: its key's type sets the gas
+    ...(team ? {} : { rows: { [owner]: String(wallet.row ?? DEVICE) } }),
   }).catch((e: unknown) => { throw relayerLowEth(e) ? new LowEth(wallet.balance, tx.value, undefined, !!team) : e })
   const signers = team
     ? q.signers.length === Number(team.threshold) && new Set(q.signers).size === q.signers.length &&
