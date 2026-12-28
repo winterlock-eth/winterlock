@@ -63,6 +63,13 @@ contract, the plan, the row, the Safe and the registration that its grant
 writes. A vote must name all six exactly. Otherwise the board refuses before it
 shows anything. Which rows and Safes are allowed is the crate's rule.
 
+**One of several devices.** A wallet can have up to 16 paying devices, and the
+board can be any of them. Its key pays on its own, and the first page of an
+enrolment says so. The board can't see the other devices and doesn't take part
+in adding or removing them. Once its key is removed on a network, nothing that
+key signs counts there any more. The board isn't told: the key keeps its place
+until the board is erased.
+
 **The same request again.** The board finds a key by the place that the request
 names, so it makes no second one, also after a power cut or with a new date. A
 repeated payment gives the same signature and uses nothing of the key's limit,

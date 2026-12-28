@@ -278,7 +278,7 @@ pub fn enrolment(r: &Request, place: &Place) -> Result<Vec<Page>, Refusal> {
     let Grant { scope, rights, .. } = g;
     let (does, may) = match rights {
         24 => (
-            "Makes a key on this board that approves payments and messages for your Safe.",
+            "This board can then pay from your Safe and sign messages on its own.",
             "Approve payments, calls, cancellations and messages.",
         ),
         8 => (

@@ -115,7 +115,7 @@ fn accepted_vectors_are_signed_with_their_digests() {
     }
     assert_eq!(
         signed.into_iter().collect::<Vec<_>>(),
-        [(0x09, 5), (0x10, 6), (0x11, 3)]
+        [(0x09, 6), (0x10, 8), (0x11, 4)]
     );
 }
 
@@ -149,10 +149,21 @@ fn refused_vectors_are_refused_for_their_reason() {
 }
 
 /// The whole way: kind 09 makes a key and proves it, the grant's registration follows from the
-/// material, and a payment with that stamp is signed by that key.
+/// material, and a payment with that stamp is signed by that key. The board can be the wallet's first
+/// device or a further one.
 #[test]
 fn an_enrolment_then_a_payment() {
-    for e in [Enrol::default(), Enrol::shared()] {
+    let further = |device: u128, e: Enrol| Enrol {
+        row: e.row + (device << 32),
+        ..e
+    };
+    for e in [
+        Enrol::default(),
+        Enrol::shared(),
+        further(1, Enrol::default()),
+        further(1, Enrol::shared()),
+        further(15, Enrol::default()),
+    ] {
         let mut b = boot(Shared::new());
         b.platform.threads = true;
         setup(&mut b, 1, PIN);
@@ -191,7 +202,7 @@ fn an_enrolment_then_a_payment() {
         assert_eq!(sign(&mut b, 5, &pay), proof);
         // a message: only by the key of the wallet's own Safe
         let message = approve(&mut b, 6, &vote.message(b"hello"));
-        assert_eq!(message.is_ok(), e.row == OWN);
+        assert_eq!(message.is_ok(), e.scope == SAFE);
     }
 }
 
@@ -828,7 +839,7 @@ fn the_pages_of_an_enrolment() {
     assert_eq!(
         own,
         [
-            "New payment key / Makes a key on this / board that approves / payments and messages / for your Safe.",
+            "New payment key / This board can then / pay from your Safe / and sign messages on / its own.",
             &FROM.replace("From", "For"),
             "The key may / Approve payments, / calls, cancellations / and messages.",
             kind,
