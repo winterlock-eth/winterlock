@@ -10,7 +10,7 @@ import { TurningMark, go } from '../ui'
 
 /** The setup's paths: the welcome's "Create a new wallet", its two side doors and More options,
  * where the phone keeps the keys. */
-export type ReadyPath = 'create' | 'wallet' | 'safe' | 'more' | 'phone'
+export type ReadyPath = 'create' | 'wallet' | 'safe' | 'phone'
 
 /** What the panel shows: the wallet being made, or a path's end. */
 export type ReadyAt = 'creating' | ReadyPath
@@ -23,8 +23,6 @@ export const OVER_TEXTS = {
     create: { go: 'Done' },
     wallet: { line: 'Next, send your coins here from your other wallet.', go: 'Show my address' },
     safe: { line: 'Next, add your Safe to sign for it here.', go: 'Add your Safe' },
-    // pending Max's Q285
-    more: { line: 'Your keys stay encrypted in this browser. You can manage lock settings in Security.', go: 'Done' },
     phone: { line: 'Your keys stay on your phone. It approves each payment and message.', go: 'Done' },
   },
 } as const

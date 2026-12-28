@@ -2506,7 +2506,8 @@ Everything here is experimental: tested, not proved. Upstream is under audit and
 - **Agreement with the contracts:** the Forge tests now record in their two fixtures what each digest is made of (context, operation and body, or Safe, transaction and envelope head). The core's test makes 6 management statements and 10 approvals of Safe transactions again from those parts and requires the same digests, proofs and envelopes, byte for byte, as the ones the member and the Safes of the Forge tests accepted. It does not cover Safe messages or the operations 1, 3, 4 and 5 against the contracts.
 - **Browser binding:** `flat_l160_key`, `flat_l160_operation`, `flat_l160_vote`, `flat_l160_step` and `flat_l160_verify`, beside the calls for the older types. They take the device key's 32 bytes, its public key and its kept nodes. The crate has no tests of its own. `core_bg.wasm` grew from 273,397 to 320,193 bytes.
 - **Testnets:** Arbitrum Sepolia and Base Sepolia hold the verifier and the adapter since this day ([the record](../contracts/FLAT-DEPLOYMENT.md#the-testnet-record-of-the-experimental-profile)).
-- **Not done:** a binding for a key from recovery words and for the bare signature that Safe's own signer takes; any use in the extension, the phone or the board; the wallet's steps for the swap.
+- **Not done:** a binding for a key from recovery words and for the bare signature that Safe's own signer takes; any use in the board; the wallet's steps for the swap.
+- **In the extension and the phone:** a new wallet's payment key is a device's own key of this type, made by the browser, or by the phone where that holds the keys. A browser wallet's keys for shared Safes are too. The manager and a guardian keep the older type, and a wallet keeps the type it was made with.
 
 ## Integration notes: Kernel v3.3
 

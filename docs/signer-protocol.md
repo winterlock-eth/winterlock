@@ -19,7 +19,7 @@ Payment keys are reusable keys of the type their grant names: leanSPHINCS-f (`1`
 | `1` leanSPHINCS-f | the public key | the signature, 4,660 bytes |
 | `4` leanSPHINCS:160-v1 | Keccak-256 of the 40-byte public key | the public key and the signature, 6,812 bytes |
 
-A member must allow type `4` on a network (kind `02`) before a key of that type can be granted there. The phone can't see whether it is allowed: the extension sends kind `02` first, and the network refuses the grant otherwise.
+A member must allow type `4` on a network before a key of that type can be granted there. The phone can't see whether it is allowed. The extension can: where it isn't, its kind `01` sets the flag that also allows the key's type, and the reply's last proof is the permission. Kind `02` allows a type by itself. The network refuses a grant of a type that isn't allowed.
 
 After losing the phone, the user enters the words on another device and retires group 1. That ends every payment key in the group, including the ones for shared Safes, but only on that network. It must be repeated on each network.
 
