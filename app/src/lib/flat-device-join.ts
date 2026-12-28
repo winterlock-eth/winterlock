@@ -46,6 +46,7 @@ const approvals = new WeakMap<IDBDatabase, { digest: Hex; grant: Hex }>()
 export const JOIN_REFUSED = {
   code: 'This isn’t a code from a wallet. Copy the whole code from your wallet’s “Add a device”.',
   answer: 'This isn’t the new device’s answer. Copy the whole answer it shows.',
+  changed: 'This isn’t the device whose eight words you compared. Start again with a new code.',
   other: 'This answer is for another code. Paste this code on the new device, then copy its answer.',
   stale: 'This code is out of date. Make a new one in your wallet, under “Add a device”.',
   moved: 'Your devices changed since this code was made. Start again with a new code.',
@@ -191,7 +192,8 @@ async function openAnswer(core: Core, request: SignerRequest, answer: string) {
   return { material: material!, possession: possession.proof }
 }
 
-export interface NewDevice { chain: number; safe: Address; type: PaymentType; material: Hex; code: string }
+/** `answer`: the text all of this was read from; `code`: the key's eight words. */
+export interface NewDevice { chain: number; safe: Address; type: PaymentType; material: Hex; code: string; answer: string }
 
 /** The device that gave `answer` to the wallet's `code`, its proof checked: for the review. */
 export async function readAnswer(env: Env, local: Local, code: string, answer: string): Promise<NewDevice> {
@@ -200,13 +202,14 @@ export async function readAnswer(env: Env, local: Local, code: string, answer: s
   if (invite.chain !== local.chain || invite.manager !== manager) throw new Refused(JOIN_REFUSED.other)
   const wallet = await walletOf(local, invite)
   const { material } = await openAnswer(env.core, enrolment(invite, wallet), answer)
-  return { chain: local.chain, safe: wallet.safe, type: invite.type, material, code: await checkCode(env.core, material) }
+  return { chain: local.chain, safe: wallet.safe, type: invite.type, material, code: await checkCode(env.core, material), answer }
 }
 
-/** Grants the key of `answer`: the manager's key signs here, or on the phone, and the relayer sends
+/** Grants the key of the device `reviewed` (readAnswer), whose words the person compared, and no
+ * other: the manager's key signs here, or on the phone, and the relayer sends
  * it. The chain has to stand as the code says, and is read again after. Granted already, it signs
  * nothing. */
-export function addDevice(env: Env, manager: Core, local: Local, code: string, answer: string, step: (label: string) => void = () => {}) {
+export function addDevice(env: Env, manager: Core, local: Local, code: string, reviewed: Pick<NewDevice, 'answer' | 'material'>, step: (label: string) => void = () => {}) {
   return navigator.locks.request(FLAT_VAULT_LOCK, { mode: 'exclusive' }, async () => {
     const { db, core } = env
     const { client, chain, relayer, testnet } = local
@@ -216,7 +219,8 @@ export function addDevice(env: Env, manager: Core, local: Local, code: string, a
     if (invite.chain !== chain || invite.manager !== k.manager) throw new Refused(JOIN_REFUSED.other)
     const wallet = await walletOf(local, invite)
     const { owner, safe, root, ctx } = wallet
-    const { material, possession } = await openAnswer(core, enrolment(invite, wallet), answer)
+    const { material, possession } = await openAnswer(core, enrolment(invite, wallet), reviewed.answer)
+    if (material !== reviewed.material) throw new Refused(JOIN_REFUSED.changed)
     const { type, head, deadline } = invite
     const row = blockRow(invite.block)
     const key = keyFor(type, material, safe)

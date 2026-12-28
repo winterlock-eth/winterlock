@@ -24,6 +24,10 @@ export const JOIN_TEXTS = {
   // the wallet's side
   add: SECURITY_TEXTS.add,
   addLead: 'On the new device, open Winterlock. Under “More options”, choose “Join a wallet” and paste this code.',
+  /** the comparison alone doesn't stop someone who sends their own device's answer and reads its
+   * words out: said before it, and beside the code */
+  own: 'Add only a device that you have in front of you. Whoever holds it can spend everything in this wallet.',
+  codeOwn: 'Don’t send this code to anyone. Use it only on your own device.',
   code: 'Your wallet’s code',
   copyCode: 'Copy the code',
   codeNote: 'It works for an hour, until you add or remove another device.',
@@ -33,11 +37,12 @@ export const JOIN_TEXTS = {
   compare: 'Check that the new device shows the same eight words. If they differ, don’t add it.',
   adds: 'Adds',
   addsKey: 'A payment key of the new device',
-  addsNote: 'It can pay and sign messages for your wallet',
+  addsNote: 'It can pay and sign messages for your wallet on its own',
   hold: 'Hold to add this device',
   added: 'The device can pay',
   addedLead: (network: string) => `It pays and signs for your wallet on ${network}, as your other devices do.`,
   making: 'Making a code',
+  reading: 'Checking the answer',
   // the new browser's
   join: 'Join a wallet',
   joinLead: 'In the browser that has your wallet, open Security, then “Devices that pay”, and choose “Add a device”. Paste its code here.',
@@ -58,11 +63,11 @@ export const JOIN_TEXTS = {
 }
 
 /** A text to paste. */
-function Paste(props: { label: string; note?: string; value: string; onInput: (v: string) => void; testid: string }) {
+function Paste(props: { label: string; note?: string; value: string; disabled?: boolean; onInput: (v: string) => void; testid: string }) {
   return (
     <label class="field">
       <span class="field__label">{props.label}</span>
-      <textarea class="input input--mono" rows={4} spellcheck={false} autocomplete="off" autocapitalize="none" data-testid={props.testid} value={props.value}
+      <textarea class="input input--mono" rows={4} spellcheck={false} autocomplete="off" autocapitalize="none" data-testid={props.testid} value={props.value} disabled={props.disabled}
         onInput={e => props.onInput((e.target as HTMLTextAreaElement).value)} />
       {props.note && <span class="field__hint">{props.note}</span>}
     </label>
@@ -86,7 +91,7 @@ function Copy(props: { label: string; note: string; value: string; button: strin
 /** The wallet's side: its code and the answer to it, then the new device's words and the hold. */
 export function AddDeviceView(p: {
   chain: number; code: string; answer: string; device?: NewDevice; done?: boolean; holder?: 'phone'; act?: Act
-  onAnswer: (v: string) => void; onNext: () => void; onAdd: () => void; onBack?: () => void
+  onAnswer: (v: string) => void; onNext: () => void; onAdd: () => void
 }) {
   const T = JOIN_TEXTS
   const network = shownName(p.chain)
@@ -98,6 +103,7 @@ export function AddDeviceView(p: {
   )
   if (p.device) return (
     <Screen title={T.add} back={p.act?.busy ? undefined : DEVICES} testid="device-review">
+      <p class="note note--danger" data-testid="device-own">{T.own}</p>
       <p>{T.compare}</p>
       <div class="tx-facts">
         <dl class="tx-facts__group">
@@ -118,12 +124,15 @@ export function AddDeviceView(p: {
   return (
     <Screen title={T.add} back={DEVICES} testid="device-add">
       <p>{T.addLead}</p>
+      <p class="note note--danger" data-testid="code-own">{T.codeOwn}</p>
       <Copy label={T.code} note={T.codeNote} value={p.code} button={T.copyCode} testid="join-code" />
-      <Paste label={T.answer} note={T.answerNote} value={p.answer} onInput={p.onAnswer} testid="join-answer-entry" />
+      <Paste label={T.answer} note={T.answerNote} value={p.answer} disabled={p.act?.busy} onInput={p.onAnswer} testid="join-answer-entry" />
       <ErrorLine error={p.act?.error ?? null} />
-      <ScreenFoot>
-        <button type="button" class="btn btn--primary" data-testid="device-add-next" disabled={!p.answer.trim() || p.act?.busy} onClick={p.onNext}>{T.next}</button>
-      </ScreenFoot>
+      {p.act?.busy ? <Progress step={p.act.step} started={p.act.started} /> : (
+        <ScreenFoot>
+          <button type="button" class="btn btn--primary" data-testid="device-add-next" disabled={!p.answer.trim()} onClick={p.onNext}>{T.next}</button>
+        </ScreenFoot>
+      )}
     </Screen>
   )
 }
@@ -134,6 +143,7 @@ export function AddDevice({ onAdded }: { onAdded: () => void }) {
   const act = useAction()
   const [made, setMade] = useState<{ chain: number; code: string; holder?: 'phone' } | null>(null)
   const [answer, setAnswer] = useState('')
+  // what was read, with the answer it was read from: the words shown and the key granted are one
   const [device, setDevice] = useState<NewDevice>()
   const [done, setDone] = useState(false)
   const connect = async () => {
@@ -155,12 +165,15 @@ export function AddDevice({ onAdded }: { onAdded: () => void }) {
     </Screen>
   )
   return <AddDeviceView {...made} answer={answer} device={device} done={done} act={act} onAnswer={setAnswer}
-    onNext={() => void act.run(async () => setDevice(await readAnswer(env, (await connect()).local, made.code, answer)))}
+    onNext={() => void act.run(async step => {
+      step(JOIN_TEXTS.reading)
+      setDevice(await readAnswer(env, (await connect()).local, made.code, answer))
+    })}
     onAdd={() => void act.run(async step => {
       const { holder, local } = await connect()
       const manager = holder === 'phone' ? noManager : flatManagerSession()
       try {
-        await addDevice(env, manager, local, made.code, answer, step)
+        await addDevice(env, manager, local, made.code, device!, step)
         setDone(true)
       } finally {
         onAdded()
@@ -177,7 +190,7 @@ export function JoinView(p: { code: string; joining?: Joining; stale?: boolean; 
     <Screen title={T.join} back="/" testid="join-wallet">
       {p.stale && <p class="note note--pending" data-testid="join-stale">{JOIN_REFUSED.stale}</p>}
       <p>{T.joinLead}</p>
-      <Paste label={T.code} value={p.code} onInput={p.onCode} testid="join-code-entry" />
+      <Paste label={T.code} value={p.code} disabled={p.act?.busy} onInput={p.onCode} testid="join-code-entry" />
       <ErrorLine error={p.act?.error ?? null} />
       {p.act?.busy ? <Progress step={p.act.step} started={p.act.started} /> : (
         <ScreenFoot>

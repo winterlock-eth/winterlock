@@ -452,7 +452,12 @@ describe('devices that pay', () => {
     expect(find(view({ device }), (n) => n.type === 'dd').map(text)).toEqual([
       SAMPLE_JOIN.code, JOIN_TEXTS.addsKey + JOIN_TEXTS.addsNote, 'Sepolia', 'Paid by the relayer: nothing leaves your wallet', `${DEVICE_TEXTS.manager}With a deadline, and sent at once`,
     ])
-    expect(text(view({ device }))).toContain(JOIN_TEXTS.compare)
+    // first of all whose device it is: matching words don't say that
+    expect(find(view({ device }), (n) => n.type === 'p').slice(0, 2).map(text)).toEqual([JOIN_TEXTS.own, JOIN_TEXTS.compare])
+    expect(text(find(view(), testid('code-own')))).toBe(JOIN_TEXTS.codeOwn)
+    // while the answer is read, it can't be changed
+    const reading = view({ answer: 'x', act: { ...act, busy: true, step: { label: JOIN_TEXTS.reading } } })
+    expect([find(reading, testid('join-answer-entry'))[0].props.disabled, find(reading, testid('device-add-next')).length]).toEqual([true, 0])
     expect(find(view({ device }), (n) => n.type === HoldButton)).toHaveLength(1)
     const busy = view({ device, act: { ...act, busy: true, step: { label: 'Adding the device' } } })
     expect([find(busy, (n) => n.type === HoldButton).length, busy.props.back]).toEqual([0, undefined])

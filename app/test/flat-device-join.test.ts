@@ -102,17 +102,23 @@ describe('a browser that joins', () => {
 
     // The review shows the words the new browser shows. Another text, or an answer that was changed, is refused.
     const read = await readAnswer(a.env, local, code, joining.answer)
-    expect(read).toMatchObject({ chain: 31337, safe: wallet.safe, type, code: joining.code })
+    expect(read).toMatchObject({ chain: 31337, safe: wallet.safe, type, code: joining.code, answer: joining.answer })
     await expect(readAnswer(a.env, local, code, code)).rejects.toThrow(JOIN_REFUSED.answer)
     await expect(readAnswer(a.env, local, code, joining.answer.slice(0, -9))).rejects.toThrow(JOIN_REFUSED.answer)
 
-    // Not delivered, then granted by the same approval. A second hold signs and sends nothing.
     const kinds = await a.kinds()
-    await expect(addDevice(a.env, a.manager, { ...local, send: async () => { throw new Error('lost') } }, code, joining.answer)).rejects.toThrow('lost')
+    // Two browsers answered the code. The words compared were this one's, so the other one's key is
+    // refused, though its answer is as good, and nothing is signed.
+    const other = await joinWallet(c.env, local, code)
+    await expect(addDevice(a.env, a.manager, local, code, { ...read, answer: other.answer })).rejects.toThrow(JOIN_REFUSED.changed)
+    expect(await a.kinds()).toEqual(kinds)
+
+    // Not delivered, then granted by the same approval. A second hold signs and sends nothing.
+    await expect(addDevice(a.env, a.manager, { ...local, send: async () => { throw new Error('lost') } }, code, read)).rejects.toThrow('lost')
     const idle: Core = { call: async () => { throw new Error('asked twice') } }
-    await addDevice(a.env, idle, local, code, joining.answer)
+    await addDevice(a.env, idle, local, code, read)
     expect(await a.kinds()).toEqual([...kinds, 'flat-grant'])
-    await addDevice(a.env, a.manager, { ...local, send: async () => { throw new Error('sent') } }, code, joining.answer)
+    await addDevice(a.env, a.manager, { ...local, send: async () => { throw new Error('sent') } }, code, read)
     expect(await checkJoin(b.env, local)).toBe('joined')
     expect(await currentJoin(b.env, local)).toBeUndefined()
 
@@ -139,8 +145,9 @@ describe('a browser that joins', () => {
     const [second] = [await inviteDevice(a.env, local)]
     expect(readInvite(second).block).toBe(2)
     const third = await joinWallet(c.env, local, second)
+    const readThird = await readAnswer(a.env, local, second, third.answer)
     await removeDevice(a.env, a.manager, local, (await walletDevices(a.env, local)).devices[1])
-    await expect(addDevice(a.env, a.manager, local, second, third.answer)).rejects.toThrow(JOIN_REFUSED.moved)
+    await expect(addDevice(a.env, a.manager, local, second, readThird)).rejects.toThrow(JOIN_REFUSED.moved)
     expect(await checkJoin(c.env, local)).toBe('stale')
     await expect(joinWallet(c.env, local, second)).rejects.toThrow(JOIN_REFUSED.stale)
 
@@ -155,7 +162,7 @@ describe('a browser that joins', () => {
     const back = await joinWallet(b.env, local, again)
     expect(back.code).not.toBe(joining.code)
     await expect(readAnswer(a.env, local, again, joining.answer)).rejects.toThrow(JOIN_REFUSED.other)
-    await addDevice(a.env, a.manager, local, again, back.answer)
+    await addDevice(a.env, a.manager, local, again, await readAnswer(a.env, local, again, back.answer))
     expect(await checkJoin(b.env, local)).toBe('joined')
     await pay(b, 9n)
     const last = await joinWallet(c.env, local, await inviteDevice(a.env, local))

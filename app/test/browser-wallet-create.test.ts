@@ -36,6 +36,9 @@ const F = vi.hoisted(() => ({
   joinWallet: vi.fn(),
   checkJoin: vi.fn(),
   currentJoin: vi.fn(),
+  inviteDevice: vi.fn(),
+  readAnswer: vi.fn(),
+  addDevice: vi.fn(),
   shells: [] as { path: string; wallet: { account: FlatAccount; chain: number; outcome?: VNode } | null }[],
 }))
 
@@ -66,6 +69,9 @@ vi.mock('../src/lib/flat-device-join', async (orig) => ({
   joinWallet: F.joinWallet,
   checkJoin: F.checkJoin,
   currentJoin: F.currentJoin,
+  inviteDevice: F.inviteDevice,
+  readAnswer: F.readAnswer,
+  addDevice: F.addDevice,
 }))
 vi.mock('../src/screens/signer-exchange', () => ({
   SignerExchange: () => null,
@@ -138,8 +144,8 @@ async function mount(path: string) {
   await settle()
 }
 
-async function holdConfirm() {
-  const btn = q('wallet-confirm')
+async function holdConfirm(id = 'wallet-confirm') {
+  const btn = q(id)
   expect(btn, 'Hold button').not.toBeNull()
   vi.useFakeTimers()
   try {
@@ -174,7 +180,7 @@ beforeEach(async () => {
   vi.stubGlobal('removeEventListener', page.removeEventListener.bind(page))
   root = doc.body.appendChild(doc.createElement('div'))
   F.shells.length = 0
-  for (const fn of [F.connectFlat, F.prepareEnrollment, F.preparePhoneEnrollment, F.confirmEnrollment, F.stored, F.readFlat, F.readPendingFlat, F.lastFlatOutcome, F.selectFlatNetwork, F.flatRelayerTerms, F.managerEnd, F.joinWallet, F.checkJoin, F.currentJoin])
+  for (const fn of [F.connectFlat, F.prepareEnrollment, F.preparePhoneEnrollment, F.confirmEnrollment, F.stored, F.readFlat, F.readPendingFlat, F.lastFlatOutcome, F.selectFlatNetwork, F.flatRelayerTerms, F.managerEnd, F.joinWallet, F.checkJoin, F.currentJoin, F.inviteDevice, F.readAnswer, F.addDevice])
     fn.mockReset()
   F.connectFlat.mockResolvedValue(LOCAL)
   F.prepareEnrollment.mockResolvedValue(REVIEW)
@@ -384,6 +390,37 @@ describe('a browser that joins a wallet', () => {
     expect(location.hash).toBe('/setup/start/join')
     await mount('/setup/start/join')
     await until(() => q('join-code-entry') !== null, 'the code’s field')
+  })
+})
+
+describe('adding a device', () => {
+  it('grants the device whose words it shows, whatever is typed while its answer is read', async () => {
+    await writeStrict(db, 'settings', [{ key: 'flat-owner.v1', value: { chain: CHAIN } }])
+    F.stored.mockResolvedValue({ chain: CHAIN })
+    F.readFlat.mockResolvedValue(ACCOUNT)
+    F.inviteDevice.mockResolvedValue('winterlock-join-1.abc')
+    const read = deferred<object>()
+    F.readAnswer.mockReturnValue(read.promise)
+    await mount('/security/devices/add')
+    await until(() => q('join-answer-entry') !== null, 'the answer’s field')
+    const type = (text: string) => act(() => {
+      const field = q('join-answer-entry')!
+      ;(field as unknown as { value: string }).value = text
+      field.dispatchEvent(new DomEvent('input', { bubbles: true }))
+    })
+    await type('answer of A')
+    await act(() => q('device-add-next')!.click())
+    await until(() => F.readAnswer.mock.calls.length === 1, 'the answer being read')
+    expect(q('join-answer-entry')!.hasAttribute('disabled')).toBe(true)
+    // a browser fires no input in a disabled field; the grant doesn't rest on that
+    await type('answer of B')
+    const device = { chain: CHAIN, safe: SAFE, type: 'leanSphincs160', material: `0x${'11'.repeat(32)}`, code: 'the words of A', answer: 'answer of A' }
+    read.resolve(device)
+    await until(() => q('device-review') !== null, 'the review')
+    expect(q('new-device-code')!.textContent).toContain('the words of A')
+    await holdConfirm('device-add-hold')
+    await until(() => q('device-added') !== null, 'the device added')
+    expect(F.addDevice.mock.calls[0].slice(3, 5)).toEqual(['winterlock-join-1.abc', device])
   })
 })
 
