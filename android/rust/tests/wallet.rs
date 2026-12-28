@@ -611,8 +611,17 @@ fn a_payment_key_of_another_device() {
     let review = wallet_review(f.state.clone(), own.clone(), NOW).unwrap();
     assert_eq!(review.title, "Let another device pay");
     assert!(review.needs_words && review.confirm_twice && !review.own_payment_key);
-    assert!(review.warnings.iter().any(|w| w.contains("without asking this phone")));
-    assert!(review.warnings.iter().any(|w| w.contains("Compare the check code")));
+    // What the key can do, whose device it must be, and only then the comparison: the words of a
+    // stranger's device match as well.
+    let warned = |r: &winterlock_admin::wallet::WalletReview, what: [&str; 3]| {
+        assert_eq!(r.warnings.len(), 3, "{:?}", r.warnings);
+        for (w, part) in r.warnings.iter().zip(what) {
+            assert!(w.contains(part), "{w}");
+        }
+    };
+    const SPEND: &str = "can spend everything in your Safe without asking this phone";
+    const SHARE: &str = "can approve payments of this shared Safe in your name without asking this phone";
+    warned(&review, [SPEND, "only for your own device", "Compare the check code"]);
     let line = |label: &str| review.lines.iter().find(|l| l.label == label).map(|l| l.value.as_str());
     assert_eq!(line("Key"), Some(format!("0x{}", "06".repeat(32)).as_str()));
     assert_eq!(line("Key type"), Some("leanSPHINCS:160-v1"));
@@ -623,6 +632,9 @@ fn a_payment_key_of_another_device() {
     let phone = f.grant_of(L160, DEVICE, f.safe, 0, false, NOW + 3600);
     for (request, compared) in [(computer, true), (phone, false)] {
         let review = wallet_review(f.state.clone(), request, NOW).unwrap();
+        if compared {
+            warned(&review, [SPEND, "only for your own computer", "Compare the check code"]);
+        }
         assert_eq!(review.lines.iter().any(|l| l.label == "Check code"), compared);
         assert_eq!(review.warnings.iter().any(|w| w.contains("Compare the check code")), compared);
         assert!(review.lines.iter().all(|l| l.label != "Other devices"), "the first device");
@@ -635,7 +647,9 @@ fn a_payment_key_of_another_device() {
         assert!(verify(&f.signer, &s.digest, proof), "op {}", s.op);
     }
     let shared = wallet_review(f.state.clone(), grant(&f, TEAM, SHARED, 8), NOW).unwrap();
-    assert!(shared.warnings.iter().any(|w| w.contains("shared Safe")));
+    warned(&shared, [SHARE, "only for your own device", "Compare the check code"]);
+    let computer = f.manage(1, &[&[1, L160], &TEAM.to_be_bytes(), &[0; 48], &[0], &made, &SHARED, &[8]], NOW + 3600);
+    warned(&wallet_review(f.state.clone(), computer, NOW).unwrap(), [SHARE, "only for your own computer", "Compare the check code"]);
 
     // The other device's request names the statement that the grant signs, with the same deadline.
     let enrol = f.manage(9, &[&[L160], &DEVICE.to_be_bytes(), &[0; 48], &f.safe, &[24]], NOW + 3600);

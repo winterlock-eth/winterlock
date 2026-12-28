@@ -122,6 +122,7 @@ The chain needs both proofs. A possession proof alone gives nobody anything, and
 - The rows, scopes, rights and profiles are those of a grant. The device finds its key again by the same place, so a repeated request with a new deadline gives the same key.
 - The check code is eight words of the BIP-39 English list, from a hash of the material (`check_code` in `core/src/leansphincs160.rs`, vectors in `core/tests/vectors/key_check_code.json`). It isn't secret and isn't a recovery phrase.
 - The computer says who holds a key, and nothing on chain records it. So holder `3` warns as strongly as holder `1`, and only the comparison shows that the key is the device's.
+- The comparison doesn't show whose device it is. Someone who pretends to help can read out matching words for their own device. So for holders `1` and `3`, the device with the words first warns to approve only for the person's own device, with its screen in front of them.
 - A phone refuses kind `09`. If it has the words, kind `01` with holder `0` does the same in one request.
 
 Such a device may do less than a phone:
