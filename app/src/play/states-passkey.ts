@@ -133,7 +133,7 @@ export const PASSKEY_STATES: State[] = [
   },
   {
     id: 'locked-passkey-stuck-flat',
-    label: 'The passkey’s lock in the flat wallet, “Can’t unlock?” open (Q320): “Without your passkey, this wallet can’t be opened again: it has no backup. The only way on is to delete it here and start a new wallet.” and the hold to delete; no manager key, no recovery words, no fold under the lead',
+    label: 'The passkey’s lock in the flat wallet, “Can’t unlock?” open (Q320): “Without your passkey, this browser’s keys can’t be opened again: they have no backup. If another browser or device has this wallet too, delete Winterlock’s keys here and set this browser up again with it. If not, the only way on is to start a new wallet.” and the hold to delete; no manager key, no recovery words, no fold under the lead',
     route: '/',
     seed: flat(locked('with')),
     then: () => click('[data-testid="forgot"]'),
@@ -174,7 +174,7 @@ export const PASSKEY_STATES: State[] = [
   },
   {
     id: 'locked-stuck-flat',
-    label: 'The password’s lock in the flat wallet, “Can’t unlock?” open (Q320): “Without your password, this wallet can’t be opened again: it has no backup. The only way on is to delete it here and start a new wallet.” and the hold to delete',
+    label: 'The password’s lock in the flat wallet, “Can’t unlock?” open (Q320): “Without your password, this browser’s keys can’t be opened again: they have no backup. If another browser or device has this wallet too, delete Winterlock’s keys here and set this browser up again with it. If not, the only way on is to start a new wallet.” and the hold to delete',
     route: '/',
     seed: flat(lockedPassword),
     then: () => click('[data-testid="forgot"]'),

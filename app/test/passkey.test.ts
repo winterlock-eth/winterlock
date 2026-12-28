@@ -110,8 +110,8 @@ describe('the words', () => {
     // its keys are on the phone, whose setup code sets a browser up again
     expect(TEXTS.lost(setupPlace('/setup/device/phone'))).toBe('If you lose it, set this browser up again with your phone.')
     expect(TEXTS.lost(setupPlace('/setup/start/join'))).toBe('If you lose it, join your wallet again from the browser or phone that has its words.')
-    expect(TEXTS.forgotLead('passkey')).toBe('Without your passkey, this wallet can’t be opened again: it has no backup. The only way on is to delete it here and start a new wallet.')
-    expect(TEXTS.forgotLead('password')).toBe('Without your password, this wallet can’t be opened again: it has no backup. The only way on is to delete it here and start a new wallet.')
+    expect(TEXTS.forgotLead('passkey')).toBe('Without your passkey, this browser’s keys can’t be opened again: they have no backup. If another browser or device has this wallet too, delete Winterlock’s keys here and set this browser up again with it. If not, the only way on is to start a new wallet.')
+    expect(TEXTS.forgotLead('password')).toBe('Without your password, this browser’s keys can’t be opened again: they have no backup. If another browser or device has this wallet too, delete Winterlock’s keys here and set this browser up again with it. If not, the only way on is to start a new wallet.')
     for (const t of [TEXTS.lost('words'), TEXTS.forgotLead('passkey'), TEXTS.forgotLead('password')]) expect(t).not.toMatch(/manager key|recovery words|phone|board/)
   })
 
@@ -332,7 +332,7 @@ describe('in a page', () => {
     db = await locked()
     await show(db, Unlock)
     await act(() => q('forgot')!.click())
-    expect(q('forgot-lead')!.textContent).toBe('Without your password, this wallet can’t be opened again: it has no backup. The only way on is to delete it here and start a new wallet.')
+    expect(q('forgot-lead')!.textContent).toBe('Without your password, this browser’s keys can’t be opened again: they have no backup. If another browser or device has this wallet too, delete Winterlock’s keys here and set this browser up again with it. If not, the only way on is to start a new wallet.')
     expect(q('forgot-details')).toBeNull()
     expect(q('forget-all')).not.toBeNull()
   })
@@ -553,11 +553,11 @@ describe('in a page', () => {
     await show(db, () => h(Unlock, { path: '/flat/chains' }))
     await act(() => q('forgot')!.click())
     expect(q('forgot-lead')!.textContent).toContain('recovery guardian')
-    expect(q('forgot-lead')!.textContent).not.toContain('it has no backup')
+    expect(q('forgot-lead')!.textContent).not.toContain('no backup')
     expect(TEXTS.readForgotLead(true, true)).toContain('your password above')
     expect(TEXTS.readForgotLead(true, true)).toContain('recovery guardian')
     expect(TEXTS.readForgotLead(false, true)).toContain('your password above')
-    expect(TEXTS.readForgotLead(false, true)).toContain('has no backup')
+    expect(TEXTS.readForgotLead(false, true)).toContain('have no backup')
   })
 })
 
