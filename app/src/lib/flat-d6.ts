@@ -6,11 +6,10 @@ import {
 } from 'viem'
 import manifest from '../../../contracts/flat-owner.json'
 import { writeStrict } from './db'
-import { flatBootstrap } from './flat-bootstrap'
 import { flatDeadline } from './flat-deadline'
 import {
   DEVICE, OWNER_ABI, type Env, type FlatAccount, type Local,
-  browserKeys, checkedCode, context, readFlat, requireNoPayment, sendFlatBatch, signingState, stored,
+  browserKeys, checkedCode, context, openManager, readFlat, readMember, requireNoPayment, sendFlatBatch, signingState, stored,
 } from './flat-owner'
 import { ASKS_AGAIN, flatRelayUrl, sponsorFlat } from './flat-relay'
 import { createFlatTree } from './flat-tree'
@@ -57,8 +56,9 @@ export function enrollFlatTree(env: Env, manager: Core, local: Local, reviewed: 
     ])
     if (retired || current.stamp !== zeroHash || head.writes !== 1n)
       throw new Error('D6 is retired or the device group has changed. Do not restore a tree.')
-    const root = flatBootstrap(chain, owner, manifest.profiles.leanSphincsF.id as Hex, keys.manager)
-    if (!keys.managerSeed) throw new Error('One-time keys are set up with the wallet’s first words only.')
+    const { root } = await readMember(local, owner, keys.manager, blockNumber)
+    // before anything is kept: typing the words can be stopped
+    await openManager(db, manager, keys, root)
     const issuerCtx = context(chain, owner, root.plan, 0n, root.stamp)
     const start = Number(nonce)
     step('Preparing a fresh local tree for two Safe nonces')
@@ -67,20 +67,17 @@ export function enrollFlatTree(env: Env, manager: Core, local: Local, reviewed: 
     const stamp = root.grantStamp(row, head, key)
     if (keys.tree && (!keys.tree.installing || keys.tree.stamp !== stamp || keys.tree.device !== registration))
       throw new Error('The previous enrollment changed. Replace the device group.')
-    const tree = { material, stamp, device: registration, start }
+    const tree = { material, stamp, device: registration, start, issuer: root.stamp }
     const save = (installing: boolean) => writeStrict(db, 'settings', [
       { key: setting, value: { ...keys, tree: { ...tree, installing } } },
     ])
     // Keep the intended stamp before releasing either management proof.
     await save(true)
-    await manager.call('openFlatManager', {
-      seed: hexToBytes(keys.managerSeed), derivation: keys.managerDerivation, expected: hexToBytes(keys.manager),
-    })
     const sign = async (op: 0 | 1, body: Hex, expected: Hex) => {
       const intent = { ctx: issuerCtx, op, body: hexToBytes(body) }
       const digest = await env.core.call<Uint8Array>('flatOperationDigest', intent)
       if (toHex(digest) !== expected) throw new Error('Unexpected D6 operation digest')
-      return toHex(await recordStatelessThen(db, env.core, { kind: 'flat', signer: 'member', publicKey: keys.manager },
+      return toHex(await recordStatelessThen(db, env.core, { kind: 'flat', signer: 'member', publicKey: root.manager },
         digest, { kind: op === 0 ? 'flat-configure' : 'flat-grant', chain, detail: safe },
         records => manager.call<Uint8Array>(op === 0 ? 'flatSignConfigure' : 'flatSignGrant', { ...intent, records })))
     }

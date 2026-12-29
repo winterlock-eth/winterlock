@@ -9,13 +9,15 @@ import { flatManagerOps } from '../src/core/ops'
 import { type StatelessRecord, all, get } from '../src/lib/db'
 import { SAFE } from '../src/lib/derivation'
 import type { Key } from '../src/lib/flat-bootstrap'
+import { enrollFlatTree } from '../src/lib/flat-d6'
 import { flatDeadline } from '../src/lib/flat-deadline'
 import { addDevice, checkJoin, inviteDevice, joinWallet, readAnswer } from '../src/lib/flat-device-join'
 import { removeDevice, walletDevices } from '../src/lib/flat-devices'
 import { findWallets } from '../src/lib/flat-find'
 import { LEAN160_ID } from '../src/lib/flat-lean160'
 import {
-  type Local, OWNER_ABI, WORDS_ROW, confirmEnrollment, connectFlat, context, editBody, flatPayment, openManager, prepareEnrollment, preparePhoneEnrollment, readFlat, setupFlat, stored,
+  type Local, OWNER_ABI, WORDS_ROW, confirmEnrollment, connectFlat, context, editBody, flatPayment, markWordsChecked, openManager, prepareEnrollment, preparePhoneEnrollment,
+  readFlat, replaceFlatDevice, setupFlat, stored,
 } from '../src/lib/flat-owner'
 import { noManager, voteEnvelope } from '../src/lib/flat-phone'
 import {
@@ -129,6 +131,69 @@ const types = (db: IDBDatabase, ...answers: string[]) => {
   })
   return said
 }
+
+describe.skipIf(!built)('a new wallet’s recovery words', () => {
+  it('are forgotten once it is made, if they were checked, and typed for each change of its keys', async () => {
+    const local = await chain()
+    const a = await browser()
+    const { env, manager } = a
+    const seedOf = async () => (await stored(env.db) as { managerSeed?: Hex }).managerSeed
+    const review = await prepareEnrollment(env, manager, local)
+    await markWordsChecked(env.db)
+    const text = await textOf(manager, hexToBytes((await seedOf())!))
+    // A setup that stopped midway goes on with the same words, so it still has them.
+    const down = via(local, async () => { throw new Error('No connection.') })
+    await expect(confirmEnrollment(env, manager, down, review)).rejects.toThrow('No connection.')
+    expect(await seedOf()).toBeDefined()
+    const { safe, nonce } = await confirmEnrollment(env, manager, local, review)
+    expect(await stored(env.db)).toMatchObject({ forgot: true, wordsChecked: true })
+    expect(await stored(env.db)).not.toHaveProperty('managerSeed')
+
+    // Payments never need them: nobody could be asked here.
+    await local.send(safe, '0x', parseEther('1'))
+    await flatPayment(env, local, { kind: 'eth', nonce, to, value: 5n })
+    expect(await local.client.getBalance({ address: to })).toBe(5n)
+
+    // Stopped at the question, one-time keys and a new device key leave nothing behind.
+    const before = await stored(env.db)
+    types(env.db)
+    await expect(enrollFlatTree(env, manager, local, await readFlat(env, local))).rejects.toThrow(WORDS_CLOSED)
+    await expect(replaceFlatDevice(env, manager, local, await readFlat(env, local))).rejects.toThrow(WORDS_CLOSED)
+    expect(await stored(env.db)).toEqual(before)
+    // Typed, each asks once.
+    const said = types(env.db, text)
+    const { tree, nonce: next } = await enrollFlatTree(env, manager, local, await readFlat(env, local))
+    await flatPayment(env, local, safeTx({ to, value: 7n, data: '0x', nonce: next }), undefined, undefined, tree)
+    expect(await local.client.getBalance({ address: to })).toBe(12n)
+    await replaceFlatDevice(env, manager, local, await readFlat(env, local))
+    expect(said).toEqual(['forgotten', 'forgotten'])
+
+    // and once the words were changed, the new ones
+    const { text: newer } = await change(a, on(local), text)
+    const later = types(env.db, text, newer)
+    const again = await replaceFlatDevice(env, manager, local, await readFlat(env, local))
+    expect(later).toEqual(['forgotten', WORDS_REFUSED.other])
+    expect(again.tree).toBeUndefined()
+    types(env.db, newer)
+    const last = await enrollFlatTree(env, manager, local, again)
+    await flatPayment(env, local, safeTx({ to, value: 9n, data: '0x', nonce: last.nonce }), undefined, undefined, last.tree)
+    expect(await local.client.getBalance({ address: to })).toBe(21n)
+    expect(await stored(env.db)).not.toHaveProperty('managerSeed')
+  }, 240_000)
+
+  it('stay in this browser until they are checked, which has the only copy', async () => {
+    const local = await chain()
+    const { env, manager } = await browser()
+    await confirmEnrollment(env, manager, local, await prepareEnrollment(env, manager, local))
+    expect(await stored(env.db)).toHaveProperty('managerSeed')
+    expect(await stored(env.db)).not.toHaveProperty('forgot')
+    await markWordsChecked(env.db)
+    expect(await stored(env.db)).toMatchObject({ forgot: true, wordsChecked: true })
+    expect(await stored(env.db)).not.toHaveProperty('managerSeed')
+    await markWordsChecked(env.db)
+    expect((await readFlat(env, local)).verifiedQuorum).toBe(true)
+  }, 120_000)
+})
 
 describe.skipIf(!built)('new recovery words', () => {
   it('replace both keys of the old ones on every network, and nothing else', async () => {

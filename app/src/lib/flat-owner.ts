@@ -148,7 +148,8 @@ interface Keys extends Device {
   // A prepared identity is not yet a wallet. Only explicit confirmation
   // of these addresses can submit or resume the initial enrollment.
   enrolling?: true
-  tree?: FlatTree & { held?: Held; installing?: boolean }
+  /** `issuer`: the registration of the manager that granted it, the first one or a later one's */
+  tree?: FlatTree & { issuer: Hex; held?: Held; installing?: boolean }
   /** the wallet's first manager key, from which its addresses follow; its row 0 says who manages it now */
   manager: Hex
   managerDerivation?: ManagerDerivation
@@ -156,6 +157,9 @@ interface Keys extends Device {
    * whoever uses this wallet then types its words for each request the manager signs (openManager). */
   managerSeed?: Hex
   forgot?: true
+  /** The person has written down the recovery words and checked them. Only then this browser may
+   * forget them: until that, it has the only copy. */
+  wordsChecked?: true
   chain: number
   /** A final block of the chain when these keys were made (finalBlock), so before the owner and
    * the Safe they derive could exist: where reads of their history start. Missing in profiles made
@@ -474,13 +478,26 @@ export async function savedKeys(db: IDBDatabase) {
   return value
 }
 
-/** Forgets this browser's words. The one place that does: a request the manager signs then asks for
- * them (openManager). A phone's wallet and a joined browser have none. */
+/** The record without its words: a request the manager signs then asks for them (openManager). */
+const withoutWords = ({ managerSeed: _, ...k }: Keys): Keys => ({ ...k, forgot: true })
+
+/** Forgets this browser's words, which a change of words replaced. A phone's wallet and a joined
+ * browser have none. */
 export async function forgetWords(db: IDBDatabase) {
   const k = await savedKeys(db)
   if (!k || k.holder === 'phone' || 'joined' in k || k.forgot) return
-  const { managerSeed: _, ...rest } = k
-  await writeStrict(db, 'settings', [{ key: SETTING, value: { ...rest, forgot: true } }])
+  await writeStrict(db, 'settings', [{ key: SETTING, value: withoutWords(k) }])
+}
+
+/** Keeps, sealed, that the person has checked the words they wrote down. A setup needs its words
+ * until the wallet is on the network (confirmEnrollment); a wallet that is made forgets them now. */
+export function markWordsChecked(db: IDBDatabase) {
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
+    const k = browserKeys(await stored(db))
+    if (k.wordsChecked) return
+    const value: Keys = { ...k, wordsChecked: true }
+    await writeStrict(db, 'settings', [{ key: SETTING, value: k.enrolling || k.forgot ? value : withoutWords(value) }])
+  })
 }
 
 export async function sendFlatBatch(local: Local, calls: Call[]) {
@@ -995,7 +1012,9 @@ export async function confirmEnrollment(env: Env, manager: Core, local: Local, r
       delete keys.asked
       delete keys.granted
     }
-    await writeStrict(env.db, 'settings', [{ key: SETTING, value: keys }])
+    // The chain shows the wallet: from here only its owner's paper has the words, if they checked it.
+    const value = keys.holder !== 'phone' && !('joined' in keys) && keys.wordsChecked ? withoutWords(keys) : keys
+    await writeStrict(env.db, 'settings', [{ key: SETTING, value }])
     return state
   })
 }
@@ -1771,12 +1790,12 @@ export async function sendHeldFlatPayment(env: Env, local: Local, reviewed: Flat
 async function validateTree(local: Local, k: Saved, reviewed: FlatTree, nonce: bigint, issuer?: Hex) {
   const { state, blockNumber } = await signingState(local, k)
   const { tree, safe, owner, registration } = state
-  const root = flatBootstrap(local.chain, owner, profile, k.manager)
+  const { plan } = flatBootstrap(local.chain, owner, profile, k.manager)
   const row = DEVICE + 1n
   const id = manifest.profiles.d6.id as Hex
   if (!tree || tree.device !== registration || reviewed.device !== registration || tree.material !== reviewed.material ||
       tree.start !== reviewed.start || tree.stamp !== reviewed.stamp || tree.stamp === zeroHash ||
-      (issuer && issuer !== bytesToHex(context(local.chain, owner, root.plan, 0n, root.stamp))))
+      (issuer && issuer !== bytesToHex(context(local.chain, owner, plan, 0n, k.tree!.issuer))))
     throw new Error('The D6 issuer or registration changed. Review the current device.')
   if (state.nonce !== nonce || nonce < BigInt(tree.start) || nonce >= BigInt(tree.start + 2))
     throw new Error('The Safe nonce changed or is outside this tree.')
@@ -1789,7 +1808,7 @@ async function validateTree(local: Local, k: Saved, reviewed: FlatTree, nonce: b
   if (!active || live.stamp !== tree.stamp || key.profile !== id || key.material !== tree.material ||
       key.scope !== safe || key.height !== 2 || key.start !== BigInt(tree.start) || key.rights !== 8)
     throw new Error('The D6 grant is no longer active for this Safe.')
-  return context(local.chain, owner, root.plan, row, live.stamp)
+  return context(local.chain, owner, plan, row, live.stamp)
 }
 
 /** Local direct payments only. The co-signer must already have approved
