@@ -19,7 +19,7 @@ test.beforeAll(() => {
   buildPhone()
 })
 
-test('the phone sets the wallet up, pays, answers a site, cancels, and finishes after a reload', async () => {
+test('the phone sets the wallet up, pays, answers a site, cancels, finishes after a reload, and changes its words', async () => {
   const results = join(import.meta.dirname, '../test-results')
   mkdirSync(results, { recursive: true })
   const dir = mkdtempSync(join(results, 'flat-phone-'))
@@ -137,6 +137,36 @@ test('the phone sets the wallet up, pays, answers a site, cancels, and finishes 
     await panel.until(el('done') + '?.dataset.status === "cancelled"', 'cancellation', 90_000)
     expect(await client.getBalance({ address: to })).toBe(parseEther('0.1'))
     expect(await nonce(safe)).toBe(3n)
+
+    // --- new words, made on the phone, twice: from the second time on it can be asked to compare keys
+    const change = async (first: boolean) => {
+      await panel.eval("location.hash = '#/security/change-words'")
+      await panel.until(`${el('change-words-go')} !== null`, 'change of words', 60_000)
+      const key = await panel.eval<string | undefined>(`${el('words-newest')}?.textContent`)
+      expect(key === undefined).toBe(first)
+      await panel.click('change-words-go')
+      const request = await phone.scan()
+      const note = await panel.eval<string | undefined>(`${el('signer-note')}?.textContent`)
+      const short = /0x[0-9a-f]{8}\.\.\.[0-9a-f]{8}/
+      expect(note?.match(short)?.[0]).toBe(key?.match(short)?.[0])
+      await phone.read(phone.sign(request))
+      await phone.closed()
+      await panel.until(`${el('change-words-done')} !== null`, 'words changed', 90_000)
+      expect(await panel.eval(`${el('words-network')}.dataset.state`)).toBe('new')
+      await panel.eval("location.hash = '#/security'")
+      await panel.until(`${el('change-words-done')} === null`, 'back')
+      return key
+    }
+    expect(await change(true)).toBeUndefined()
+    const second = await change(false)
+    expect(second).toMatch(/0x/)
+    // the same phone knows its own words
+    expect(phone.warnings()).not.toContain('which words are newer')
+    // its own key pays as before
+    await pay('0.3')
+    await phone.approve()
+    await panel.until(el('done') + '?.dataset.status === "paid"', 'receipt', 90_000)
+    expect(await client.getBalance({ address: to })).toBe(parseEther('0.4'))
     expect(panel.problems).toEqual([])
   } catch (e) {
     console.error(await opened?.panel.eval('document.body.innerText.slice(0, 1000)').catch(() => 'closed'))

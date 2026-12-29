@@ -19,7 +19,7 @@ import {
 } from '../src/lib/flat-owner'
 import { noManager, voteEnvelope } from '../src/lib/flat-phone'
 import {
-  type Connected, WORDS_CHANGE_REFUSED, WORDS_SETTING, askPhoneWords, makeWords, needsOld, readWords, sendWords, signWords, takeNewWords, takeOldWords, unfinishedWords,
+  type Connected, type WordsNetwork, WORDS_CHANGE_REFUSED, WORDS_SETTING, askPhoneWords, compareKeys, keyShort, makeWords, needsOld, readWords, sendWords, signWords, takeNewWords, takeOldWords, unfinishedWords,
 } from '../src/lib/flat-words'
 import type { Core } from '../src/lib/keylog'
 import { MULTISEND, SAFE_ABI, batchCalls, contractSignature, encodeForCore, execCalldata, safeTx } from '../src/lib/safe'
@@ -64,6 +64,8 @@ async function chain(): Promise<Local> {
   vi.stubEnv('VITE_FLAT_RPC', url)
   return connectFlat(url)
 }
+/** The networks without their keys. */
+const bare = (networks: WordsNetwork[]) => networks.map(({ key: _, ...n }) => n)
 const on = (...locals: Local[]): Connected[] => locals.map(local => ({ chain: local.chain, local }))
 /** `local`, whose next sends go through `send` first; `left` of them. */
 const via = (local: Local, send: (go: Local['send'], ...args: Parameters<Local['send']>) => ReturnType<Local['send']>): Local =>
@@ -139,7 +141,7 @@ describe.skipIf(!built)('new recovery words', () => {
     const guardian = await guard(here, owner, rootOf(oldSeed), 41)
     await here.send(safe, '0x', parseEther('1'))
     const networks = on(here, there)
-    expect((await readWords(env, networks)).networks).toEqual([{ chain: 31337, state: 'old', first: true }, { chain: 31338, state: 'absent', first: true }])
+    expect(bare((await readWords(env, networks)).networks)).toEqual([{ chain: 31337, state: 'old', first: true }, { chain: 31338, state: 'absent', first: true }])
 
     // Not other words, nor what isn't words. Nothing repeats one.
     const read = await readWords(env, networks)
@@ -268,7 +270,7 @@ describe.skipIf(!built)('new recovery words', () => {
     expect(await get(env.db, 'settings', WORDS_SETTING)).not.toHaveProperty('value')
     expect((await stored(env.db))).toMatchObject({ forgot: true })
     const halfway = await readWords(env, on(here, there))
-    expect(halfway.networks).toEqual([{ chain: 31337, state: 'new', first: false }, { chain: 31338, state: 'absent', first: true, ready: true }])
+    expect(bare(halfway.networks)).toEqual([{ chain: 31337, state: 'new', first: false }, { chain: 31338, state: 'absent', first: true, ready: true }])
 
     // Later, from what was signed, without a word typed or anything signed.
     const signed = await b.signed()
@@ -283,7 +285,7 @@ describe.skipIf(!built)('new recovery words', () => {
     await there.client.request({ method: 'evm_increaseTime' as any, params: [7200] as any })
     await there.client.request({ method: 'evm_mine' as any, params: [] as any })
     const again = await readWords(env, on(here, there))
-    expect(again.networks).toEqual([{ chain: 31337, state: 'new', first: false }, { chain: 31338, state: 'absent', first: true }])
+    expect(bare(again.networks)).toEqual([{ chain: 31337, state: 'new', first: false }, { chain: 31338, state: 'absent', first: true }])
     expect(again).toMatchObject({ to: keys.root.public, payment: undefined })
     await expect(takeNewWords(manager, again, old)).rejects.toThrow(WORDS_CHANGE_REFUSED.other)
     await expect(takeOldWords(manager, again, next.text)).rejects.toThrow(WORDS_CHANGE_REFUSED.old)
@@ -310,7 +312,7 @@ describe.skipIf(!built)('new recovery words', () => {
     const next = await change(b, on(half), old)
     expect(next.sent).toEqual([{ chain: 31337, error: 'No connection.' }])
     const ready = await readWords(env, on(local))
-    expect(ready.networks).toEqual([{ chain: 31337, state: 'half', first: false, ready: true }])
+    expect(bare(ready.networks)).toEqual([{ chain: 31337, state: 'half', first: false, ready: true }])
     // the browser still has the old words, and asks for the new ones, as those don't manage it now
     const said = types(env.db, next.text)
     await openManager(env.db, manager, await stored(env.db) as any, (await readWords(env, on(local))).places[0].root)
@@ -319,7 +321,7 @@ describe.skipIf(!built)('new recovery words', () => {
     await local.client.request({ method: 'evm_increaseTime' as any, params: [7200] as any })
     await local.client.request({ method: 'evm_mine' as any, params: [] as any })
     const late = await readWords(env, on(local))
-    expect(late.networks).toEqual([{ chain: 31337, state: 'half', first: false }])
+    expect(bare(late.networks)).toEqual([{ chain: 31337, state: 'half', first: false }])
     expect(needsOld(late)).toBe(false)
     // nothing usable is left to send
     expect(await sendWords(env, on(local), quiet)).toEqual([{ chain: 31337, state: 'half' }])
@@ -328,6 +330,10 @@ describe.skipIf(!built)('new recovery words', () => {
     const keys = keysOf(next.seed)
     expect((await rows(local, owner)).materials).toEqual([keys.root.public, keys.own.public])
     expect((await stored(env.db))).toMatchObject({ forgot: true })
+    // Replaced since, say from another browser, they no longer finish a change that waits here.
+    await change(b, on(local), next.text)
+    const stale = { ...await readWords(env, on(local)), to: keys.root.public }
+    await expect(takeNewWords(manager, stale, next.text)).rejects.toThrow('already replaced on Local Anvil · chain 31337')
   }, 180_000)
 
   it('from a phone may be others than another network has, but never ones that were replaced', async () => {
@@ -337,7 +343,9 @@ describe.skipIf(!built)('new recovery words', () => {
     const papers = [51, 52, 53, 54].map(fill => ({ root: testKey(wasm, 'leanSphincsF', fill), own: paymentKey160(wasm, fill) }))
     const device = paymentKey160(wasm, 60)
     let next = 1
-    exchanges.set(env.db, async ({ request }) => {
+    const notes: (string | undefined)[] = []
+    exchanges.set(env.db, async ({ request, note }) => {
+      notes.push(note)
       const ask = readRequest(request.bytes, '0x') as { kind: string; signer: { material: Hex } }
       const by = papers.find(p => p.root.public === ask.signer.material)!
       const to = papers[next]
@@ -355,7 +363,12 @@ describe.skipIf(!built)('new recovery words', () => {
       expect(await sendWords(env, on(here), quiet)).toEqual([{ chain: 31337, state: 'new' }])
       expect(await materials(here)).toEqual(keys(next))
     }
+    // With the wallet's first words the phone needs nothing to compare. After that both keys are said.
+    const line = 'Local Anvil · chain 31337'
+    expect(notes.splice(0)).toEqual([undefined, undefined, compareKeys(line, keys(1)[0], keys(1)[0])])
     const read = await readWords(env, on(here, there))
+    expect(read.newest).toBe(keys(2)[0])
+    expect(read.networks.map(n => n.key)).toEqual([keys(2)[0], undefined])
     expect(read).toMatchObject({ holder: 'phone', to: keys(2)[0], networks: [{ chain: 31337, state: 'new' }, { chain: 31338, state: 'absent' }] })
 
     // A phone set up again that knows only the first change offers its words: they are older.
@@ -379,9 +392,15 @@ describe.skipIf(!built)('new recovery words', () => {
     expect(await sendWords(env, on(here, there), quiet)).toEqual([{ chain: 31337, state: 'old' }, { chain: 31338, state: 'new' }])
     expect([await materials(here), await materials(there)]).toEqual([keys(2), keys(3)])
     expect(await unfinishedWords(env.db)).toEqual([31337])
-    expect((await readWords(env, on(here, there))).networks).toEqual([{ chain: 31337, state: 'old', first: false }, { chain: 31338, state: 'new', first: false }])
+    expect(bare((await readWords(env, on(here, there))).networks)).toEqual([{ chain: 31337, state: 'old', first: false }, { chain: 31338, state: 'new', first: false }])
     // Found after all, the lost words end it.
-    await askPhoneWords(env, await readWords(env, on(here, there)), 31337)
+    const behind = await readWords(env, on(here, there))
+    expect([behind.newest, ...behind.networks.map(n => n.key)]).toEqual([3, 2, 3].map(n => keys(n)[0]))
+    notes.length = 0
+    await askPhoneWords(env, behind, 31337)
+    expect(notes).toEqual([compareKeys(line, keys(2)[0], keys(3)[0])])
+    expect(notes[0]).toContain(`${keyShort(keys(3)[0])} is your newest words’ key. ${line} still uses ${keyShort(keys(2)[0])}.`)
+    expect(keyShort(`0x1a2b3c4d${'0'.repeat(48)}5e6f7a8b`)).toBe('0x1a2b3c4d...5e6f7a8b')
     expect((await sendWords(env, on(here, there), quiet)).map(n => n.state)).toEqual(['new', 'new'])
     expect([await materials(here), await unfinishedWords(env.db)]).toEqual([keys(3), undefined])
   }, 240_000)

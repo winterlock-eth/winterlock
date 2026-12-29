@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { flatManagerSession } from '../core/flat-manager-client'
 import { flatNetworkName } from '../lib/flat-networks'
 import {
-  type WordsNetwork, type WordsRead, askPhoneWords, connectAll, makeWords, needsOld, readWords, sendWords, signWords, takeNewWords, takeOldWords,
+  type WordsNetwork, type WordsRead, askPhoneWords, connectAll, keyShort, makeWords, needsOld, readWords, sendWords, signWords, takeNewWords, takeOldWords,
   unfinishedWords, watchWords,
 } from '../lib/flat-words'
 import type { Core } from '../lib/keylog'
@@ -27,7 +27,10 @@ export const CHANGE_WORDS_TEXTS = {
   half: 'Finish changing your words',
   lead: 'Your wallet gets 24 new words. After this, the old ones can’t manage it or pay from it.',
   stays: 'Its address, its devices and its guardian stay as they are.',
-  phone: 'Your phone makes the new words and shows them only there. Then it approves each network, one code after another.',
+  phone: 'Your phone makes the new words and shows them only there. Then it approves each network, one code after another. Keep its app open until the last one, or it asks for both sets of words again.',
+  // what a phone that was set up again asks to compare
+  newest: (key: string) => `Your newest words have the key ${key}.`,
+  key: (key: string) => `Its words have the key ${key}.`,
   // a change that isn't finished
   halfLead: (left: string) => `Your new words don’t work on ${left} yet. Your old words still manage your wallet there, so keep both.`,
   halfSecond: (left: string) => `On ${left}, your new words manage your wallet, but your old ones can still pay from it.`,
@@ -36,6 +39,7 @@ export const CHANGE_WORDS_TEXTS = {
   created: 'This sets your wallet up there too, with the new words.',
   // neither the wallet's first words nor the newest: a change to others came in between
   earlier: 'Words from an earlier change manage it here. Only they can be replaced: type them, or your wallet keeps them here.',
+  ready: 'Approved, not sent yet.',
   unread: 'Not read',
   start: 'Start',
   goOn: 'Go on',
@@ -71,14 +75,15 @@ export const CHANGE_WORDS_TEXTS = {
 }
 const T = CHANGE_WORDS_TEXTS
 
-function Network({ n, created, half }: { n: WordsNetwork; created: boolean; half: boolean }) {
+function Network({ n, created, half, keys }: { n: WordsNetwork; created: boolean; half: boolean; keys: boolean }) {
   const done = n.state === 'new'
-  const note = n.error ?? (created && n.state === 'absent' ? T.created : half && n.state === 'old' && !n.first ? T.earlier : undefined)
+  const note = n.error ?? (n.ready ? T.ready : created && n.state === 'absent' ? T.created : half && n.state === 'old' && !n.first ? T.earlier : undefined)
   return (
     <li class="list-row" data-testid="words-network" data-chain={n.chain} data-state={n.state ?? 'unread'}>
       <span class="list-row__main">
         <span class="list-row__title">{flatNetworkName(n.chain)}</span>
         {note && <span class="list-row__meta">{note}</span>}
+        {keys && n.key && <span class="list-row__meta" data-testid="words-key">{T.key(keyShort(n.key))}</span>}
       </span>
       <span class="list-row__side">
         <span class={`state-mark state-mark--${done ? 'protected' : 'pending'}`}>
@@ -91,9 +96,9 @@ function Network({ n, created, half }: { n: WordsNetwork; created: boolean; half
 }
 
 /** The networks, each with its words; `created`: says what the change does where the wallet isn't;
- * `half`: a change isn't finished. */
-const Networks = ({ of, created = false, half = false }: { of: WordsNetwork[]; created?: boolean; half?: boolean }) => (
-  <ul class="list" aria-label={T.networks}>{of.map(n => <Network key={n.chain} n={n} created={created} half={half} />)}</ul>
+ * `half`: a change isn't finished; `keys`: each one's key too. */
+const Networks = ({ of, created = false, half = false, keys = false }: { of: WordsNetwork[]; created?: boolean; half?: boolean; keys?: boolean }) => (
+  <ul class="list" aria-label={T.networks}>{of.map(n => <Network key={n.chain} n={n} created={created} half={half} keys={keys} />)}</ul>
 )
 
 type Act = Pick<ReturnType<typeof useAction>, 'step' | 'started' | 'busy' | 'error'>
@@ -103,13 +108,16 @@ type Act = Pick<ReturnType<typeof useAction>, 'step' | 'started' | 'busy' | 'err
 export function ChangeStart({ read, act, onGo, onAnew }: { read: WordsRead; act: Act; onGo: () => void; onAnew: () => void }) {
   const left = read.networks.filter(n => n.state !== 'new')
   const half = read.to !== undefined
+  // before its first change the phone always knows the words in use
+  const keys = read.holder === 'phone' && (half || read.networks.some(n => n.first === false))
   const second = left.length > 0 && left.every(n => n.state === 'half')
   return (
     <Screen title={half ? T.half : T.title} back={act.busy ? undefined : '/security'} testid="change-words" data={{ half: String(half) }}>
       {half ? <p class="note note--pending" data-testid="words-left">{(second ? T.halfSecond : T.halfLead)(names(left.map(n => n.chain)))}</p> : <p>{T.lead}</p>}
       <p>{T.stays}</p>
       {read.holder === 'phone' && <p>{T.phone}</p>}
-      <Networks of={read.networks} created half={half} />
+      {keys && <p data-testid="words-newest">{T.newest(keyShort(read.newest))}</p>}
+      <Networks of={read.networks} created half={half} keys={keys} />
       <ErrorLine error={act.error} />
       {act.busy ? <Progress step={act.step} started={act.started} /> : (
         <ScreenFoot>
@@ -218,9 +226,15 @@ export default function ChangeWords() {
     if (left.length && left.every(n => n.ready)) return void act.run(send)
     if (read.holder === 'phone') return void act.run(async step => {
       let r = read
-      for (const n of left) if (!n.ready) {
-        step(`Approve ${flatNetworkName(n.chain)} on your phone`)
-        r = await askPhoneWords(env, r, n.chain)
+      try {
+        for (const n of left) if (!n.ready) {
+          step(`Approve ${flatNetworkName(n.chain)} on your phone`)
+          r = await askPhoneWords(env, r, n.chain)
+        }
+      } catch (e) {
+        // what the phone approved before that is kept, and isn't asked for again
+        if (r !== read) await load(step)
+        throw e
       }
       await send(step)
     })

@@ -124,7 +124,7 @@ describe.skipIf(!process.env.RELAYER_DIR || !built)('new recovery words, through
     // Back again, it shows what is missing there: only the first words can sign for it.
     vi.stubEnv(`VITE_FLAT_RPC_${ARBITRUM}`, copies.get(ARBITRUM)!.url)
     const late = await readWords(env, await connectAll(env.db))
-    expect(late.networks).toEqual([{ chain: BASE, state: 'new', first: false }, { chain: ARBITRUM, state: 'absent', first: true }, { chain: SEPOLIA, state: 'new', first: false }])
+    expect(late.networks.map(({ key: _, ...n }) => n)).toEqual([{ chain: BASE, state: 'new', first: false }, { chain: ARBITRUM, state: 'absent', first: true }, { chain: SEPOLIA, state: 'new', first: false }])
     await signWords(env, manager, late, { old: await takeOldWords(manager, late, old), next: await takeNewWords(manager, late, next.words.join(' ')) }, quiet)
     expect((await sendWords(env, await connectAll(env.db), quiet)).map(n => n.state)).toEqual(['new', 'new', 'new'])
     expect(await materials(ARBITRUM, owner)).toEqual(keys)

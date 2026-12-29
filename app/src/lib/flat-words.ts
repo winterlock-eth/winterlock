@@ -68,6 +68,8 @@ export interface WordsNetwork {
   ready?: boolean
   /** Only the wallet's first words can sign for it: its signer isn't there yet, or never changed. */
   first?: boolean
+  /** The key of the words that manage it now; missing where its signer isn't there yet. */
+  key?: Hex
 }
 
 export interface WordsRead {
@@ -80,6 +82,8 @@ export interface WordsRead {
   /** the new keys of a change that isn't finished; `payment` where this browser started it */
   to?: Hex
   payment?: Hex
+  /** the key of the newest words this browser knows of */
+  newest: Hex
 }
 
 /** The signed requests of one network. */
@@ -103,11 +107,20 @@ interface Journal {
   left: number[]
 }
 
+/** A manager's key as the phone shows it (android/rust, `short`), to tell the wallet's own keys apart. */
+export const keyShort = (key: Hex) => `${key.slice(0, 10)}...${key.slice(-8)}`
+
+/** Beside the phone's code where it may not know the words in use, and then shows two keys to compare. */
+export const compareKeys = (network: string, its: Hex, newest: Hex) => its === newest
+  ? `If your phone asks you to compare keys: ${keyShort(its)} is the newest that your wallet uses. Go on only if you wrote down the phone’s own words after those.`
+  : `If your phone asks you to compare keys: ${keyShort(newest)} is your newest words’ key. ${network} still uses ${keyShort(its)}.`
+
 export const WORDS_CHANGE_REFUSED = {
   setup: 'Confirm the wallet setup first.',
   old: 'These words don’t manage your wallet. Type the ones you are replacing, in order.',
   same: 'These are the words you are replacing.',
   other: 'These aren’t the new words that your wallet uses on its other networks.',
+  typed: (networks: string) => `These words were already replaced on ${networks}. Make other new words instead.`,
   replaced: (networks: string) => `Your phone used words that were already replaced on ${networks}. Nothing was sent. Set the phone up with your newest words, or let it make new ones.`,
   nothing: 'No network is left to change.',
 }
@@ -200,11 +213,12 @@ export async function readWords(env: Env, networks: Connected[], fresh = false):
   const { to, payment } = fresh ? {} as Partial<Journal> : j ?? { to: differ ? latest.root.manager : undefined, payment: undefined }
   return {
     genesis: k.manager, safe: places[0].safe, ...(k.holder ? { holder: k.holder } : {}), places, to, payment,
+    newest: j?.to ?? latest.root.manager,
     networks: read.map(r => {
       if (!('place' in r)) return r
       const state = stateOf(r.place, to, payment)
       const part = fresh ? undefined : j?.parts.find(p => p.chain === r.chain)
-      return { chain: r.chain, state, first: r.place.changes === 0n, ...(state !== 'new' && part && usable(part, r.place, state, r.time) ? { ready: true } : {}) }
+      return { chain: r.chain, state, first: r.place.changes === 0n, ...(r.place.there ? { key: r.place.root.manager } : {}), ...(state !== 'new' && part && usable(part, r.place, state, r.time) ? { ready: true } : {}) }
     }),
   }
 }
@@ -225,7 +239,10 @@ export async function takeOldWords(manager: Core, read: WordsRead, text: string)
 /** The seed of the new words, typed again for a change that isn't finished. */
 export async function takeNewWords(manager: Core, read: WordsRead, text: string): Promise<Uint8Array> {
   const seed = await typedSeed(manager, text)
-  if (await managerOf(manager, seed) !== read.to) throw new Refused(WORDS_CHANGE_REFUSED.other)
+  const to = await managerOf(manager, seed)
+  if (to !== read.to) throw new Refused(WORDS_CHANGE_REFUSED.other)
+  const on = await replacedOn(read, to)
+  if (on.length) throw new Refused(WORDS_CHANGE_REFUSED.typed(on.map(flatNetworkName).join(' and ')))
   return seed
 }
 
@@ -317,7 +334,8 @@ export async function askPhoneWords(env: Env, read: WordsRead, chain: number): P
   const common = { chain, genesis: read.genesis, plan: root.plan, stamp: root.stamp, signer: { profile: 'leanSphincsF', material: root.manager }, deadline } as const
   const reply = await askPhone(env, signerRequest(state === 'half'
     ? { ...common, kind: 'grant', holder: 'words', profile: 'leanSphincs160', material: zeroHash, row: WORDS_ROW, head: wordsHead, retire: false, scope: safe, rights: TEAM_RIGHTS }
-    : { ...common, kind: 'rotate', head, profile: 'leanSphincsF', words: wordsHead, safe }))
+    : { ...common, kind: 'rotate', head, profile: 'leanSphincsF', words: wordsHead, safe }), undefined,
+  root.manager === read.genesis ? undefined : compareKeys(flatNetworkName(chain), root.manager, read.newest))
   const proofs = reply.proofs.map(p => p.proof)
   const [to, payment] = [state === 'half' ? root.manager : reply.material!, reply.words!]
   if (to !== read.to) {
@@ -329,7 +347,7 @@ export async function askPhoneWords(env: Env, read: WordsRead, chain: number): P
     chain, from: root.manager, head: head.digest, wordsHead: wordsHead.digest, deadline: String(deadline),
     ...(change ? { change: { grant: change[0], possession: change[1] } } : {}), words: { grant: words[0], possession: words[1] },
   }]))
-  return { ...read, to, payment }
+  return { ...read, to, payment, newest: to }
 }
 
 /** Seals new signed requests, beside those of the same change that are still here. */
