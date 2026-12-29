@@ -170,9 +170,9 @@ Measured locally with Forge 1.9.0 under the Prague rules, the first five rows on
 | The verifier alone, warm (the bound in upstream's test is 81,200) | 80,832 to 80,865 |
 | Calldata of the 6,812 proof bytes at 4 and 16 gas per byte | 108,500 to 108,728 |
 | The same bytes at EIP-7623's floor of 10 and 40 gas per byte | 271,250 to 271,820 |
-| A Safe 1.5.0 payment, `execTransaction` as one transaction | 347,818 |
-| A Safe 1.4.1 payment, `execTransaction` as one transaction | 350,915 |
-| `edit` that installs the credential, with the manager's grant and the proof of possession | 627,497 and 627,565 |
+| A Safe 1.5.0 payment, `execTransaction` as one transaction | 347,798 |
+| A Safe 1.4.1 payment, `execTransaction` as one transaction | 350,622 |
+| `edit` that installs the credential, with the manager's grant and the proof of possession | 627,034 and 627,088 |
 
 The first three rows are execution only, measured inside a contract frame: the first two over six signatures, the third over four. The payment sends 1 wei to an address that has no balance. These are local numbers. They say nothing about fees on a public network, and Glamsterdam prices calldata and state differently: upstream's README gives a calldata floor of 469,912 gas after Glamsterdam, which takes in the execution gas.
 

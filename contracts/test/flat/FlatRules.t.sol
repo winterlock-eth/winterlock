@@ -372,6 +372,14 @@ contract FlatRulesTest is SignerFixture {
         assertFalse(this.check(3, Profiles.d6Key(0, SEED), 0, 4, proof));
     }
 
+    /// Nor is one with bits below its 24 bytes, whatever the verifier answers.
+    function test_a_root_with_low_bits_is_no_tree() public {
+        bytes32 low = bytes32(uint256(ROOT) | 1);
+        vm.mockCall(Profiles.d6().dependency, bytes(""), abi.encode(low));
+        bytes memory proof = bytes.concat(low, bytes32(uint256(SEED)), new bytes(1176 + 24 * 4));
+        assertFalse(this.check(3, Profiles.d6Key(low, SEED), 0, 4, proof));
+    }
+
     /// The word that a failed call leaves in memory is the caller's own input or an old value: it is no answer.
     function test_a_failed_or_odd_answer_is_a_refusal() public {
         address f = Profiles.leanSphincsF().dependency;
