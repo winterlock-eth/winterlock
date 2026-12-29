@@ -19,7 +19,7 @@ import {LeanSphincs160Profile} from "../../src/flat/LeanSphincs160Profile.sol";
 import {LeanSphincs160Deployment} from "../../script/DeployLeanSphincs160.s.sol";
 import {DirectOwner} from "./DirectOwner.sol";
 
-/// The four built-in profiles are served from code, and a member's creation code
+/// The three built-in profiles are served from code, and a member's creation code
 /// names the implementation's runtime by its hash.
 contract FlatBuiltinTest is Test {
     using Profiles for Profile;
@@ -59,16 +59,16 @@ contract FlatBuiltinTest is Test {
     function test_constants_match_the_build_and_the_manifest() public view {
         string memory manifest = vm.readFile("flat-owner.json");
         Profile memory f = Profiles.leanSphincsF();
-        Profile memory original = Profiles.leanSphincsOriginal();
+        Profile memory original = Deployment.originalProfile(); // in the manifest, not built in
         Profile memory d6 = Profiles.d6();
         matchManifest(manifest, "leanSphincsF", f, Profiles.LEAN_SPHINCS_F);
-        matchManifest(manifest, "leanSphincsOriginal", original, Profiles.LEAN_SPHINCS_ORIGINAL);
+        matchManifest(manifest, "leanSphincsOriginal", original, original.id());
+        assertEq(Profiles.builtin(original.id()), 0);
         matchManifest(manifest, "d6", d6, Profiles.D6);
         matchContracts(manifest, f, "LeanSphincsProfile", "LeanSphincsFVerifier");
         matchContracts(manifest, original, "LeanSphincsOriginalProfile", "LeanSphincsAsm");
         matchContracts(manifest, d6, "D6Profile", "WotsVerifierD6");
         assertEq(keccak256(abi.encode(f)), keccak256(abi.encode(Deployment.initialProfile())));
-        assertEq(keccak256(abi.encode(original)), keccak256(abi.encode(Deployment.originalProfile())));
         assertEq(keccak256(abi.encode(d6)), keccak256(abi.encode(Deployment.treeProfile())));
         // The experimental type has a listing of its own (LeanSphincs160Deployment.t.sol checks it).
         Profile memory l160 = Profiles.leanSphincs160();
@@ -88,9 +88,8 @@ contract FlatBuiltinTest is Test {
     }
 
     function test_builtin_codes_round_trip() public pure {
-        bytes32[4] memory ids =
-            [Profiles.LEAN_SPHINCS_F, Profiles.LEAN_SPHINCS_ORIGINAL, Profiles.D6, Profiles.LEAN_SPHINCS_160];
-        for (uint8 code = 1; code <= 4; ++code) {
+        bytes32[3] memory ids = [Profiles.LEAN_SPHINCS_F, Profiles.LEAN_SPHINCS_160, Profiles.D6];
+        for (uint8 code = 1; code <= 3; ++code) {
             bytes32 id = ids[code - 1];
             assertEq(Profiles.builtin(id), code);
             assertEq(Profiles.builtinId(code), id);
@@ -121,9 +120,9 @@ contract FlatBuiltinTest is Test {
         (, bytes32[] memory writes) = vm.accesses(address(member));
         assertEq(written(address(member)), 1);
         for (uint256 i; i < writes.length; ++i) {
-            assertEq(writes[i], 0, "only the creation time");
+            assertEq(writes[i], 0, "only the word of the creation time and the count");
         }
-        assertEq(vm.load(address(member), 0), bytes32(uint256(block.timestamp) << 64));
+        assertEq(vm.load(address(member), 0), bytes32(uint256(1) << 136 | uint256(block.timestamp) << 64));
         assertTrue(member.active(Profiles.LEAN_SPHINCS_F));
         assertEq(keccak256(abi.encode(member.profileOf(Profiles.LEAN_SPHINCS_F))), keccak256(abi.encode(b)));
     }

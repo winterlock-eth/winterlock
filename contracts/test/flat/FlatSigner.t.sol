@@ -155,8 +155,8 @@ contract FlatSignerEventsTest is SignerFixture {
         assertEq(owner.rowAt(0).key.material, material("words"));
     }
 
-    /// A key of any other type is logged with the adapter that its descriptor names.
-    function test_a_configured_type_names_its_adapter() public {
+    /// A key of any other type is logged with the end of its profile's ID.
+    function test_a_configured_type_names_its_id() public {
         Profile memory p = Profiles.leanSphincsF();
         address adapter = address(0xADA);
         vm.etch(adapter, hex"00");
@@ -169,11 +169,11 @@ contract FlatSignerEventsTest is SignerFixture {
         install(DEVICE, k, "ignored");
         Vm.Log[] memory logs = signers();
         assertEq(logs.length, 1);
-        check(logs[0], ADDED, address(owner), "other", adapter, 8);
+        check(logs[0], ADDED, address(owner), "other", address(uint160(uint256(id))), 8);
         remove(DEVICE);
         logs = signers();
         assertEq(logs.length, 1);
-        check(logs[0], REMOVED, address(owner), "other", adapter, 8);
+        check(logs[0], REMOVED, address(owner), "other", address(uint160(uint256(id))), 8);
     }
 
     /// A retired group and a reset end rows without an event for each. The logs alone never prove a live key.
@@ -211,6 +211,34 @@ contract FlatSignerEventsTest is SignerFixture {
         bytes memory elsewhere = sign160("someone else", other.editDigest(0, 5, k, true, DEADLINE));
         vm.expectRevert(FlatOwner.InvalidProof.selector);
         owner.edit(0, 5, k, grant, elsewhere, 0);
+    }
+
+    /// The manager of a real member admits a key type of its own: the genuine adapter with a verifier that accepts
+    /// everything. It can then list a key it does not have, but the event does not name the genuine type.
+    function test_a_look_alike_type_does_not_name_the_genuine_adapter() public {
+        address yes = address(0x1E5);
+        vm.etch(yes, hex"60015f5260205ff3"); // returns the word 1 for any call
+        Profile memory p = Profiles.leanSphincs160();
+        Profile memory fake = Profile(p.adapter, p.runtime, yes, yes.codehash, 0, false);
+        bytes32 id = Profiles.id(fake);
+        owner.configure(0, fake, true, signed(standIn(MANAGER, owner.configureDigest(0, id, true, DEADLINE))), 0);
+        FlatOwner.Key memory k = FlatOwner.Key(id, material("victim"), address(0), 0, 0, 3);
+        bytes memory anything = bytes.concat(pk("victim"), new bytes(6772));
+        vm.recordLogs();
+        owner.edit(0, 7, k, signed(standIn(MANAGER, owner.editDigest(0, 7, k, false, DEADLINE))), anything, 0);
+        check(signers()[0], ADDED, address(owner), material("victim"), address(uint160(uint256(id))), 3);
+        assertNotEq(address(uint160(uint256(id))), p.adapter);
+        assertEq(owner.rowAt(7).key.profile, id);
+    }
+
+    /// A one-time key signs nothing at its installation, so a manager can name any material in one.
+    function test_a_one_time_key_is_listed_without_its_signature() public {
+        Profile memory d6 = Profiles.d6();
+        owner.configure(0, d6, true, signed(standIn(MANAGER, owner.configureDigest(0, Profiles.D6, true, DEADLINE))), 0);
+        FlatOwner.Key memory k = FlatOwner.Key(Profiles.D6, material("victim"), address(777), 0, 3, 8);
+        vm.recordLogs();
+        owner.edit(0, 7, k, signed(standIn(MANAGER, owner.editDigest(0, 7, k, false, DEADLINE))), "", 0);
+        check(signers()[0], ADDED, address(owner), material("victim"), d6.adapter, 8);
     }
 
     /// leanSPHINCS:160-v1 is admitted from creation without a stored word, can be retired for good, and has to be
@@ -262,7 +290,7 @@ contract OldSafe {
     }
 }
 
-/// Any contract that asks a member, such as a guard with a co-signer or a verification helper.
+/// Any contract that asks a member, such as a verification helper.
 contract Reader {
     function ask(FlatSafeOwner owner, bytes32 digest, bytes calldata envelope) external view returns (bytes4) {
         return owner.isValidSignature(digest, envelope);
@@ -270,6 +298,24 @@ contract Reader {
 
     function ask(FlatSafeOwner owner, bytes calldata data, bytes calldata envelope) external view returns (bytes4) {
         return owner.isValidSignature(data, envelope);
+    }
+}
+
+/// A contract wallet that hands the hash it is asked about to its signer unchanged.
+contract ForwardingWallet {
+    FlatSafeOwner immutable signer;
+
+    constructor(FlatSafeOwner s) {
+        signer = s;
+    }
+
+    function isValidSignature(bytes32 digest, bytes calldata signature) external view returns (bytes4) {
+        return signer.isValidSignature(digest, signature);
+    }
+
+    function isValidSignature(bytes calldata data, bytes calldata signature) external view returns (bytes4) {
+        signer.isValidSignature(keccak256(data), signature);
+        return msg.sig;
     }
 }
 
@@ -326,6 +372,39 @@ abstract contract FlatSignerOutsideTest is SignerFixture {
         return SafeHarness.pack(sigs);
     }
 
+    /// A read from outside the chain, as a node makes it for an eth_call without a sender.
+    function outside(bytes32 digest, bytes memory vote) internal returns (bytes4) {
+        vm.prank(address(0));
+        return owner.isValidSignature(digest, vote);
+    }
+
+    /// The member and a contract wallet whose signer is the member own one Safe. The member's vote is one vote.
+    function test_one_vote_does_not_fill_two_owner_slots() public {
+        address wallet = address(new ForwardingWallet(owner));
+        address[] memory members = new address[](2);
+        members[0] = address(owner);
+        members[1] = wallet;
+        ISafe shared = SafeHarness.createSafe(SafeHarness.deployRelease(version()), members, 2, 3);
+        vm.deal(address(shared), 1 ether);
+        install(DEVICE + 2, payer("phone", address(shared)), "phone");
+        SafeTx memory t = SafeHarness.transfer(RECIPIENT, 1, 0);
+        bytes memory vote = envelope(DEVICE + 2, shared, t);
+        assertEq(outside(shared.hash(t), vote), MAGIC);
+        OwnerSignature memory first = SafeHarness.contractSig(address(owner), vote);
+        OwnerSignature memory second = SafeHarness.contractSig(wallet, vote);
+        bytes memory both = SafeHarness.pack(first, second);
+        vm.expectRevert();
+        shared.exec(t, both);
+        assertEq(RECIPIENT.balance, 0);
+        // With the wallet's own approval on chain in place of the second slot, the same vote pays.
+        bytes32 digest = shared.hash(t);
+        vm.prank(wallet);
+        shared.approveHash(digest);
+        second = OwnerSignature(wallet, false, abi.encodePacked(abi.encode(wallet, 0), uint8(1)));
+        assertTrue(shared.exec(t, SafeHarness.pack(first, second)));
+        assertEq(RECIPIENT.balance, 1);
+    }
+
     function test_the_same_bytes_confirm_outside_and_execute_inside() public {
         SafeTx memory t = SafeHarness.transfer(RECIPIENT, 1, 0);
         bytes memory vote = envelope(DEVICE, safe, t);
@@ -335,7 +414,10 @@ abstract contract FlatSignerOutsideTest is SignerFixture {
         assertEq(owner.isValidSignature(digest, vote), MAGIC);
         vm.prank(address(0));
         assertEq(owner.isValidSignature(data, vote), LEGACY);
-        assertEq(new Reader().ask(owner, digest, vote), MAGIC);
+        assertEq(outside(digest, vote), MAGIC);
+        Reader reader = new Reader();
+        vm.expectRevert(FlatOwner.InvalidProof.selector);
+        reader.ask(owner, digest, vote);
 
         assertTrue(safe.exec(t, pack(vote)));
         assertEq(RECIPIENT.balance, 1);
@@ -390,6 +472,7 @@ abstract contract FlatSignerOutsideTest is SignerFixture {
         safe.exec(t, pack(foreign));
         vm.expectRevert();
         other.exec(t, pack(vote));
+        vm.prank(address(0));
         vm.expectRevert(FlatOwner.InvalidProof.selector);
         owner.isValidSignature(digest, foreign);
         // The bytes of one vote with the other Safe's address in place.
@@ -398,9 +481,11 @@ abstract contract FlatSignerOutsideTest is SignerFixture {
         assembly ("memory-safe") {
             mstore(add(renamed, 96), name)
         }
+        vm.prank(address(0));
         vm.expectRevert(FlatOwner.InvalidProof.selector);
         owner.isValidSignature(digest, renamed);
         digest = other.hash(t);
+        vm.prank(address(0));
         vm.expectRevert(FlatOwner.Forbidden.selector);
         owner.isValidSignature(digest, renamed);
         // A Safe is not fooled by a wrong name for its own transaction either.
@@ -413,14 +498,68 @@ abstract contract FlatSignerOutsideTest is SignerFixture {
         SafeTx memory t = SafeHarness.transfer(RECIPIENT, 1, 0);
         bytes memory vote = envelope(DEVICE, safe, t);
         bytes32 digest = safe.hash(t);
-        assertEq(owner.isValidSignature(digest, vote), MAGIC);
+        assertEq(outside(digest, vote), MAGIC);
         remove(DEVICE);
+        vm.prank(address(0));
         vm.expectRevert(FlatOwner.Forbidden.selector);
         owner.isValidSignature(digest, vote);
         // The same key again is another registration: the old vote stays dead.
         install(DEVICE, payer("phone", address(safe)), "phone");
+        vm.prank(address(0));
         vm.expectRevert(FlatOwner.InvalidProof.selector);
         owner.isValidSignature(digest, vote);
+    }
+
+    uint128 constant WORDS = 3 << 64;
+
+    function pays(uint128 row, string memory name) internal returns (bool) {
+        SafeTx memory t = SafeHarness.transfer(RECIPIENT, 1, safe.nonce());
+        bytes memory proof =
+            sign160(name, owner.approvalDigest(FlatOwner.Vote(row, address(safe), safe.hash(t), false, t.nonce, 0)));
+        bytes memory vote = bytes.concat(
+            abi.encode(row, uint8(0), address(safe)), SafeHarness.words(t), abi.encode(proof.length), proof
+        );
+        (bool ok,) = address(safe).call(SafeHarness.execCalldata(t, pack(vote)));
+        return ok;
+    }
+
+    /// The words give the manager's key and a payment key in a row of its own. New words replace the manager's row
+    /// first. The second edit is signed by the new manager under the stamp that the first one gives.
+    function test_new_words_replace_the_manager_and_the_words_payment_key() public {
+        FlatOwner.Key memory oldPay = payer("old words", address(safe));
+        install(WORDS, oldPay, "old words");
+        assertTrue(pays(WORDS, "old words"));
+
+        bytes32 next = "new words: manager";
+        FlatOwner.Key memory root = FlatOwner.Key(F, next, address(0), 0, 0, 3);
+        FlatOwner.Key memory pay = payer("new words", address(safe));
+        FlatOwner.Signed memory grant = signed(standIn(MANAGER, owner.editDigest(0, 0, root, false, DEADLINE)));
+        bytes memory accept = standIn(next, owner.editDigest(0, 0, root, true, DEADLINE));
+        FlatOwner.Signed memory byOld = signed(standIn(MANAGER, owner.editDigest(0, WORDS, pay, false, DEADLINE)));
+        bytes memory possessionOld = sign160("new words", owner.editDigest(0, WORDS, pay, true, DEADLINE));
+
+        // The stamp follows from the statement alone, not from the block, so the second edit is signed in advance.
+        uint256 before = vm.snapshotState();
+        owner.edit(0, 0, root, grant, accept, 0);
+        bytes32 stamp = owner.rowAt(0).stamp;
+        FlatOwner.Signed memory byNew = signed(standIn(next, owner.editDigest(0, WORDS, pay, false, DEADLINE)));
+        bytes memory possession = sign160("new words", owner.editDigest(0, WORDS, pay, true, DEADLINE));
+        vm.revertToState(before);
+        vm.warp(block.timestamp + 5 minutes);
+
+        // Anyone can send the first edit alone. The old words then still pay, and only the new manager's
+        // signature can end that: one by the old manager has died with its row.
+        vm.prank(address(0xBAD));
+        owner.edit(0, 0, root, grant, accept, 0);
+        assertEq(owner.rowAt(0).stamp, stamp);
+        assertTrue(pays(WORDS, "old words"));
+        vm.expectRevert(FlatOwner.InvalidProof.selector);
+        owner.edit(0, WORDS, pay, byOld, possessionOld, 0);
+        owner.edit(0, WORDS, pay, byNew, possession, 0);
+        assertFalse(pays(WORDS, "old words"));
+        assertTrue(pays(WORDS, "new words"));
+        // The device paid through all of it.
+        assertTrue(pays(DEVICE, "phone"));
     }
 
     function test_messages() public {
@@ -447,8 +586,8 @@ abstract contract FlatSignerOutsideTest is SignerFixture {
         safe.exec(t, pack(vote));
     }
 
-    /// The legacy method answers a Safe of 1.4 or later and a read from outside the chain. An older Safe would
-    /// take a transaction approval for a signature of the 66 raw bytes, also when the envelope names another Safe.
+    /// The legacy method answers for a Safe of 1.4 or later, also to a read from outside the chain. An older Safe
+    /// would take a transaction approval for a signature of the 66 raw bytes.
     function test_the_legacy_method_refuses_old_safes_and_other_contracts() public {
         SafeTx memory t = SafeHarness.transfer(RECIPIENT, 1, 0);
         bytes memory vote = envelope(DEVICE, safe, t);
@@ -462,6 +601,12 @@ abstract contract FlatSignerOutsideTest is SignerFixture {
         vm.prank(address(0));
         vm.expectRevert(FlatOwner.InvalidProof.selector);
         owner.isValidSignature(bytes.concat(data, hex"00"), vote);
+        // The same question about a Safe that says it is older, or that does not exist yet: it could never pay.
+        vm.mockCall(address(safe), abi.encodeWithSignature("VERSION()"), abi.encode("1.3.0"));
+        vm.prank(address(0));
+        vm.expectRevert(FlatOwner.InvalidProof.selector);
+        owner.isValidSignature(data, vote);
+        vm.clearMockedCalls();
     }
 
     function test_an_address_with_other_bits_is_refused() public {
@@ -469,7 +614,8 @@ abstract contract FlatSignerOutsideTest is SignerFixture {
         bytes memory vote = envelope(DEVICE, safe, t);
         bytes32 digest = safe.hash(t);
         vote[64] = 0x01;
-        vm.expectRevert();
+        vm.prank(address(0));
+        vm.expectRevert(bytes(""));
         owner.isValidSignature(digest, vote);
     }
 }

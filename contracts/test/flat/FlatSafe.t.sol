@@ -93,7 +93,8 @@ abstract contract FlatMigrationFixture is Test {
     function deviceEnvelope(SafeTx memory t) internal view returns (bytes memory) {
         FlatOwner.Vote memory v = FlatOwner.Vote(DEVICE, address(safe), safe.hash(t), false, t.nonce, 0);
         bytes memory sig = StatelessSignerF.sign(key("device"), owner.approvalDigest(v));
-        return bytes.concat(abi.encode(DEVICE, uint8(0), address(safe)), SafeHarness.words(t), abi.encode(sig.length), sig);
+        return
+            bytes.concat(abi.encode(DEVICE, uint8(0), address(safe)), SafeHarness.words(t), abi.encode(sig.length), sig);
     }
 
     function migrateManager(StatelessKey memory manager, Profile memory next)
@@ -176,8 +177,9 @@ abstract contract FlatMigrationFixture is Test {
         );
         FlatOwner.Vote memory v = FlatOwner.Vote(DEVICE, address(safe), safe.hash(t), false, t.nonce, 0);
         bytes memory sig = StatelessSigner.sign(device, owner.approvalDigest(v));
-        bytes memory envelope =
-            bytes.concat(abi.encode(DEVICE, uint8(0), address(safe)), SafeHarness.words(t), abi.encode(sig.length), sig);
+        bytes memory envelope = bytes.concat(
+            abi.encode(DEVICE, uint8(0), address(safe)), SafeHarness.words(t), abi.encode(sig.length), sig
+        );
         assertTrue(safe.exec(t, pack(envelope)));
         assertEq(RECIPIENT.balance, beforeBalance + 1);
         assertEq(safe.nonce(), 1);
@@ -250,7 +252,8 @@ abstract contract FlatSafeTest is FlatMigrationFixture {
         FlatOwner.Vote memory v = FlatOwner.Vote(TREE, address(safe), safe.hash(t), false, t.nonce, which);
         bytes memory sig = WotsSigner.sign(tree.p, tree.seed, tree.skSeed, index, owner.approvalDigest(v));
         bytes memory proof = bytes.concat(abi.encode(tree.root, tree.seed), sig, WotsTree.path(tree, index));
-        return bytes.concat(abi.encode(TREE, which, address(safe)), SafeHarness.words(t), abi.encode(proof.length), proof);
+        return
+            bytes.concat(abi.encode(TREE, which, address(safe)), SafeHarness.words(t), abi.encode(proof.length), proof);
     }
 
     function switchToClaims() private returns (FrameFixture checker) {
@@ -287,8 +290,9 @@ abstract contract FlatSafeTest is FlatMigrationFixture {
         bytes32 txHash = safe.hash(t);
         FlatOwner.Row memory live = owner.rowAt(DEVICE);
         bytes memory marker = abi.encode(owner.planHash(), DEVICE, live.stamp, address(safe), txHash, t.nonce);
-        bytes memory envelope =
-            bytes.concat(abi.encode(DEVICE, uint8(0), address(safe)), SafeHarness.words(t), abi.encode(marker.length), marker);
+        bytes memory envelope = bytes.concat(
+            abi.encode(DEVICE, uint8(0), address(safe)), SafeHarness.words(t), abi.encode(marker.length), marker
+        );
         bytes memory bundle = pack(envelope);
         vm.expectRevert();
         safe.exec(t, bundle);

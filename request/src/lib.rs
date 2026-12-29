@@ -69,7 +69,7 @@ const NONE: Address = [0; 20];
 // Fixed by contracts/flat-owner.json. The tests compare these pins with it.
 const DEPLOYER: Address = h20("4e59b44847b379578588920cA78FbF26c0B4956C");
 const SALT: Word = h32("810ebd654e6438d559a8c4ea2546fdc404b6982523aede8db34466b18120ee2e");
-const PREFIX_HASH: Word = h32("1c4a093f4a1d562b1814a7b015edaa5cd845cfd6b1c38eff6b0085f54de945f8");
+const PREFIX_HASH: Word = h32("361894e0259b32d00d9a4cde09795717a8f4e56672331aed62f0ecce8034ca7e");
 const MANIFEST: &str = include_str!("../../contracts/flat-owner.json");
 
 pub type Refusal = &'static str;
@@ -340,8 +340,11 @@ impl<'a> Reader<'a> {
     }
 }
 
-const fn supported(chain: u64) -> bool {
-    matches!(chain, 11_155_111 | 421_614 | 84_532) || local(chain)
+/// The networks of every wallet: Sepolia, Arbitrum Sepolia and Base Sepolia.
+pub const NETWORKS: [u64; 3] = [11_155_111, 421_614, 84_532];
+
+fn supported(chain: u64) -> bool {
+    NETWORKS.contains(&chain) || local(chain)
 }
 
 const fn local(chain: u64) -> bool {

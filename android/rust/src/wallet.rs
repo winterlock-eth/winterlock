@@ -16,7 +16,7 @@
 use crate::{
     InputError, checksummed,
     companion_transfer::{TransferReview, transfer},
-    request::{Body, By, Content, Grant, Holder, MAX_REMOVED, Management, Profile, Request, device_row, member, pays_own_safe, solo_safe},
+    request::{Authority, Body, By, Content, Grant, Holder, MAX_REMOVED, Management, NETWORKS, Profile, Request, device_row, member, pays_own_safe, solo_safe},
 };
 use std::sync::{Arc, OnceLock};
 use winterlock_core::{
@@ -391,7 +391,7 @@ impl Wallet {
         Err(refuse(if self.words(&typed).is_some() {
             "This network uses this wallet's other recovery words. Scan the request again and use those."
         } else {
-            "These words belong to a different wallet."
+            "These words belong to a different wallet. Check your paper and scan the request again."
         }))
     }
 
@@ -418,6 +418,9 @@ pub struct Manager {
     /// The seed of the words' own payment key. Few requests need that key, so it is made on demand.
     seed: [u8; 32],
     pays: OnceLock<leansphincs160::Key>,
+    /// The app just made these words and checked the written copy. Nobody typed them as words that
+    /// the wallet has.
+    made: bool,
 }
 
 impl Drop for Manager {
@@ -428,10 +431,26 @@ impl Drop for Manager {
 
 #[uniffi::export]
 impl Manager {
-    /// From the entropy of 24 or 12 words.
+    /// From the entropy of 24 or 12 words that someone typed or scanned.
     #[uniffi::constructor]
     pub fn new(words: Vec<u8>) -> Result<Arc<Self>> {
-        let words = Secret(words);
+        Self::derive(Secret(words), false)
+    }
+
+    /// From words that the app just made, once their written copy is checked.
+    #[uniffi::constructor]
+    pub fn made(words: Vec<u8>) -> Result<Arc<Self>> {
+        Self::derive(Secret(words), true)
+    }
+
+    /// Whether a request names the key of these words as its signer.
+    pub fn signs(&self, request: Vec<u8>, now: u64) -> bool {
+        matches!(Request::parse(&request, Some(now)), Ok(Request { body: Body::Management { by, .. }, .. }) if by.key == self.public_key())
+    }
+}
+
+impl Manager {
+    fn derive(words: Secret, made: bool) -> Result<Arc<Self>> {
         let failed = |e: winterlock_core::Error| refuse(&e.to_string());
         let master = if let Ok(seed) = words.0.as_slice().try_into() {
             slip28::phrase_master(seed)
@@ -442,11 +461,9 @@ impl Manager {
         }
         .map_err(failed)?;
         let key = slip28::manager_key(&master, 0, 0).map_err(failed)?;
-        Ok(Arc::new(Self { key, seed: slip28::leansphincs160_seed(&master, 0, 0), pays: OnceLock::new() }))
+        Ok(Arc::new(Self { key, seed: slip28::leansphincs160_seed(&master, 0, 0), pays: OnceLock::new(), made }))
     }
-}
 
-impl Manager {
     fn public_key(&self) -> Word {
         self.key.public_key()
     }
@@ -603,11 +620,21 @@ fn open(state: Secret, request: &[u8], now: u64) -> Result<(Wallet, Request)> {
             return Err(refuse("This request is for a device without this wallet's recovery words."));
         }
         (None, Body::Management { by, action, .. }) => {
-            if by.profile != Profile::LeanSphincsF || w.words(&by.key).is_none() {
+            if by.profile != Profile::LeanSphincsF {
                 return Err(refuse("This request is for a different manager key."));
             }
             if r.genesis != w.genesis && !w.unused() {
                 return Err(refuse(OTHER_WALLET));
+            }
+            if w.words(&by.key).is_none() {
+                // A phone set up again during a change of words knows one set only. The words that
+                // it doesn't know are older, unless it was set up with the wallet's first ones.
+                if w.newest()? == r.genesis {
+                    return Err(refuse("This network uses newer recovery words than this phone. Set the phone up with the wallet's newest words."));
+                }
+                if !matches!(action, Management::Rotate { .. }) {
+                    return Err(refuse("This network uses recovery words that this phone doesn't know. Finish the change of words there first."));
+                }
             }
             if matches!(action, Management::Rotate { profile, .. } if *profile != Profile::LeanSphincsF) {
                 return Err(refuse("This phone can't make a key of that type."));
@@ -650,12 +677,6 @@ pub fn guardian_create(fresh: Vec<u8>) -> Result<Vec<u8>> {
 #[uniffi::export]
 pub fn wallet_check(state: Vec<u8>) -> Result<()> {
     Wallet::decode(&Secret(state).0).map(|_| ())
-}
-
-/// Whether the typed words are this wallet's: the current ones, or ones it had before a change.
-#[uniffi::export]
-pub fn wallet_unlocks(state: Vec<u8>, manager: Arc<Manager>) -> Result<bool> {
-    Ok(Wallet::decode(&Secret(state).0)?.words(&manager.public_key()).is_some())
 }
 
 /// The public code that starts a pairing. It grants nothing. A wallet's names its first manager
@@ -771,20 +792,30 @@ pub fn wallet_reserve(
             made = Some(w.keys[at].key.public);
         }
         Management::Rotate { .. } => {
-            let next = next.as_ref().ok_or_else(|| refuse(NEEDS_NEXT))?.public_key();
+            let next = next.as_ref().ok_or_else(|| refuse(NEEDS_NEXT))?;
+            let (next, next_words_made) = (next.public_key(), next.made);
             let newest = w.newest()?;
-            if by.key == newest {
-                // New words. Their key is stored before anything is signed.
-                if next == w.genesis || w.words(&next).is_some() {
-                    return Err(refuse("The new words must differ from every set this wallet has had."));
-                }
-                if w.managers.len() == MAX_MANAGERS {
-                    return Err(refuse("This phone can't keep more sets of words for one wallet. Set it up again with the current words."));
-                }
-                w.managers.push(Words::new(next));
-            } else if next != newest {
-                // Another network, or a retry: every network moves to the same newest words.
+            // Another network, or a retry, moves to the same newest words. Otherwise these are new
+            // ones, and their key is stored before anything is signed. Newer words than the ones
+            // that were made before take their place on every network, but only if the app just
+            // made them: typed ones may be another wallet's.
+            let new = by.key == newest || next != newest;
+            if new && by.key != newest && !next_words_made {
                 return Err(refuse("These aren't the new words you already made for this wallet."));
+            }
+            if new && (next == w.genesis || w.words(&next).is_some()) {
+                return Err(refuse("The new words must differ from every set this wallet has had."));
+            }
+            // The words that this network used until now, on a phone that was set up without them.
+            let missed = w.words(&by.key).is_none();
+            if w.managers.len() + usize::from(new) + usize::from(missed) > MAX_MANAGERS {
+                return Err(refuse("This phone can't keep more sets of words for one wallet. Set it up again with the current words."));
+            }
+            if missed {
+                w.managers.insert(w.managers.len() - 1, Words::new(by.key));
+            }
+            if new {
+                w.managers.push(Words::new(next));
             }
             made = Some(next);
         }
@@ -858,7 +889,7 @@ pub fn wallet_sign(
         }
         None => None,
     };
-    let signer = (Signer::F(&manager.key), &w.words(&by.key).ok_or_else(damaged)?.log);
+    let signer = (Signer::F(&manager.key), &w.words(&by.key).ok_or_else(unrecorded)?.log);
     let mut parts = Vec::new();
     match (action, &made) {
         (_, Some((public, ..))) => parts.push(public.to_vec()),
@@ -893,6 +924,7 @@ pub struct ReviewLine {
 #[derive(Clone, uniffi::Record)]
 pub struct WalletReview {
     pub title: String,
+    pub chain: u64,
     /// A payment or call, shown by its own screen.
     pub transaction: Option<TransferReview>,
     pub lines: Vec<ReviewLine>,
@@ -917,6 +949,18 @@ pub enum NextWords {
     Make,
     /// The wallet already has newer words. Ask for them as well.
     Type,
+}
+
+/// The networks that a change of the recovery words has to reach.
+#[uniffi::export]
+pub fn wallet_networks() -> Vec<u64> {
+    NETWORKS.to_vec()
+}
+
+/// The start and the end of a manager's key, for a person to compare with another screen. Only to
+/// tell this wallet's own keys apart: another key with the same short form can be searched for.
+fn short(key: &Word) -> String {
+    format!("{}...{}", hex::encode0x(&key[..4]), &hex::encode0x(&key[28..])[2..])
 }
 
 fn network(chain: u64) -> String {
@@ -963,7 +1007,7 @@ impl Show {
     }
 }
 
-fn show_management(out: &mut Show, w: &Wallet, r: &Request, action: &Management) {
+fn show_management(out: &mut Show, w: &Wallet, r: &Request, by: &Authority, action: &Management) {
     let wallet = |out: &mut Show| match r.own_safe {
         Some(safe) => out.line("Wallet's Safe", checksummed(&safe)),
         None => out.line("Wallet's signer contract", checksummed(&r.owner)),
@@ -1091,11 +1135,20 @@ fn show_management(out: &mut Show, w: &Wallet, r: &Request, action: &Management)
             out.0.title = "Change the recovery words".into();
             out.0.confirm_twice = true;
             if out.0.next_words == NextWords::Make {
-                out.line("What this does", "Makes new recovery words for this wallet. On this network, the old words stop working once the computer has sent the change.");
-                out.warn("Repeat this on each network you use. Until then, that network still needs the old words. Keep both papers until every network has changed.");
+                out.line("What this does", "Makes new recovery words for this wallet. The old words keep working on this network until the computer says that the change is complete.");
+                out.warn("Repeat this on each network. The computer says when every network has changed.");
             } else {
-                out.line("What this does", "Moves this network to the new recovery words you already made. The older words stop working here once the computer has sent the change.");
+                out.line("What this does", "Moves this network to the new recovery words you already made. The older words keep working here until the computer says that the change is complete.");
+                if w.words(&by.key).is_none() && by.key != r.genesis
+                    && let Ok(newest) = w.newest()
+                {
+                    out.warn(&format!(
+                        "This phone can't tell which words are newer. {} uses the words with the key {}. This phone was set up with the words with the key {}. Compare both with the extension, and go on only if this phone's words are the newer ones.",
+                        network(r.chain), short(&by.key), short(&newest)
+                    ));
+                }
             }
+            out.warn("Keep the papers with the older words. A network that hasn't changed still needs them, and one added later needs the wallet's first words.");
         }
         Management::Possess { .. } => {
             out.0.title = "Guard a wallet".into();
@@ -1137,6 +1190,7 @@ pub fn wallet_review(state: Vec<u8>, request: Vec<u8>, now: u64) -> Result<Walle
     let (w, r) = open(Secret(state), &request, now)?;
     let mut out = Show(WalletReview {
         title: String::new(),
+        chain: r.chain,
         transaction: None,
         lines: Vec::new(),
         warnings: Vec::new(),
@@ -1157,7 +1211,7 @@ pub fn wallet_review(state: Vec<u8>, request: Vec<u8>, now: u64) -> Result<Walle
             if matches!(action, Management::Rotate { .. }) {
                 out.0.next_words = if current { NextWords::Make } else { NextWords::Type };
             }
-            if w.managers.len() > 1 {
+            if !current || w.managers.len() > 1 {
                 out.0.words_note = if current {
                     "Use this wallet's current recovery words."
                 } else {
@@ -1165,7 +1219,7 @@ pub fn wallet_review(state: Vec<u8>, request: Vec<u8>, now: u64) -> Result<Walle
                 }
                 .into();
             }
-            show_management(&mut out, &w, &r, action);
+            show_management(&mut out, &w, &r, by, action);
         }
         Body::Vote { row, safe, site, content, .. } => {
             let k = &w.keys[w.voter(&r)?];

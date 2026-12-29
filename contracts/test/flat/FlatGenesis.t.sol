@@ -168,8 +168,8 @@ contract FlatGenesisTest is MemberFixture {
         (bytes32[] memory slots, uint256 fresh) = changes(diff, address(m));
         assertEq(slots.length, 1);
         assertEq(fresh, 1);
-        // Era 0 (era 1), the creation time, row 0 not yet written.
-        assertEq(vm.load(address(m), 0), bytes32(uint256(CREATED) << 64));
+        // Era 0 (era 1), the creation time, row 0 not yet written, one live row.
+        assertEq(vm.load(address(m), 0), bytes32(uint256(1) << 136 | uint256(CREATED) << 64));
 
         bytes memory prefix = vm.parseJsonBytes(manifest, ".member.runtimePrefix");
         assertEq(prefix.length, 45);
@@ -262,12 +262,12 @@ contract FlatGenesisTest is MemberFixture {
         assertEq(abi.encode(m.head(0)), abi.encode(h));
         bytes32 slot = headSlot(1, 0);
         assertEq(vm.load(address(m), slot), h.digest);
-        assertEq(vm.load(address(m), at(slot, 1)), bytes32(uint256(2) << 64));
+        assertEq(vm.load(address(m), at(slot, 1)), bytes32(uint256(2) << 128 | uint256(2) << 64));
         for (uint256 i; i < 5; ++i) {
             assertEq(vm.load(address(m), at(rowSlot(0), i)), 0);
         }
         assertEq(vm.load(address(m), keccak256(abi.encode(uint128(0), DATED))), 0);
-        assertEq(vm.load(address(m), 0), bytes32(uint256(CREATED) << 64));
+        assertEq(vm.load(address(m), 0), bytes32(uint256(2) << 136 | uint256(CREATED) << 64));
 
         // Row 1 links from the genesis stamp and history.
         bytes32 context = keccak256(abi.encode(domainOf(address(m), g.plan), uint128(1), h));
@@ -290,7 +290,7 @@ contract FlatGenesisTest is MemberFixture {
         assertEq(abi.encode(m.rowAt(0)), abi.encode(empty));
         assertEq(m.historyRoot(0), 0);
         assertEq(m.head(0).writes, 2);
-        assertEq(vm.load(address(m), 0), bytes32(uint256(1) << 128 | uint256(CREATED) << 64));
+        assertEq(vm.load(address(m), 0), bytes32(uint256(1) << 136 | uint256(1) << 128 | uint256(CREATED) << 64));
         edit(m, G, 1, device("phone"), G);
         assertEq(abi.encode(m.rowAt(0)), abi.encode(empty));
         assertEq(m.historyRoot(0), 0);
@@ -326,7 +326,7 @@ contract FlatGenesisTest is MemberFixture {
         assertEq(vm.load(address(m), at(slot, 3)), bytes32(uint256(1)));
         assertEq(vm.load(address(m), at(slot, 4)), 0);
         assertEq(vm.load(address(m), keccak256(abi.encode(uint128(0), DATED))), history);
-        assertEq(vm.load(address(m), 0), bytes32(uint256(1) << 128 | uint256(CREATED) << 64));
+        assertEq(vm.load(address(m), 0), bytes32(uint256(1) << 136 | uint256(1) << 128 | uint256(CREATED) << 64));
 
         // The genesis key no longer signs for row 0.
         bytes memory proof = standIn(KEY, m.configureDigest(0, Profiles.D6, true, DEADLINE));
@@ -371,7 +371,7 @@ contract FlatGenesisTest is MemberFixture {
         assertEq(m.era(), 2);
         assertEq(m.planHash(), hash);
         assertEq(vm.load(address(m), bytes32(uint256(1))), hash);
-        assertEq(vm.load(address(m), 0), bytes32(uint256(CREATED) << 64 | 2));
+        assertEq(vm.load(address(m), 0), bytes32(uint256(1) << 136 | uint256(CREATED) << 64 | 2));
         FlatOwner.Row memory empty;
         FlatOwner.Head memory zero;
         assertEq(abi.encode(m.rowAt(0)), abi.encode(empty));
@@ -435,7 +435,8 @@ contract FlatGenesisTest is MemberFixture {
 
     /// (h) A new row of a built-in profile writes four row words and its history root.
     /// A stored profile's row also writes the profile ID. A group's first write stores
-    /// its head (two words), group 0's included.
+    /// its head (two words), group 0's included. The count of live rows changes in the
+    /// member's first word and in the head's second one: no word is new for it.
     function test_slots_written_per_new_row() public {
         FlatSafeOwner m = newMember(KEY);
         address adapter = address(new TestProfile());
@@ -443,13 +444,13 @@ contract FlatGenesisTest is MemberFixture {
         configure(m, stored, true);
         uint128 group = 2 << 64;
         // A new group: four row words, the history root and both head words are new.
-        newRow(m, group, device("first"), 7, 7);
+        newRow(m, group, device("first"), 8, 7);
         // The same group: five new words. The head's two words change.
-        newRow(m, group + 1, device("second"), 7, 5);
-        newRow(m, group + 2, FlatOwner.Key(stored.id(), "third", SAFE, 0, 0, 8), 8, 6);
+        newRow(m, group + 1, device("second"), 8, 5);
+        newRow(m, group + 2, FlatOwner.Key(stored.id(), "third", SAFE, 0, 0, 8), 9, 6);
         // Group 0's genesis head is computed until this first write stores it.
-        newRow(m, 1, device("group 0"), 7, 7);
-        newRow(m, 2, FlatOwner.Key(stored.id(), "again", SAFE, 0, 0, 8), 8, 6);
+        newRow(m, 1, device("group 0"), 8, 7);
+        newRow(m, 2, FlatOwner.Key(stored.id(), "again", SAFE, 0, 0, 8), 9, 6);
     }
 
     function newRow(FlatSafeOwner m, uint128 target, FlatOwner.Key memory k, uint256 changed, uint256 fresh) private {

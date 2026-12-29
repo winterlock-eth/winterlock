@@ -6,6 +6,7 @@ import {Profile, Profiles, D6Profile} from "../../src/flat/Profiles.sol";
 import {StatelessKey, StatelessSigner} from "../utils/StatelessSigner.sol";
 import {StatelessSignerF} from "../utils/StatelessSignerF.sol";
 import {WotsTree, WotsParams, WotsKey, WotsSigner} from "../utils/WotsSigner.sol";
+import {FlatOwnerDeployment} from "../../script/DeployFlatOwner.s.sol";
 import {LeanSphincs160Deployment} from "../../script/DeployLeanSphincs160.s.sol";
 import {MemberFixture} from "./Members.sol";
 
@@ -26,6 +27,14 @@ contract BuiltinChecks {
         returns (bool)
     {
         return Profiles.check(Profiles.builtinProfile(code), key, digest, index, height, proof);
+    }
+
+    function stored(Profile memory p, bytes32 key, bytes32 digest, uint64 index, uint8 height, bytes calldata proof)
+        external
+        view
+        returns (bool)
+    {
+        return Profiles.check(p, key, digest, index, height, proof);
     }
 }
 
@@ -83,20 +92,21 @@ contract FlatBuiltinCheckTest is MemberFixture {
     }
 
     function test_lean_sphincs_original_known_answer() public view {
+        // Not built in: owners check it through its adapter.
+        Profile memory p = FlatOwnerDeployment.originalProfile();
         string memory json = vm.readFile("test/fixtures/leansphincs-keccak-kat.json");
         bytes32 root = vm.parseJsonBytes32(json, ".vectors[0].pkRoot");
         bytes32 seed = vm.parseJsonBytes32(json, ".vectors[0].pkSeed");
         bytes32 key = root | (seed >> 128);
         bytes32 digest = vm.parseJsonBytes32(json, ".vectors[0].message");
         bytes memory proof = vm.parseJsonBytes(json, ".vectors[0].sig");
-        assertTrue(both(2, key, digest, 0, 0, proof));
-        assertFalse(both(2, key, ~digest, 0, 0, proof));
-        assertFalse(both(2, key ^ bytes32(uint256(1)), digest, 0, 0, proof));
-        assertFalse(both(2, key, digest, 1, 0, proof));
-        assertFalse(both(2, key, digest, 0, 1, proof));
-        assertFalse(both(2, key, digest, 0, 0, flip(proof, 5000)));
-        assertFalse(both(2, key, digest, 0, 0, bytes.concat(proof, hex"00")));
-        logGas(2, key, digest, 0, 0, proof);
+        assertTrue(checks.stored(p, key, digest, 0, 0, proof));
+        assertFalse(checks.stored(p, key, ~digest, 0, 0, proof));
+        assertFalse(checks.stored(p, key ^ bytes32(uint256(1)), digest, 0, 0, proof));
+        assertFalse(checks.stored(p, key, digest, 1, 0, proof));
+        assertFalse(checks.stored(p, key, digest, 0, 1, proof));
+        assertFalse(checks.stored(p, key, digest, 0, 0, flip(proof, 5000)));
+        assertFalse(checks.stored(p, key, digest, 0, 0, bytes.concat(proof, hex"00")));
     }
 
     function test_lean_sphincs_160() public {
@@ -106,20 +116,20 @@ contract FlatBuiltinCheckTest is MemberFixture {
         bytes memory proof = bytes.concat(pk, vm.parseJsonBytes(json, ".vectors[0].sig"));
         bytes32 key = keccak256(pk);
         assertEq(proof.length, 6812);
-        assertTrue(both(4, key, digest, 0, 0, proof));
-        assertFalse(both(4, key, ~digest, 0, 0, proof));
-        assertFalse(both(4, ~key, digest, 0, 0, proof));
-        assertFalse(both(4, key, digest, 1, 0, proof));
-        assertFalse(both(4, key, digest, 0, 1, proof));
-        assertFalse(both(4, key, digest, 0, 0, flip(proof, 5)));
-        assertFalse(both(4, key, digest, 0, 0, flip(proof, 100)));
-        assertFalse(both(4, key, digest, 0, 0, flip(proof, 6811)));
-        assertFalse(both(4, key, digest, 0, 0, bytes.concat(proof, hex"00")));
-        assertFalse(both(4, key, digest, 0, 0, ""));
-        logGas(4, key, digest, 0, 0, proof);
+        assertTrue(both(2, key, digest, 0, 0, proof));
+        assertFalse(both(2, key, ~digest, 0, 0, proof));
+        assertFalse(both(2, ~key, digest, 0, 0, proof));
+        assertFalse(both(2, key, digest, 1, 0, proof));
+        assertFalse(both(2, key, digest, 0, 1, proof));
+        assertFalse(both(2, key, digest, 0, 0, flip(proof, 5)));
+        assertFalse(both(2, key, digest, 0, 0, flip(proof, 100)));
+        assertFalse(both(2, key, digest, 0, 0, flip(proof, 6811)));
+        assertFalse(both(2, key, digest, 0, 0, bytes.concat(proof, hex"00")));
+        assertFalse(both(2, key, digest, 0, 0, ""));
+        logGas(2, key, digest, 0, 0, proof);
         // A verifier answer of other than exactly one word is refused.
         vm.mockCall(Profiles.leanSphincs160().dependency, bytes(""), abi.encode(uint256(1), uint256(0)));
-        assertFalse(both(4, key, digest, 0, 0, proof));
+        assertFalse(both(2, key, digest, 0, 0, proof));
     }
 
     function test_lean_sphincs_160_every_fixture_vector() public view {
@@ -129,7 +139,7 @@ contract FlatBuiltinCheckTest is MemberFixture {
             bytes memory pk = vm.parseJsonBytes(json, string.concat(item, ".pk"));
             bytes32 digest = vm.parseJsonBytes32(json, string.concat(item, ".digest"));
             bytes memory sig = vm.parseJsonBytes(json, string.concat(item, ".sig"));
-            assertTrue(both(4, keccak256(pk), digest, 0, 0, bytes.concat(pk, sig)));
+            assertTrue(both(2, keccak256(pk), digest, 0, 0, bytes.concat(pk, sig)));
         }
     }
 
@@ -185,9 +195,8 @@ contract FlatBuiltinCheckTest is MemberFixture {
         bytes32 fill,
         bool matchKey
     ) public view {
-        code = uint8(bound(code, 1, 4));
-        uint256 length =
-            code == 1 ? 4660 : code == 2 ? 5684 : code == 4 ? 6812 : 1240 + 24 * uint256(bound(height, 0, 64));
+        code = uint8(bound(code, 1, 3));
+        uint256 length = code == 1 ? 4660 : code == 2 ? 6812 : 1240 + 24 * uint256(bound(height, 0, 64));
         if (uint256(fill) % 7 == 0) length = uint256(fill) % 7000;
         bytes memory proof = new bytes(length);
         for (uint256 i = 0; i < length; i += 32) {
@@ -205,7 +214,7 @@ contract FlatBuiltinCheckTest is MemberFixture {
             }
             if (matchKey) key = Profiles.d6Key(root, seed);
         }
-        if (code == 4 && length >= 40 && matchKey) {
+        if (code == 2 && length >= 40 && matchKey) {
             assembly ("memory-safe") {
                 key := keccak256(add(proof, 32), 40)
             }
