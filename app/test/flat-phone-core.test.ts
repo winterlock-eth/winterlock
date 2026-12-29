@@ -156,7 +156,35 @@ async function launch() {
     /** Edits in one transaction, in their order. */
     const edits = (...calls: Parameters<typeof editCall>[]) =>
       sendFlatBatch(local, calls.map(args => ({ to: owner, value: 0n, data: editCall(...args) })))
-    return { edits, proc, local, client, chain, wallet, genesis, owner, safe, head, row, plan, deadline, by, key, edit }
+    /** The words' own payment key, as their row keeps it. */
+    const own = (material: Hex) => key(material, 8, safe, LEAN160_ID)
+    /** One approval that pairs the phone and registers its words' own key, landed in one transaction. */
+    const pairWithWords = async () => {
+      const until = await deadline()
+      const request = signerRequest({
+        ...await by(genesis), kind: 'grant', holder: 'phone', profile: L, material: zeroHash, row: DEVICE,
+        head: await head(1n), retire: false, words: await head(3n), scope: safe, rights: 24, deadline: until,
+      })
+      const reply = wallet.reply(request)
+      expect(reply.length).toBe(23_045)
+      const { material, words, proofs } = await checkReply(core, request, reply)
+      await edits(
+        [DEVICE, key(material!, 24, safe, LEAN160_ID), until, proofs[0].proof, proofs[1].proof],
+        [WORDS_ROW, own(words!), until, proofs[2].proof, proofs[3].proof],
+      )
+      return words!
+    }
+    /** One wei from the Safe, signed with the key of words outside the phone, in the place `stamp` names. */
+    const payByWords = async (by: TestKey, stamp: Hex) => {
+      const nonce = await client.readContract({ address: safe, abi: SAFE_ABI, functionName: 'nonce' })
+      const tx = safeTx({ to, value: 1n, data: '0x', nonce })
+      const vote = { ctx: context(chain, owner, await plan(), WORDS_ROW, stamp), safe: hexToBytes(safe), message: false, payload: encodeForCore(tx) }
+      const proof = by.sign('flatVoteDigest', vote, wasm.flat_vote_digest(vote.ctx, vote.safe, vote.message, vote.payload))
+      const before = await client.getBalance({ address: to })
+      await local.send(safe, execCalldata(tx, contractSignature(owner, voteEnvelope(WORDS_ROW, safe, tx, toHex(proof)))))
+      expect(await client.getBalance({ address: to })).toBe(before + 1n)
+    }
+    return { own, pairWithWords, payByWords, edits, proc, local, client, chain, wallet, genesis, owner, safe, head, row, plan, deadline, by, key, edit }
   } catch (e) {
     proc.kill()
     throw e
@@ -399,34 +427,12 @@ anvil('pairs payment keys of the leanSPHINCS:160-v1 type and pays with them, on 
 }, 180_000)
 
 anvil('one approval pairs the phone and registers its words’ own key, which ends with the words, on chain', async () => {
-  const { proc, local, client, chain, wallet, genesis, owner, safe, head, row, plan, deadline, by, key, edits } = await launch()
+  const { proc, wallet, genesis, safe, head, row, deadline, by, key, edits, own, pairWithWords, payByWords: pay } = await launch()
   try {
-    const until = await deadline()
-    const request = signerRequest({
-      ...await by(genesis), kind: 'grant', holder: 'phone', profile: L, material: zeroHash, row: DEVICE,
-      head: await head(1n), retire: false, words: await head(3n), scope: safe, rights: 24, deadline: until,
-    })
-    const reply = wallet.reply(request)
-    expect(reply.length).toBe(23_045)
-    const { material, words, proofs } = await checkReply(core, request, reply)
-    const own = (it: Hex) => key(it, 8, safe, LEAN160_ID)
-    await edits(
-      [DEVICE, key(material!, 24, safe, LEAN160_ID), until, proofs[0].proof, proofs[1].proof],
-      [WORDS_ROW, own(words!), until, proofs[2].proof, proofs[3].proof],
-    )
+    const words = await pairWithWords()
     // Another wallet with the same words makes the same key, and pays with it.
     const old = wallet.words()
     expect([words, (await row(WORDS_ROW)).key]).toEqual([old.public, own(old.public)])
-    /** One wei from the Safe, signed with the key of words outside the phone, in the place `stamp` names. */
-    const pay = async (by: TestKey, stamp: Hex) => {
-      const nonce = await client.readContract({ address: safe, abi: SAFE_ABI, functionName: 'nonce' })
-      const tx = safeTx({ to, value: 1n, data: '0x', nonce })
-      const vote = { ctx: context(chain, owner, await plan(), WORDS_ROW, stamp), safe: hexToBytes(safe), message: false, payload: encodeForCore(tx) }
-      const proof = by.sign('flatVoteDigest', vote, wasm.flat_vote_digest(vote.ctx, vote.safe, vote.message, vote.payload))
-      const before = await client.getBalance({ address: to })
-      await local.send(safe, execCalldata(tx, contractSignature(owner, voteEnvelope(WORDS_ROW, safe, tx, toHex(proof)))))
-      expect(await client.getBalance({ address: to })).toBe(before + 1n)
-    }
     const before = (await row(WORDS_ROW)).stamp
     await pay(old, before)
 
@@ -449,6 +455,51 @@ anvil('one approval pairs the phone and registers its words’ own key, which en
     const after = (await row(WORDS_ROW)).stamp
     for (const stamp of [before, after]) await expect(pay(old, stamp)).rejects.toThrow()
     await pay(next, after)
+  } finally {
+    proc.kill()
+  }
+}, 180_000)
+
+anvil('removing every device leaves the words’ key, and a change that landed in part is finished by another approval, on chain', async () => {
+  const { proc, local, wallet, genesis, owner, safe, head, row, deadline, by, key, edits, own, pairWithWords, payByWords: pay } = await launch()
+  try {
+    await pairWithWords()
+    const old = wallet.words()
+    const before = (await row(WORDS_ROW)).stamp
+
+    // Kind 04 for group 1 ends every device's keys. The words' key is in a group of its own.
+    const until = await deadline()
+    const { proofs: [{ proof }] } = await wallet.answer(signerRequest({ ...await by(genesis), kind: 'retire', group: 1n, epoch: 0n, deadline: until }))
+    await local.send(owner, encodeFunctionData({ abi: RETIRE_ABI, functionName: 'retireGroup', args: [0n, 1n, { deadline: until, proof }, 0n] }))
+    expect((await row(DEVICE)).stamp).toBe(zeroHash)
+    await pay(old, before)
+
+    // Of kind 03's two edits only the manager's lands. The old words then sign nothing as a
+    // manager, but their payment key still pays: the reason for one transaction, and for a look
+    // at the row on each network afterwards.
+    const later = await deadline()
+    const change = await wallet.answer(signerRequest({
+      ...await by(genesis), kind: 'rotate', head: await head(0n), profile: F, words: await head(3n), safe, deadline: later,
+    }))
+    const [grant, possession, ownGrant, ownPossession] = change.proofs.map(p => p.proof)
+    await edits([0n, key(change.material!, 3), later, grant, possession])
+    await pay(old, before)
+
+    // The row holds an older key, so the new manager is asked for the words' key by itself.
+    const last = await deadline()
+    const again = await wallet.answer(signerRequest({
+      ...await by(change.material!), kind: 'grant', holder: 'words', profile: L, material: zeroHash, row: WORDS_ROW,
+      head: await head(3n), retire: false, scope: safe, rights: 8, deadline: last,
+    }))
+    const next = wallet.words(2)
+    expect([again.words, change.words]).toEqual([next.public, next.public])
+    await edits([WORDS_ROW, own(next.public), last, again.proofs[0].proof, again.proofs[1].proof])
+    const after = (await row(WORDS_ROW)).stamp
+    for (const stamp of [before, after]) await expect(pay(old, stamp)).rejects.toThrow()
+    await pay(next, after)
+    // The change's second edit can't land any more: it was signed on the head before this one.
+    await expect(edits([WORDS_ROW, own(next.public), later, ownGrant, ownPossession])).rejects.toThrow()
+    expect((await row(WORDS_ROW)).stamp).toBe(after)
   } finally {
     proc.kill()
   }
