@@ -586,8 +586,8 @@ abstract contract FlatSignerOutsideTest is SignerFixture {
         safe.exec(t, pack(vote));
     }
 
-    /// The legacy method answers a Safe of 1.4 or later and a read from outside the chain. An older Safe would
-    /// take a transaction approval for a signature of the 66 raw bytes, also when the envelope names another Safe.
+    /// The legacy method answers for a Safe of 1.4 or later, also to a read from outside the chain. An older Safe
+    /// would take a transaction approval for a signature of the 66 raw bytes.
     function test_the_legacy_method_refuses_old_safes_and_other_contracts() public {
         SafeTx memory t = SafeHarness.transfer(RECIPIENT, 1, 0);
         bytes memory vote = envelope(DEVICE, safe, t);
@@ -601,6 +601,12 @@ abstract contract FlatSignerOutsideTest is SignerFixture {
         vm.prank(address(0));
         vm.expectRevert(FlatOwner.InvalidProof.selector);
         owner.isValidSignature(bytes.concat(data, hex"00"), vote);
+        // The same question about a Safe that says it is older, or that does not exist yet: it could never pay.
+        vm.mockCall(address(safe), abi.encodeWithSignature("VERSION()"), abi.encode("1.3.0"));
+        vm.prank(address(0));
+        vm.expectRevert(FlatOwner.InvalidProof.selector);
+        owner.isValidSignature(data, vote);
+        vm.clearMockedCalls();
     }
 
     function test_an_address_with_other_bits_is_refused() public {

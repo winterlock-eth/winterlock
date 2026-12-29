@@ -152,7 +152,8 @@ library Profiles {
     /// Code that exists and is not an EIP-7702 delegation (0xef0100 || target).
     /// A delegated account runs its target's code with its own storage, and
     /// either can change while the pinned hash of the delegation stays the same.
-    /// No contract's code can begin with 0xef (EIP-3541).
+    /// No EVM contract's code can begin with 0xef (EIP-3541). On Arbitrum a Stylus
+    /// program does, so none can serve as adapter or verifier.
     function _plain(address account) private view returns (bool plain) {
         assembly ("memory-safe") {
             if extcodesize(account) {

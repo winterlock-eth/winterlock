@@ -61,14 +61,15 @@ contract FlatSafeOwner is FlatOwner {
         }
     }
 
-    /// The Safe named in the envelope asks while it executes the transaction, and only for the nonce it is
-    /// executing. A caller without code, which is a read from outside the chain, learns whether a live key approved
-    /// this Safe's transaction or message: Safe's service asks that way before it stores a confirmation. Any other
-    /// contract is refused. One that is itself an owner of the named Safe and passes the question on to this
-    /// member would otherwise turn one vote into two.
-    function _validate(bytes32 digest, bytes calldata envelope) private view {
+    /// The Safe named in the envelope is answered for the nonce it is executing. A caller without code, which is a
+    /// read from outside the chain, learns whether a live key approved this Safe's transaction or message: Safe's
+    /// service asks that way before it stores a confirmation. A contract in its constructor has no code either and
+    /// gets the same answer. Any other contract is refused. One that is itself an owner of the named Safe and
+    /// passes the question on to this member would otherwise turn one vote into two.
+    function _validate(bytes32 digest, bytes calldata envelope, bool legacy) private view {
         (uint128 row, uint8 kind, address account, bytes calldata proof,) = SafeEnvelope.split(envelope);
         if (msg.sender != account && msg.sender.code.length != 0) revert InvalidProof();
+        if (legacy && !_safeFrom14(account)) revert InvalidProof();
         bool message = kind == 2;
         if (SafeEnvelope.digest(account, message, envelope) != digest) revert InvalidProof();
         uint256 nonce = 0;
@@ -81,29 +82,29 @@ contract FlatSafeOwner is FlatOwner {
     }
 
     function isValidSignature(bytes32 digest, bytes calldata envelope) external view returns (bytes4) {
-        _validate(digest, envelope);
+        _validate(digest, envelope, false);
         return msg.sig;
     }
 
     /// Safe 1.4 uses this entry point for transactions and, through its message
     /// handler, for messages. Earlier Safes use it too, but their message handler
     /// passes a message's raw bytes and they never check that the bytes hash to
-    /// the digest, so a transaction approval would pass as a message signature.
-    /// A caller without code is a read from outside the chain, not a Safe.
+    /// the digest, so a transaction approval would pass as a message signature. So the
+    /// named Safe is asked for its version, also for a read from outside the chain.
     function isValidSignature(bytes calldata data, bytes calldata envelope) external view returns (bytes4) {
-        if (data.length != 66 || (msg.sender.code.length != 0 && !_safeFrom14())) revert InvalidProof();
-        _validate(keccak256(data), envelope);
+        if (data.length != 66) revert InvalidProof();
+        _validate(keccak256(data), envelope, true);
         return msg.sig;
     }
 
-    /// Whether the caller says it is Safe 1.4 or later: it answers VERSION() with
+    /// Whether the account says it is Safe 1.4 or later: it answers VERSION() with
     /// one short string that starts with none of 0., 1.0., 1.1., 1.2. and 1.3.
-    function _safeFrom14() internal view returns (bool from14) {
+    function _safeFrom14(address account) internal view returns (bool from14) {
         assembly ("memory-safe") {
             let p := mload(0x40)
             mstore(p, shl(224, 0xffa1ad74))
             // Yul evaluates arguments right to left: call first, then read the size.
-            let ok := staticcall(gas(), caller(), p, 4, p, 96)
+            let ok := staticcall(gas(), account, p, 4, p, 96)
             if and(ok, eq(returndatasize(), 96)) {
                 let lead := shr(224, mload(add(p, 64)))
                 let old := or(eq(shr(16, lead), 0x302e), or(eq(lead, 0x312e302e), eq(lead, 0x312e312e)))

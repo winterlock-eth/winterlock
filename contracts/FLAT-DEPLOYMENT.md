@@ -114,7 +114,7 @@ On 2026-12-15 all seven contracts went to Sepolia, Arbitrum Sepolia and Base Sep
 1. Obtain the initial manager's 32-byte leanSPHINCS-f material, the 16-byte public root followed by the 16-byte public seed. A nonzero value is mandatory. The constructor cannot establish possession. Never use the example key for a real account.
 2. Concatenate `member.initCodePrefix` and that 32-byte material without any length word. The prefix contains the exact FlatMember creation code and the implementation address. The first profile is always the built-in leanSPHINCS-f.
 3. Compute the low 20 bytes of `keccak256(0xff || deployer || member.salt || keccak256(initCode))`. The inputs have lengths 1, 20, 32 and 32 bytes respectively. The manifest's `member.example` pins one public test vector.
-4. Send `member.salt || initCode` to `deployer` on the local node. The resulting runtime must equal `member.runtimePrefix || material` (77 bytes). Verify the shared code pins. Read the resulting proxy using the FlatSafeOwner ABI. At creation only the leanSPHINCS-f profile is active and row zero holds the manager with MANAGE and ROTATE. Creation stores only the creation time; the owner computes this genesis state from the key at the end of the member's code until a write changes it.
+4. Send `member.salt || initCode` to `deployer` on the local node. The resulting runtime must equal `member.runtimePrefix || material` (77 bytes). Verify the shared code pins. Read the resulting proxy using the FlatSafeOwner ABI. At creation the leanSPHINCS-f and leanSPHINCS:160-v1 profiles are active and row zero holds the manager with MANAGE and ROTATE. Creation stores one word, the creation time and a count of one live row; the owner computes this genesis state from the key at the end of the member's code until a write changes it.
 
 Equal inputs produce the same member address on independent networks. Registration stamps and authorizations remain chain-specific. A previously deployed member can rotate or revoke the initial manager. Check live authority separately on each network before signing.
 
@@ -170,9 +170,9 @@ Measured locally with Forge 1.9.0 under the Prague rules, the first five rows on
 | The verifier alone, warm (the bound in upstream's test is 81,200) | 80,832 to 80,865 |
 | Calldata of the 6,812 proof bytes at 4 and 16 gas per byte | 108,500 to 108,728 |
 | The same bytes at EIP-7623's floor of 10 and 40 gas per byte | 271,250 to 271,820 |
-| A Safe 1.5.0 payment, `execTransaction` as one transaction | 347,818 |
-| A Safe 1.4.1 payment, `execTransaction` as one transaction | 350,915 |
-| `edit` that installs the credential, with the manager's grant and the proof of possession | 627,497 and 627,565 |
+| A Safe 1.5.0 payment, `execTransaction` as one transaction | 347,798 |
+| A Safe 1.4.1 payment, `execTransaction` as one transaction | 350,622 |
+| `edit` that installs the credential, with the manager's grant and the proof of possession | 627,034 and 627,088 |
 
 The first three rows are execution only, measured inside a contract frame: the first two over six signatures, the third over four. The payment sends 1 wei to an address that has no balance. These are local numbers. They say nothing about fees on a public network, and Glamsterdam prices calldata and state differently: upstream's README gives a calldata floor of 469,912 gas after Glamsterdam, which takes in the execution gas.
 

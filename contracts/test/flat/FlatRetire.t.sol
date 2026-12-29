@@ -368,22 +368,27 @@ contract FlatRetireTest is MemberFixture {
         assertEq(member.head(group).epoch, 1);
     }
 
-    function testFuzz_retireHead(uint64 group, uint64 epoch, uint64 writes, uint128 padding, uint64 id) public {
+    function testFuzz_retireHead(uint64 group, uint64 epoch, uint64 writes, uint64 live, uint64 id) public {
         vm.assume(group != 0 && epoch != type(uint64).max);
         uint128 row = uint128(group) << 64 | id;
         bytes32 slot = headSlot(group);
         bytes32 packed = following(slot);
-        // Exercise arbitrary prior epochs and high padding, including the last valid increment.
+        // Exercise arbitrary prior epochs, writes and counts, including the last valid increment.
         vm.store(address(member), packed, bytes32(uint256(epoch)));
         install(row);
-        vm.store(address(member), packed, bytes32(uint256(padding) << 128 | uint256(writes) << 64 | epoch));
+        vm.store(address(member), packed, bytes32(uint256(live) << 128 | uint256(writes) << 64 | epoch));
+        uint64 all = member.rowCount();
         assertNotEq(member.rowAt(row).stamp, 0);
         bytes32 manager = member.rowAt(0).stamp;
         bytes32 tag = word(rowSlot(row), TAGS);
         bytes32 beforeTag = vm.load(address(member), tag);
         retireAndCheckWrites(group, slot, packed);
         assertEq(vm.load(address(member), slot), 0);
-        assertEq(vm.load(address(member), packed), bytes32(uint256(padding) << 128 | uint256(epoch + 1)));
+        assertEq(vm.load(address(member), packed), bytes32(uint256(epoch + 1)));
+        // The group's own count is taken off. A wrong one wraps and stops nothing.
+        unchecked {
+            assertEq(member.rowCount(), all - live);
+        }
         assertEq(vm.load(address(member), tag), beforeTag);
         assertEq(member.rowAt(row).stamp, 0);
         assertEq(member.rowAt(0).stamp, manager);
@@ -394,11 +399,12 @@ contract FlatRetireTest is MemberFixture {
 
         vm.record();
         member.retireGroup(0, group, signed(proof), 0);
-        // Retirement stores the whole head once: the digest, then epoch and writes.
+        // Retirement stores the whole group once, the digest and then the counters, and the member's count.
         (, bytes32[] memory touched) = vm.accesses(address(member));
-        assertEq(touched.length, 2);
+        assertEq(touched.length, 3);
         assertEq(touched[0], slot);
         assertEq(touched[1], packed);
+        assertEq(touched[2], 0);
         (, bytes32[] memory direct) = vm.accesses(implementation);
         assertEq(direct.length, 0);
     }

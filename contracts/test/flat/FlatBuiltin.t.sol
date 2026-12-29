@@ -120,9 +120,9 @@ contract FlatBuiltinTest is Test {
         (, bytes32[] memory writes) = vm.accesses(address(member));
         assertEq(written(address(member)), 1);
         for (uint256 i; i < writes.length; ++i) {
-            assertEq(writes[i], 0, "only the creation time");
+            assertEq(writes[i], 0, "only the word of the creation time and the count");
         }
-        assertEq(vm.load(address(member), 0), bytes32(uint256(block.timestamp) << 64));
+        assertEq(vm.load(address(member), 0), bytes32(uint256(1) << 136 | uint256(block.timestamp) << 64));
         assertTrue(member.active(Profiles.LEAN_SPHINCS_F));
         assertEq(keccak256(abi.encode(member.profileOf(Profiles.LEAN_SPHINCS_F))), keccak256(abi.encode(b)));
     }

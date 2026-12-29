@@ -10,7 +10,7 @@ import {Profile, Profiles, LeanSphincsProfile} from "../../src/flat/Profiles.sol
 /// Exposes the owner's Safe version check.
 contract VersionGate is FlatSafeOwner {
     function from14() external view returns (bool) {
-        return _safeFrom14();
+        return _safeFrom14(msg.sender);
     }
 }
 
@@ -89,21 +89,35 @@ contract FlatHardeningTest is Test {
         assertFalse(gate.from14());
     }
 
-    /// The legacy entry point stops a Safe 1.3.0 before it reads the envelope.
+    /// A message in the exact form of the named Safe. The gate has no keys, so what gets past the version check
+    /// ends at the missing row.
+    function message(address account) internal view returns (bytes memory data, bytes memory envelope) {
+        bytes32 body = keccak256("a message");
+        bytes32 domain = keccak256(
+            abi.encode(keccak256("EIP712Domain(uint256 chainId,address verifyingContract)"), block.chainid, account)
+        );
+        data = abi.encodePacked(hex"1901", domain, keccak256(abi.encode(keccak256("SafeMessage(bytes message)"), body)));
+        envelope = abi.encode(uint128(0), uint8(2), account, body, uint256(0));
+    }
+
+    /// The legacy entry point asks the named Safe for its version, whoever calls.
     function test_legacy_entry_refuses_safe_1_3() public {
-        bytes memory data = new bytes(66);
-        bytes memory envelope = new bytes(64);
-        envelope[63] = 0x07; // kind 7: the envelope parser itself refuses this
         FlatSafeOwner owner = FlatSafeOwner(address(gate));
         Versioned old = new Versioned("1.3.0");
+        (bytes memory data, bytes memory envelope) = message(address(old));
         vm.expectRevert(FlatOwner.InvalidProof.selector);
         old.legacy(owner, data, envelope);
+        vm.prank(address(0));
+        vm.expectRevert(FlatOwner.InvalidProof.selector);
+        owner.isValidSignature(data, envelope);
+
         Versioned current = new Versioned("1.4.1");
-        try current.legacy(owner, data, envelope) {
-            fail();
-        } catch (bytes memory reason) {
-            assertNotEq(bytes4(reason), FlatOwner.InvalidProof.selector, "1.4.1 passes the version check");
-        }
+        (data, envelope) = message(address(current));
+        vm.expectRevert(FlatOwner.Forbidden.selector);
+        current.legacy(owner, data, envelope);
+        vm.prank(address(0));
+        vm.expectRevert(FlatOwner.Forbidden.selector);
+        owner.isValidSignature(data, envelope);
     }
 
     function test_delegated_account_is_not_profile_code() public {
