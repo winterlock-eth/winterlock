@@ -12,6 +12,7 @@ import manifest from '../../../contracts/flat-owner.json'
 import { isMemberCode } from './chain'
 import { SAFE } from './derivation'
 import { flatMember } from './flat-address'
+import { flatBootstrap } from './flat-bootstrap'
 import { type DeviceKey, type PayingDevice, keyAt, readDevices } from './flat-devices'
 import { LEAN160_ID } from './flat-lean160'
 import { type Local, NotShownError, OWNER_ABI, WORDS_ROW, addresses, readJoin, whenShown } from './flat-owner'
@@ -32,6 +33,9 @@ export interface WordsKeys { manager: Hex; payment: Hex }
  * - `manager`: they don't manage it. They may have before, or `pays`, or `mine` says what they do. */
 export type FoundState = 'live' | 'unfinished' | 'safe' | 'manager'
 
+/** For a wallet that the words manage, where `opens` is false. */
+export const CANT_OPEN = 'This wallet’s recovery words were changed, or it was recovered by a guardian. This version of Winterlock can show it, but can’t open it yet.'
+
 export interface FoundWallet {
   owner: Address
   safe: Address
@@ -39,6 +43,10 @@ export interface FoundWallet {
   /** Its address follows from the words. Where it doesn't and they have no key in it (`mine` is
    * empty), only the relayer's list says that they ever had one. */
   made: boolean
+  /** The words manage it as they did from the start, with nothing changed about that since: a saved
+   * wallet names its first manager, and readMember (flat-owner.ts) expects that one's registration.
+   * Where this is false, this version can show the wallet and not open it (CANT_OPEN). */
+  opens: boolean
   /** The words' own payment key pays from its Safe, also where the words don't manage it. */
   pays: boolean
   /** why its Safe isn't as this wallet sets it up: a setting, or other signers or another threshold */
@@ -98,6 +106,8 @@ export async function findWallets(local: Local, words: WordsKeys, typed?: Addres
   const { client, chain } = local
   const { list, members, scannedTo } = await listed(chain, words)
   const { owner, safe } = await addresses(local, words.manager)
+  const profile = manifest.profiles.leanSphincsF.id as Hex
+  const first = flatBootstrap(chain, owner, profile, words.manager)
   /** `wait`: for a wallet that the list has and this endpoint doesn't show yet. */
   const search = (wait: boolean) => whenShown(local, async (): Promise<Found> => {
     const blockNumber = await client.getBlockNumber()
@@ -115,7 +125,7 @@ export async function findWallets(local: Local, words: WordsKeys, typed?: Addres
       const at = { address: member, abi: OWNER_ABI, blockNumber } as const
       const places = [0n, GUARDIAN_ROW, WORDS_ROW]
       const [managerType, paymentType, rows, devices, there] = await Promise.all([
-        client.readContract({ ...at, functionName: 'active', args: [manifest.profiles.leanSphincsF.id as Hex] }),
+        client.readContract({ ...at, functionName: 'active', args: [profile] }),
         client.readContract({ ...at, functionName: 'active', args: [LEAN160_ID] }),
         Promise.all(places.map(row => client.readContract({ ...at, functionName: 'rowAt', args: [row] }))),
         readDevices(local, member, blockNumber),
@@ -134,7 +144,7 @@ export async function findWallets(local: Local, words: WordsKeys, typed?: Addres
       }
       return {
         owner: member, safe: own, state: !manages ? 'manager' : !there ? 'unfinished' : refused ? 'safe' : 'live',
-        made: isAddressEqual(member, owner), pays, ...(refused ? { refused } : {}),
+        made: isAddressEqual(member, owner), opens: manages && rows[0].stamp === first.stamp, pays, ...(refused ? { refused } : {}),
         mine, devices, others: single.filter(k => !mine.includes(k)),
       }
     }

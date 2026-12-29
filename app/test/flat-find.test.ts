@@ -106,7 +106,7 @@ describe.skipIf(!built)('the wallets of recovery words', () => {
     const keys = await wordsKeys(manager, hexToBytes(saved.managerSeed))
     expect(keys.manager).toBe(saved.manager)
     const wanted = {
-      owner: made.owner, safe: made.safe, state: 'live', made: true, pays: true, others: [],
+      owner: made.owner, safe: made.safe, state: 'live', made: true, opens: true, pays: true, others: [],
       mine: [
         { row: 0n, type: 'leanSphincsF', material: keys.manager, safe: zeroAddress, rights: 3 },
         { row: WORDS_ROW, type: 'leanSphincs160', material: keys.payment, safe: made.safe, rights: 8 },
@@ -149,18 +149,18 @@ describe.skipIf(!built)('the wallets of recovery words', () => {
     await put(old, 0n, managerKey(next), next.root)
     let { asked, end } = list(members)
     expect((await findWallets(local, next)).wallets).toEqual([{
-      owner, safe, state: 'live', made: false, pays: false, mine: [at(0n, next.manager)], devices: [], others: [at(GUARDIAN_ROW, guardian.public), at(WORDS_ROW, old.payment)],
+      owner, safe, state: 'live', made: false, opens: false, pays: false, mine: [at(0n, next.manager)], devices: [], others: [at(GUARDIAN_ROW, guardian.public), at(WORDS_ROW, old.payment)],
     }])
     expect(asked).toEqual([next.manager, next.payment].map(id => `/signers/${local.chain}/${id}`))
     expect((await findWallets(local, old)).wallets).toEqual([{
-      owner, safe, state: 'manager', made: true, pays: true, mine: [at(WORDS_ROW, old.payment)], devices: [], others: [at(0n, next.manager), at(GUARDIAN_ROW, guardian.public)],
+      owner, safe, state: 'manager', made: true, opens: false, pays: true, mine: [at(WORDS_ROW, old.payment)], devices: [], others: [at(0n, next.manager), at(GUARDIAN_ROW, guardian.public)],
     }])
     end()
 
     // The other half: the old words have nothing left in it.
     await put(next, WORDS_ROW, wordsKey(next, safe), next.own)
     ;({ end } = list({ ...members, [next.payment]: [owner] }))
-    expect((await findWallets(local, next)).wallets).toMatchObject([{ state: 'live', pays: true, others: [at(GUARDIAN_ROW, guardian.public)] }])
+    expect((await findWallets(local, next)).wallets).toMatchObject([{ state: 'live', opens: false, pays: true, others: [at(GUARDIAN_ROW, guardian.public)] }])
     expect((await findWallets(local, old)).wallets).toMatchObject([{ state: 'manager', made: true, pays: false, mine: [] }])
     end()
 
@@ -172,6 +172,11 @@ describe.skipIf(!built)('the wallets of recovery words', () => {
     expect((await findWallets(local, next)).wallets).toMatchObject([{ state: 'manager', made: false, pays: false, mine: [] }])
     end()
     expect((await findWallets(local, next)).wallets).toEqual([])
+
+    // Changed back to the first words, their wallet still isn't as those made it.
+    await put(last, 0n, managerKey(old), old.root)
+    expect((await findWallets(local, old)).wallets).toMatchObject([{ state: 'live', made: true, opens: false }])
+    await put(old, 0n, managerKey(last), last.root)
 
     // Without a list: by hand, at its Safe, its signer, or a Safe that it is one signer of.
     const team = { ...(await addresses(local, old.manager)).creation, owners: [randAddress(), owner], threshold: 2 }
