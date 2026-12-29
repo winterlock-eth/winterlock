@@ -39,15 +39,17 @@ export function readRequest(request: Hex, key: Hex): SignerAsk {
   const rest = (() => {
     switch (kind) {
       case 1: {
-        const start = { kind: 'grant', holder: (['phone', 'computer', 'guardian', 'device'] as const)[num(1)], profile: profile(), row: big(16), head: head() }
+        const start = { kind: 'grant', holder: (['phone', 'computer', 'guardian', 'device', 'words'] as const)[num(1)], profile: profile(), row: big(16), head: head() }
         if (!start.holder) throw new Error('unknown holder')
-        // one byte of flags: 1 retires first, 2 allows the key's type first
+        // one byte of flags: 1 retires first, 2 allows the key's type first, 4, by itself, registers
+        // the words' own payment key too, on the head that then follows
         const flags = num(1)
-        if (flags > 3) throw new Error('unknown flag')
-        return { ...start, retire: (flags & 1) === 1, allow: (flags & 2) === 2, material: take(32), scope: getAddress(take(20)), rights: num(1) }
+        if (flags > 4) throw new Error('unknown flag')
+        const grant = { ...start, retire: (flags & 1) === 1, allow: (flags & 2) === 2, material: take(32), scope: getAddress(take(20)), rights: num(1) }
+        return flags === 4 ? { ...grant, words: head() } : grant
       }
       case 2: return { kind: 'configure', profile: profile(), enable: num(1) === 1 }
-      case 3: return { kind: 'rotate', head: head(), profile: profile() }
+      case 3: return { kind: 'rotate', head: head(), profile: profile(), words: head(), safe: getAddress(take(20)) }
       case 4: return { kind: 'retire', group: big(8), epoch: big(8) }
       case 5: return { kind: 'possess', head: head(), profile: profile(), material: take(32) }
       case 6:
@@ -105,8 +107,11 @@ export function paymentKey(wasm: typeof Wasm, fill: number): TestKey {
 }
 
 /** A leanSPHINCS:160-v1 payment key. `public` is its material: the hash of its 40-byte public key. */
-export function paymentKey160(wasm: typeof Wasm, fill: number): TestKey {
-  const entropy = new Uint8Array(32).fill(fill)
+export const paymentKey160 = (wasm: typeof Wasm, fill: number) => key160(wasm, new Uint8Array(32).fill(fill))
+
+/** The leanSPHINCS:160-v1 key of 32 random bytes. For the bytes of 24 recovery words it is their own
+ * payment key (ERC-8499's default key), as any wallet with those words has it. */
+export function key160(wasm: typeof Wasm, entropy: Uint8Array): TestKey {
   const k = wasm.flat_l160_key(entropy)
   const [publicKey, nodes, material] = [k.public_key(), k.kept_nodes(), toHex(k.material())]
   k.free()
@@ -118,10 +123,13 @@ export function paymentKey160(wasm: typeof Wasm, fill: number): TestKey {
   }
 }
 
-/** The phone's reply: `keys` sign its statements in order, `material` is the key it names. */
-export async function phoneReply(core: Core, request: SignerRequest, keys: TestKey[], material?: Hex, made?: Hex): Promise<Uint8Array> {
+/** The phone's reply: `keys` sign its statements in order, `material` is the key it names, and
+ * `words` the recovery words' own payment key, whose two proofs it names it for. */
+export async function phoneReply(core: Core, request: SignerRequest, keys: TestKey[], material?: Hex, made?: Hex, words?: Hex): Promise<Uint8Array> {
   const asked: [string, any][] = []
-  const statements = await signerStatements({ call: (op, args) => { asked.push([op, args]); return core.call(op, args) } }, request, made)
+  const statements = await signerStatements({ call: (op, args) => { asked.push([op, args]); return core.call(op, args) } }, request, made, words)
   const proofs = asked.map(([op, args], i) => toHex(keys[i].sign(op, args, hexToBytes(statements[i].digest))))
+  // the words' key by itself comes first; with another key, or with new words, last
+  if (words) proofs.splice(material ? -2 : 0, 0, words)
   return hexToBytes(concatHex([stringToHex('WLA1'), toHex(request.kind, { size: 1 }), keccak256(request.bytes), ...(material ? [material] : []), ...proofs]))
 }

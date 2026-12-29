@@ -294,9 +294,9 @@ export function withFlatRefund(tx: SafeTx, quote: FlatQuote): SafeTx {
 
 /** The relayer's quote for `tx` from the wallet's Safe; from a team Safe (`team`, its owners and
  * threshold) with no signers named, so the relayer counts the threshold's costliest set
- * (relayer/src/quote.ts, signersFor). Where the Safe's ETH doesn't cover what `tx` sends and the
- * fee, whether the relayer refuses the quote for it or the quote shows it, refused as LowEth, in
- * the shared Safe's words from a team Safe. */
+ * (relayer/src/quote.ts, signersFor), this wallet's signer there by the key at `row`. Where the
+ * Safe's ETH doesn't cover what `tx` sends and the fee, whether the relayer refuses the quote for it
+ * or the quote shows it, refused as LowEth, in the shared Safe's words from a team Safe. */
 export async function quoteFlat(chain: number, wallet: Pick<FlatAccount, 'safe' | 'owner' | 'registration' | 'balance' | 'row'>, tx: SafeTx,
   team?: Pick<TeamAccount, 'owners' | 'threshold'>): Promise<FlatQuote | undefined> {
   const url = flatRelayUrl()
@@ -310,8 +310,8 @@ export async function quoteFlat(chain: number, wallet: Pick<FlatAccount, 'safe' 
   const q = await request<Quote>(url, '/quote', {
     chainId: chain, safe, to: tx.to, value: tx.value.toString(), data: tx.data, operation: tx.operation,
     nonce: tx.nonce.toString(), currency: 'ETH',
-    // which of the wallet's devices signs: its key's type sets the gas
-    ...(team ? {} : { rows: { [owner]: String(wallet.row ?? DEVICE) } }),
+    // which of this wallet's keys signs: the key's type sets the gas
+    rows: { [owner]: String(wallet.row ?? DEVICE) },
   }).catch((e: unknown) => { throw relayerLowEth(e) ? new LowEth(wallet.balance, tx.value, undefined, !!team) : e })
   const signers = team
     ? q.signers.length === Number(team.threshold) && new Set(q.signers).size === q.signers.length &&

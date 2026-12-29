@@ -13,7 +13,7 @@ const now = BigInt(fixture.now)
 const genesis = fixture.genesis as Hex
 const KEY = keccak256('0x01')
 const core = directCore()
-type Vector = { name: string; request: Hex; made?: Hex; vote?: Hex; statements?: { op: number; digest: Hex }[]; why: string }
+type Vector = { name: string; request: Hex; made?: Hex; words?: Hex; vote?: Hex; statements?: { by: string; op: number; digest: Hex }[]; why: string }
 const accepted = fixture.accepted as unknown as Vector[]
 const refused = fixture.refused as unknown as Vector[]
 const named = (name: string) => readRequest(accepted.find(v => v.name === name)!.request, KEY)
@@ -27,11 +27,13 @@ describe('the shared vectors', () => {
     const request = signerRequest(readRequest(v.request, KEY), now)
     expect(request.bytes).toBe(v.request.toLowerCase())
     expect(request.hash).toBe(keccak256(v.request))
-    expect(await signerStatements(core, request, v.made)).toEqual(v.statements ?? [{ op: 6, digest: v.vote }])
+    expect(await signerStatements(core, request, v.made, v.words)).toEqual(v.statements?.map(({ op, digest }) => ({ op, digest })) ?? [{ op: 6, digest: v.vote }])
   })
 
   // Bytes no request's fields give, so only a reader of them meets these.
-  const READER = ['empty', 'other format', 'unknown kind', 'one-time tree is reserved', 'trailing byte', 'cut short', 'too large', 'unknown flag in a grant', 'unknown holder', 'removal with one key too few']
+  const READER = ['empty', 'other format', 'unknown kind', 'one-time tree is reserved', 'trailing byte', 'cut short', 'too large', 'unknown flag in a grant', 'unknown holder', 'removal with one key too few',
+    'the words\' key without its head', 'a head of the words\' key without its flag', 'the words\' key with a retirement', 'the words\' key with a key type to allow',
+    'change of words that leaves out the words\' key']
   // The encoder repairs these two: it writes the domain's type out, and a number without its zero.
   const MENDED = ['typed data without EIP712Domain', 'integer with a leading zero']
 
@@ -50,6 +52,7 @@ describe('the shared vectors', () => {
         "17th device without the words": "That place in the signer isn’t for a payment key.",
         "32-byte personal message": "Use a nonempty message of up to 2000 bytes. The local wallet refuses 32-byte hashes.",
         "a 201-byte site name": "This site’s name is too long for the phone.",
+        "a device's key at the row of the words' key": "That place in the signer isn’t for a payment key.",
         "accept by a successor of type 4": "This key type is only for payment keys.",
         "accept by another key": "Only the successor can accept.",
         "allowing a key type for a guardian": "A guardian can only get the right to recover.",
@@ -60,6 +63,7 @@ describe('the shared vectors', () => {
         "another device's key that is the manager's": "The key in this request doesn’t match who should hold it.",
         "another device's key that isn't named": "The key in this request doesn’t match who should hold it.",
         "call to the owner": "Only a direct local ETH payment with optional relayer terms is supported.",
+        "change of words for another Safe": "That address isn’t this wallet’s own Safe.",
         "deadline too far ahead": "The deadline is too far ahead. Check this computer’s clock.",
         "delegatecall": "The phone signs only plain calls, not a delegatecall or a batch.",
         "disable the manager key type": "Turning off the manager’s own key type would lock the wallet.",
@@ -92,6 +96,7 @@ describe('the shared vectors', () => {
         "owner change": "The phone doesn’t sign this. It calls the Safe itself (function 0x0d582f13). A call to the Safe itself can enable a module, set a guard or a fallback handler, or add a signer.",
         "payment at a row between two devices": "That place in the signer isn’t for a payment key.",
         "payment at a second device's one-time row": "That place in the signer isn’t for a payment key.",
+        "payment at the row of the words' key": "That place in the signer isn’t for a payment key.",
         "payment key of type 2": "A payment key can’t have this key type.",
         "release to a successor of type 4": "This key type is only for payment keys.",
         "removal of a row between two devices": "Only payment keys can be removed.",
@@ -102,6 +107,7 @@ describe('the shared vectors', () => {
         "removal of one row twice": "One request removes the keys of one device, in the order of their places.",
         "removal of the guardian": "Only payment keys can be removed.",
         "removal of the manager": "Only payment keys can be removed.",
+        "removal of the words' key": "Only payment keys can be removed.",
         "removal of two devices": "One request removes the keys of one device, in the order of their places.",
         "removal on an empty head": "The signer’s history in the phone’s request is inconsistent.",
         "removal out of order": "One request removes the keys of one device, in the order of their places.",
@@ -120,6 +126,15 @@ describe('the shared vectors', () => {
         "shared Safe, fee in a token": "The phone signs only a network fee in ETH with a gas price of 1.",
         "shared Safe, fee without a receiver": "This fee names no receiver, so the Safe would pay whoever submits the transaction. The phone doesn’t sign it.",
         "short token transfer": "This token transfer is malformed.",
+        "the words' key at a device's row": "The recovery words’ payment key can only pay from this wallet’s own Safe.",
+        "the words' key for a shared Safe": "That address isn’t this wallet’s own Safe.",
+        "the words' key of type 1": "The recovery words’ payment key can only pay from this wallet’s own Safe.",
+        "the words' key that retires a group": "The recovery words’ payment key can only pay from this wallet’s own Safe.",
+        "the words' key twice": "The recovery words’ payment key can only pay from this wallet’s own Safe.",
+        "the words' key with a guardian": "A guardian can only get the right to recover.",
+        "the words' key with a key for a shared Safe": "The recovery words’ payment key comes only with a key for this wallet’s own Safe, and nothing else.",
+        "the words' key with message rights": "The recovery words’ payment key can only pay from this wallet’s own Safe.",
+        "the words' key, named by the computer": "The key in this request doesn’t match who should hold it.",
         "token amount of 0": "This token transfer has no amount, or has ETH attached.",
         "tokens to the token": "Choose a recipient other than the zero address, this Safe, its owner or the token.",
         "typed data for another network": "the typed data is for chain 1, not 11155111: refused",
@@ -150,7 +165,7 @@ describe('the shared vectors', () => {
     expect(JSON.parse(last.form())).toEqual(last.data)
     expect(typed(refused, 'typed data, 8,001 characters').form).toThrow('too long to review on the phone')
     expect(() => signerRequest(readRequest(accepted.find(v => v.name === WALLET)!.request, KEY), now)).toThrow('too large to review')
-    expect([accepted.length, refused.length]).toEqual([64, 101])
+    expect([accepted.length, refused.length]).toEqual([79, 119])
   })
 
   it('names every vector it leaves to the phone’s reader', () => {
@@ -285,12 +300,15 @@ describe('the phone’s replies', () => {
     const made = f(2)
     const guardian = o(3)
     const pays = paymentKey(wasm, 4)
+    const own = paymentKey160(wasm, 5)
     const cases = [
       { request: as('replacement that retires first'), keys: [manager, made, manager], material: made.public, made: made.public },
       { request: as('payment key held by the computer', { material: made.public }), keys: [manager], material: made.public },
       { request: as('guardian', { profile: 'leanSphincsOriginal', material: guardian.public }), keys: [manager], material: guardian.public },
       { request: as('enable key type 2'), keys: [manager] },
-      { request: as('rotate the manager', { profile: 'leanSphincsOriginal' }), keys: [manager, guardian], material: guardian.public, made: guardian.public },
+      { request: as('change of words on 11155111', { profile: 'leanSphincsOriginal' }), keys: [manager, guardian, guardian, own], material: guardian.public, made: guardian.public, words: own.public },
+      { request: as('the words\' key, allowing its type'), keys: [manager, own, manager], words: own.public },
+      { request: as('first payment key of type 1 with the words\' key'), keys: [manager, pays, manager, own], material: pays.public, made: pays.public, words: own.public },
       { request: as('retire the payment keys'), keys: [manager] },
       { request: as('guardian possession', { profile: 'leanSphincsOriginal', material: guardian.public }), keys: [guardian] },
       { request: as('release', { signer: { profile: 'leanSphincsOriginal', material: guardian.public } }), keys: [guardian] },
@@ -298,13 +316,13 @@ describe('the phone’s replies', () => {
       ...['ETH payment', 'personal message, text', 'typed data'].map(name => ({
         request: signerRequest({ ...(named(name) as VoteAsk), key: pays.public }, now), keys: [pays],
       })),
-    ] as { request: ReturnType<typeof as>; keys: (typeof manager)[]; material?: Hex; made?: Hex }[]
+    ] as { request: ReturnType<typeof as>; keys: (typeof manager)[]; material?: Hex; made?: Hex; words?: Hex }[]
     expect(new Set(cases.map(c => c.request.kind))).toEqual(new Set([1, 2, 3, 4, 5, 6, 7, 0x10, 0x11, 0x12]))
     for (const c of cases) {
-      const bytes = await phoneReply(core, c.request, c.keys, c.material, c.made)
+      const bytes = await phoneReply(core, c.request, c.keys, c.material, c.made, c.words)
       const reply = await checkReply(core, c.request, bytes)
-      expect(reply.material).toBe(c.material)
-      expect(reply.proofs.map(p => p.digest)).toEqual((await signerStatements(core, c.request, c.made)).map(s => s.digest))
+      expect([reply.material, reply.words]).toEqual([c.material, c.words])
+      expect(reply.proofs.map(p => p.digest)).toEqual((await signerStatements(core, c.request, c.made, c.words)).map(s => s.digest))
       // one bit of the last proof
       const bad = bytes.slice()
       bad[bad.length - 1] ^= 1
@@ -377,6 +395,46 @@ describe('the phone’s replies', () => {
     // The phone's reply has to be for the key that was named.
     await expect(checkReply(core, grant, await phoneReply(core, grant, [manager, manager, manager], another.public))).rejects.toThrow()
   })
+
+  it('takes the recovery words’ own key beside a payment key and in a change of words', async () => {
+    const own = paymentKey160(wasm, 5)
+    const pays = paymentKey160(wasm, 6)
+    const next = f(2)
+    // The longest reply: a new key of type 4 and the words' own.
+    const pairing = as('first payment key with the words\' key on 11155111')
+    const bytes = await phoneReply(core, pairing, [manager, pays, manager, own], pays.public, pays.public, own.public)
+    expect([bytes.length, bytes.length <= fixture.maxBytes]).toEqual([23_045, true])
+    const both = await checkReply(core, pairing, bytes)
+    expect([both.material, both.words, both.proofs.map(p => p.op)]).toEqual([pays.public, own.public, [1, 2, 1, 2]])
+    // Each half is what a request for that key alone signs, so its proofs serve either.
+    const alone = async (name: string, made?: Hex, words?: Hex) => (await signerStatements(core, as(name), made, words)).map(s => s.digest)
+    expect(both.proofs.map(p => p.digest)).toEqual([
+      ...await alone('first payment key of type 4', pays.public), ...await alone('the words\' key by itself on 11155111', undefined, own.public),
+    ])
+
+    // A change of words: the next manager grants its words' key. The old one's grant doesn't hold.
+    const change = as('change of words on 11155111')
+    const reply = await phoneReply(core, change, [manager, next, next, own], next.public, next.public, own.public)
+    expect(reply.length).toBe(20_893)
+    expect(await checkReply(core, change, reply)).toMatchObject({ material: next.public, words: own.public })
+    await expect(checkReply(core, change, await phoneReply(core, change, [manager, next, manager, own], next.public, next.public, own.public))).rejects.toThrow('doesn’t hold')
+
+    // The words' key is none of the wallet's others.
+    const at = 37 + 32 + 4_660 + 6_812
+    for (const key of [manager.public, genesis, pays.public, zeroHash]) {
+      const bad = bytes.slice()
+      bad.set(hexToBytes(key), at)
+      expect(() => readReply(pairing, bad)).toThrow('unexpected key')
+    }
+    expect(() => readReply(pairing, bytes.slice(0, at))).toThrow('complete')
+    expect(() => signerStatements(core, pairing, pays.public)).toThrow('payment key is missing')
+
+    // What a reader alone would meet is refused before it is written: the key with a retirement, or
+    // with a type to allow, or without its place.
+    const refuses = (change: object) => expect(() => as('first payment key with the words\' key on 11155111', change)).toThrow('comes only with')
+    refuses({ retire: true })
+    refuses({ allow: true })
+  }, 120_000)
 
   it('takes a removal’s proofs in their order, each for its own place', async () => {
     const remove = as('remove a device\'s keys for shared Safes')

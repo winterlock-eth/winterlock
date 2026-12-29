@@ -36,10 +36,11 @@ export interface PhoneKeys {
   type?: 'leanSphincs160'
   /** the phone's payment key, from its first verified reply: its material, as its row holds it */
   publicKey?: Hex
-  /** the setup's request, sealed before its code shows: the same bytes show again after a reload */
-  asked?: { request: Hex; deadline: string }
+  /** the setup's request, sealed before its code shows: the same bytes show again after a reload.
+   * `words`: it registers the recovery words' own key too */
+  asked?: { request: Hex; deadline: string; words?: true }
   /** The verified reply and the registration it makes, sealed before anything is submitted. */
-  granted?: { deadline: string; registration: Hex; grant: Hex; possession: Hex }
+  granted?: { deadline: string; registration: Hex; grant: Hex; possession: Hex; words?: { material: Hex; grant: Hex; possession: Hex } }
   tree?: undefined
   pending?: undefined
   teams?: undefined
@@ -53,11 +54,12 @@ export const noManager: Core & { end(): void } = {
 
 /** The setup's grant from the phone, or the one sealed already while its deadline holds at `time`,
  * the latest block's. `landed`: the registration on chain, if the grant is there already; the phone
- * then answers with the key it made for it. `save` seals the record. */
-export async function phoneGrant(env: Env, k: PhoneKeys, owner: Address, safe: Address, time: bigint, landed: Hex | undefined,
+ * then answers with the key it made for it. `words`: the recovery words' own key isn't there yet, and
+ * the same approval grants it. `save` seals the record. */
+export async function phoneGrant(env: Env, k: PhoneKeys, owner: Address, safe: Address, time: bigint, words: boolean, landed: Hex | undefined,
   save: (k: PhoneKeys) => Promise<void>) {
   const { chain, manager, granted, publicKey } = k
-  if (granted && publicKey && BigInt(granted.deadline) > time) return { ...k, granted, publicKey }
+  if (granted && publicKey && BigInt(granted.deadline) > time && (granted.words || !words)) return { ...k, granted, publicKey }
   const profile = manifest.profiles.leanSphincsF.id as Hex
   const lean = k.type === 'leanSphincs160'
   const { plan, stamp, grantStamp } = flatBootstrap(chain, owner, profile, manager)
@@ -65,22 +67,25 @@ export async function phoneGrant(env: Env, k: PhoneKeys, owner: Address, safe: A
   let deadline = BigInt(k.asked?.deadline ?? 0)
   const again = deadline > time && deadline > now
   if (!again) deadline = time + FLAT_DEADLINE_WINDOW
+  // a request that may be answered already stays as it was, though the words' key landed meanwhile
+  const withWords = again ? k.asked!.words === true : words
   const asked = signerRequest({
     kind: 'grant', chain, genesis: manager, plan, stamp, signer: { profile: 'leanSphincsF', material: manager },
     holder: 'phone', profile: lean ? 'leanSphincs160' : 'leanSphincsF', material: zeroHash, row: DEVICE, head: EMPTY_HEAD, retire: false,
-    scope: safe, rights: 24, deadline,
+    ...(withWords ? { words: EMPTY_HEAD } : {}), scope: safe, rights: 24, deadline,
   })
-  if (!again) await save(k = { ...k, asked: { request: asked.bytes, deadline: String(deadline) } })
+  if (!again) await save(k = { ...k, asked: { request: asked.bytes, deadline: String(deadline), ...(withWords ? { words: true as const } : {}) } })
   else if (asked.bytes !== k.asked!.request) throw new Error('The saved phone request doesn’t match this wallet.')
-  // the reply's order: grant, possession
-  const { material, proofs: [grant, possession] } = await askPhone(env, asked)
+  // the reply's order: grant, possession, then the same two of the words' key
+  const { material, words: own, proofs: [grant, possession, wordsGrant, wordsPossession] } = await askPhone(env, asked)
   const registration = grantStamp(DEVICE, EMPTY_HEAD, {
     profile: lean ? LEAN160_ID : profile, material: material!, scope: safe, start: 0n, height: 0, rights: 24,
   })
   if (landed && landed !== registration) throw new Error('This wallet pays with another key than this phone’s.')
   const next = {
     ...k, asked: undefined, publicKey: material!,
-    granted: { deadline: String(deadline), registration, grant: grant.proof, possession: possession.proof },
+    granted: { deadline: String(deadline), registration, grant: grant.proof, possession: possession.proof,
+      ...(own ? { words: { material: own, grant: wordsGrant.proof, possession: wordsPossession.proof } } : {}) },
   }
   await save(next)
   return next

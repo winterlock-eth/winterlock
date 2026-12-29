@@ -16,7 +16,7 @@ import { flatDeadline } from '../src/lib/flat-deadline'
 import { REMOVE_REFUSED, removeDevice, walletDevices } from '../src/lib/flat-devices'
 import { type FlatAsk, flatDapps } from '../src/lib/flat-dapps'
 import {
-  DEVICE, type Local, OWNER_ABI, WALLET_VERSION, blockRow, context, cancelPendingFlat, confirmEnrollment, connectFlat, dropPhoneEnrollment, flatMessage, flatPayment,
+  DEVICE, type Local, OWNER_ABI, WALLET_VERSION, WORDS_ROW, blockRow, context, cancelPendingFlat, confirmEnrollment, connectFlat, dropPhoneEnrollment, flatMessage, flatPayment,
   grantTeamKey, prepareEnrollment, preparePhoneEnrollment, readFlat, readPendingFlat, replaceFlatDevice, resumeFlatPayment, setupFlat, stored,
 } from '../src/lib/flat-owner'
 import { type PhoneKeys, noManager, voteEnvelope } from '../src/lib/flat-phone'
@@ -45,6 +45,8 @@ function keyOf(type: KeyType, fill: number): TestKey {
   made.set(name, key)
   return key
 }
+/** The payment key that the phone's words make. */
+const ownKey = () => keyOf('leanSphincs160', 15)
 let pays = keyOf('leanSphincsF', 12)
 let type: KeyType = 'leanSphincsF'
 const of = (t: KeyType) => { type = t; pays = keyOf(t, 12) }
@@ -85,9 +87,11 @@ function phone(env: Env, one = pays, byType = false) {
     await instead?.()
     const named = byType && request.kind === 1 ? readRequest(request.bytes, '0x') as { profile: KeyType } : undefined
     const key = named ? keyOf(named.profile, 12) : one
-    // a grant's statements: the manager's grant and the key's possession
+    // a grant's statements: the manager's grant and the key's possession, and where the request
+    // asks for it the same two of the words' own key
+    const both = request.kind === 1 && 'words' in readRequest(request.bytes, '0x')
     const bytes = await (request.kind === 1
-      ? phoneReply(core, request, [manager, key], key.public, key.public)
+      ? phoneReply(core, request, [manager, key, manager, ownKey()], key.public, key.public, both ? ownKey().public : undefined)
       // a removal's: the manager's alone
       : phoneReply(core, request, request.kind === 10 ? Array(4).fill(manager) : [key]))
     return checkReply(core, request, bytes)
@@ -230,7 +234,8 @@ anvil.each(TYPES)('sets up, pays, cancels and signs messages with the phone, on 
     expect(await get(env.db, 'settings', 'flat-owner.v1')).toBeUndefined()
 
     // Lost before delivery: the reply is on record, and the next try needs no phone.
-    const registers = review.owner
+    // The phone's key and its words' own go to the owner in one batch.
+    const registers = MULTISEND.address
     const wallet = await confirm({ ...local, send: async (address, data, value) => {
       if (address === registers) throw new Error('lost before delivery')
       return local.send(address, data, value)
@@ -246,6 +251,9 @@ anvil.each(TYPES)('sets up, pays, cancels and signs messages with the phone, on 
     expect(keys).toEqual(walletRecord())
     expect((await client.readContract({ address: wallet.owner, abi: OWNER_ABI, functionName: 'rowAt', args: [DEVICE] })).key).toMatchObject({
       material: pays.public, profile: type === 'leanSphincs160' ? LEAN160_ID : manifest.profiles.leanSphincsF.id,
+    })
+    expect((await client.readContract({ address: wallet.owner, abi: OWNER_ABI, functionName: 'rowAt', args: [WORDS_ROW] })).key).toMatchObject({
+      material: ownKey().public, profile: LEAN160_ID, scope: wallet.safe, rights: 8,
     })
     expect(await signed(env)).toEqual([])
     // Nothing here signs as the manager, replaces the key or joins a shared Safe.
@@ -533,10 +541,18 @@ anvil.each(TYPES)('recovers a sponsored setup at each crash point (%s)', async (
     const beside = phone(repairing)
     await expect((await enroll(repairing, local, otherType())).confirm()).rejects.toThrow()
     expect(beside.seen).toHaveLength(1)
-    expect(setups[4]).toEqual({ ...repair, deadline: setups[4].deadline, grant: setups[4].grant, possession: setups[4].possession })
-    expect(setups[4]).toMatchObject({ owner, safe, device: pays.public })
-    // The relayer creates the Safe, and its answer is lost: the next try finds the finished wallet.
+    expect(setups[4]).toEqual({
+      ...repair, deadline: setups[4].deadline, grant: setups[4].grant, possession: setups[4].possession, words: setups[4].words,
+    })
+    expect(setups[4]).toMatchObject({ owner, safe, device: pays.public, words: { device: ownKey().public } })
+    // The relayer adds the words' key and creates the Safe, and its answer is lost: the next try finds
+    // the finished wallet.
     lose = async () => {
+      const { deadline, words } = setups.at(-1)! as unknown as { deadline: string; words: { device: Hex; grant: Hex; possession: Hex } }
+      expect(words.device).toBe(ownKey().public)
+      await submit(owner, encodeFunctionData({ abi, functionName: 'edit', args: [
+        0n, WORDS_ROW, [LEAN160_ID, words.device, safe, 0n, 0, 8], [BigInt(deadline), words.grant], words.possession, 0n,
+      ] }))
       const creation = soloCreation(owner)
       await submit(factory, encodeFunctionData({ abi, functionName: 'createProxyWithNonce', args: [creation.singleton, initializer(creation), BigInt(creation.saltNonce)] }))
       throw new Error('lost response')

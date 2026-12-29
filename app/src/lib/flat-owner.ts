@@ -78,7 +78,7 @@ export const DEVICE = 1n << 64n // First row of a group independent of the manag
 const RIGHTS = 8 | 16
 // Team Safes' payment keys: rows DEVICE + 2 and up (DEVICE + 1 is the one-time tree's), rights TX only
 export const TEAM_ROW = DEVICE + 2n
-const TEAM_RIGHTS = 8
+export const TEAM_RIGHTS = 8
 /** Each device that pays has a block of rows in group 1, all laid out alike: its key for the wallet's
  * own Safe, its one-time tree's, then its keys for up to 30 shared Safes. So whatever a lost device
  * holds is found and removed by its block. The rows above are the first block's. */
@@ -235,6 +235,8 @@ export interface TeamAccount {
   nonce: bigint
   balance: bigint
   registration?: Hex
+  /** that key's row */
+  row?: bigint
 }
 
 const stepNone = (_label: string) => {}
@@ -1046,7 +1048,7 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   // The words' own key is granted beside the device's, by a call of its own: whoever sees both can
   // send the device's alone, and then the words' row is still as it was made.
   const wordsHead = existing && await client.readContract({ ...existing.member, functionName: 'head', args: [WORDS_ROW >> 64n] })
-  const addsWords = !replacing && initial.holder !== 'phone' && (registration === zeroHash || !!enrollment) &&
+  const addsWords = !replacing && (registration === zeroHash || !!enrollment) &&
     !(wordsHead && (wordsHead.writes || wordsHead.epoch))
   if (!replacing && registration !== zeroHash && hasSafe && !unread && !addsWords) return verify()
   // Retirement, grant and possession all name this one deadline.
@@ -1118,9 +1120,9 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
     // A refusal whose Retry-After hasn't passed refuses again before the phone is asked.
     if (relayer && local.testnet) heldRefusal('/flat/setup', true, chain)
     step(PHONE_STEP)
-    const asked = await phoneGrant(env, k, owner, safe, await blockTime(client, block), installed ? registration : undefined,
+    const asked = await phoneGrant(env, k, owner, safe, await blockTime(client, block), addsWords, installed ? registration : undefined,
       value => writeStrict(db, 'settings', [{ key: SETTING, value }]))
-    if (installed && hasSafe) return verify()
+    if (installed && hasSafe && !addsWords) return verify()
     deadline = BigInt(asked.granted.deadline)
     k = asked
   }
@@ -1142,9 +1144,9 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
       if (onchain !== bytesToHex(digest)) throw new Error('The flat owner disagrees with the grant digest.')
     }
     if (k.holder === 'phone') {
-      const signed = hexToBytes(k.granted![possession ? 'possession' : 'grant'])
+      const signed = hexToBytes((row === WORDS_ROW ? k.granted!.words! : k.granted!)[possession ? 'possession' : 'grant'])
       const holds = possession
-        ? proofHolds(core, k.type ?? 'leanSphincsF', k.publicKey!, digest, signed)
+        ? proofHolds(core, key.profile === LEAN160_ID ? 'leanSphincs160' : 'leanSphincsF', key.material, digest, signed)
         : proofHolds(core, 'leanSphincsF', k.manager, digest, signed)
       if (!await holds) throw new Error('The phone’s saved approval doesn’t hold. Nothing was submitted.')
       return signed
@@ -1159,11 +1161,12 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
         : words ? manager.call<Uint8Array>('flatWordsPossession', { ...intent, records }) : possess(core, k, intent, records),
     )
   }
-  /** The words' own key and its two proofs. The words are open here, so the setup is where it is
-   * made: this browser keeps nothing of it. */
+  /** The words' own key and its two proofs. The words are open here, or the phone made it with them
+   * for its approval, so the setup is where it is made: this browser keeps nothing of it. */
   async function wordsGrant() {
     step('Adding the key of your recovery words')
-    const material = bytesToHex(await manager.call<Uint8Array>('openFlatWords', { seed: hexToBytes(browserKeys(k).managerSeed) }))
+    const material = k.holder === 'phone' ? k.granted!.words!.material
+      : bytesToHex(await manager.call<Uint8Array>('openFlatWords', { seed: hexToBytes(browserKeys(k).managerSeed) }))
     const key: Key = { profile: LEAN160_ID, material, scope: safe, start: 0n, height: 0, rights: TEAM_RIGHTS }
     const grant = bytesToHex(await proof(false, WORDS_ROW, key, EMPTY_HEAD))
     return { key, stamp: bootstrap.grantStamp(WORDS_ROW, EMPTY_HEAD, key), grant, possession: bytesToHex(await proof(true, WORDS_ROW, key, EMPTY_HEAD)) }
@@ -1293,6 +1296,7 @@ async function readTeam(local: Local, k: Saved, safe: Address) {
   if (row.stamp !== team.registration || !team.key || key.profile !== profileOf(team.key) || key.material !== team.key.publicKey ||
       key.scope !== safe || key.rights !== TEAM_RIGHTS || key.height !== 0) return { blockNumber, member, state, team, row }
   state.registration = team.registration
+  state.row = BigInt(team.row)
   return { blockNumber, member, state, team, row, ctx: context(local.chain, owner, plan, BigInt(team.row), row.stamp) }
 }
 
