@@ -239,10 +239,20 @@ describe('createUnder and the welcome doors', () => {
     await until(() => q('ready-over')?.getAttribute('data-at') === wantEnd, `ReadyOver end ${wantEnd}`)
     expect(F.shells.at(-1)?.wallet?.account).toEqual(ACCOUNT)
 
+    // Closed, it stays closed when Home comes back after Security.
+    await act(() => q(wantEnd === 'create' ? 'ready-over-done' : 'ready-over-go')!.click())
+    expect(q('ready-over')).toBeNull()
+    await mount('/security')
+    expect(q('wallet-shell')).toBeNull()
+    await mount('/')
+    await until(() => q('wallet-shell') !== null, 'Home after Security')
+    expect(q('ready-over')).toBeNull()
+    F.readFlat.mockClear()
+
     // A fresh visit to / does not replay the carried panel.
     await act(() => render(null, root as never))
     await mount('/')
-    await until(() => F.readFlat.mock.calls.length === 2, 'second readFlat on /')
+    await until(() => F.readFlat.mock.calls.length === 1, 'readFlat on /')
     expect(q('ready-over')).toBeNull()
   })
 
