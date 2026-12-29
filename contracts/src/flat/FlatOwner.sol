@@ -46,6 +46,15 @@ abstract contract FlatOwner {
         uint64 writes;
     }
 
+    /// A group as stored: its head and, in the same word as the counters, how many of its rows are live.
+    /// The count is in no signed statement.
+    struct Group {
+        bytes32 digest;
+        uint64 epoch;
+        uint64 writes;
+        uint64 live;
+    }
+
     struct Plan {
         uint64 era;
         uint128 row;
@@ -99,12 +108,15 @@ abstract contract FlatOwner {
     }
 
     // One word: the era after the last reset (0 while in era 1), the creation
-    // time (0 where there is no genesis) and whether row 0 was written in era 1.
+    // time (0 where there is no genesis), whether row 0 was written in era 1 and
+    // the number of live rows. The counts wrap instead of reverting, so that a
+    // wrong one could never stop a retirement or a reset.
     uint64 private _era;
     uint64 private _created;
     bool private _rootWritten;
+    uint64 private _live;
     bytes32 private _planHash;
-    mapping(uint64 => mapping(uint64 => Head)) private groups;
+    mapping(uint64 => mapping(uint64 => Group)) private groups;
     mapping(uint128 => Stored) private rows;
     mapping(bytes32 => Profile) private profiles;
     mapping(bytes32 => Status) private status;
@@ -155,6 +167,7 @@ abstract contract FlatOwner {
         if (id != _genesisProfile() || first.oneTime || !_present(id, first) || material == 0) revert InvalidKey();
         _keep(id, first);
         _created = uint64(block.timestamp);
+        _live = 1;
         Plan memory plan = Plan(1, 0, id, material);
         (bytes32 hash,, bytes32 context, bytes32 stamp) = _genesis(material);
         emit Reset(1, hash);
@@ -220,16 +233,24 @@ abstract contract FlatOwner {
     }
 
     function head(uint64 group) public view returns (Head memory) {
-        return _head(era(), group);
+        Group memory g = _group(era(), group);
+        return Head(g.digest, g.epoch, g.writes);
     }
 
     /// Group 0 of era 1 holds the genesis write until it is first changed. A
     /// changed head is never all zero: writes grow and a retirement raises the epoch.
-    function _head(uint64 e, uint64 group) private view returns (Head memory h) {
-        h = groups[e][group];
-        if (e == 1 && group == 0 && h.writes == 0 && h.epoch == 0 && _created != 0) {
-            (, h,,) = _genesis(_genesisMaterial());
+    function _group(uint64 e, uint64 group) private view returns (Group memory g) {
+        g = groups[e][group];
+        if (e == 1 && group == 0 && g.writes == 0 && g.epoch == 0 && _created != 0) {
+            (, Head memory h,,) = _genesis(_genesisMaterial());
+            g = Group(h.digest, h.epoch, h.writes, 1);
         }
+    }
+
+    /// How many rows are live: every row for which rowAt returns a key, wherever it is. A wallet that knows fewer
+    /// has a key it does not know of. A row whose profile was retired still counts, as rowAt still returns it.
+    function rowCount() external view returns (uint64) {
+        return _live;
     }
 
     function rowAt(uint128 row) public view returns (Row memory r) {
@@ -432,7 +453,7 @@ abstract contract FlatOwner {
             if (empty || keccak256(abi.encode(next)) != keccak256(abi.encode(blank)) || possession.length != 0) {
                 revert InvalidKey();
             }
-            _advance(target, next);
+            _advance(target, next, true);
             delete rows[target];
             delete dated[target];
             if (target == 0) _rootWritten = true;
@@ -454,7 +475,8 @@ abstract contract FlatOwner {
                 historyRoot(signer),
                 issuer.stamp,
                 Registration.fact(Role.Grant, issuer.key.profile),
-                extra
+                extra,
+                !empty
             );
         }
         _manager(survivor);
@@ -474,8 +496,12 @@ abstract contract FlatOwner {
         if (signer >> 64 == group) revert Forbidden();
         _verify(rowAt(signer).key, retireDigest(signer, group, signed.deadline), 0, signed.proof);
         uint64 e = era();
-        uint64 epoch = _head(e, group).epoch + 1;
-        groups[e][group] = Head(0, epoch, 0);
+        Group memory g = _group(e, group);
+        uint64 epoch = g.epoch + 1;
+        _storeGroup(e, group, Group(0, epoch, 0, 0));
+        unchecked {
+            _live -= g.live;
+        }
         _manager(survivor);
         emit GroupRetired(group, epoch);
     }
@@ -529,20 +555,42 @@ abstract contract FlatOwner {
     function _begin(Plan memory plan, bytes32 oldRoot, bytes32 prior, bytes32 authority, bytes32 acceptance) private {
         bytes32 hash = keccak256(abi.encode(plan));
         _era = plan.era;
+        _live = 0;
         _planHash = hash;
         status[plan.profile].admitted = plan.era;
         emit Reset(plan.era, hash);
         emit Configured(plan.profile, true);
-        _install(plan.row, _root(plan), oldRoot, prior, authority, acceptance);
+        _install(plan.row, _root(plan), oldRoot, prior, authority, acceptance, false);
     }
 
-    function _advance(uint128 target, Key memory k) private returns (Head memory h) {
+    /// `was`: whether the target holds a live row before this write.
+    function _advance(uint128 target, Key memory k, bool was) private returns (Head memory) {
         uint64 e = era();
         uint64 group = uint64(target >> 64);
-        h = _head(e, group);
-        h.digest = keccak256(abi.encode(keccak256("Winterlock.write.v1"), h.digest, h.epoch, h.writes, target, k));
-        h.writes++;
-        groups[e][group] = h;
+        Group memory g = _group(e, group);
+        g.digest = keccak256(abi.encode(keccak256("Winterlock.write.v1"), g.digest, g.epoch, g.writes, target, k));
+        g.writes++;
+        unchecked {
+            if (k.profile == 0) {
+                g.live--;
+                _live--;
+            } else if (!was) {
+                g.live++;
+                _live++;
+            }
+        }
+        _storeGroup(e, group, g);
+        return Head(g.digest, g.epoch, g.writes);
+    }
+
+    /// A group's two words, each written once. Solidity would write the second one field by field.
+    function _storeGroup(uint64 e, uint64 group, Group memory g) private {
+        Group storage s = groups[e][group];
+        s.digest = g.digest;
+        uint256 counters = uint256(g.live) << 128 | uint256(g.writes) << 64 | g.epoch;
+        assembly ("memory-safe") {
+            sstore(add(s.slot, 1), counters)
+        }
     }
 
     function _install(
@@ -551,9 +599,10 @@ abstract contract FlatOwner {
         bytes32 oldRoot,
         bytes32 prior,
         bytes32 authority,
-        bytes32 acceptance
+        bytes32 acceptance,
+        bool was
     ) private {
-        Head memory h = _advance(target, k);
+        Head memory h = _advance(target, k, was);
         bytes32 context = keccak256(abi.encode(_domain(), target, h));
         bytes32 stamp = Registration.bind(prior, Link(context, authority, acceptance));
         _store(target, k, stamp, era(), h.epoch);
