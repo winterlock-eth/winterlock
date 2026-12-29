@@ -260,3 +260,36 @@ fn phrases_as_the_core_holds_them() {
     ]);
     assert_eq!(identifier(&m), "7db4931ea708c5af93da68700464a525eb7c92bb08183aaf9b5a9ff4d1e02030");
 }
+
+/// The first key of a wallet, from its words: the seeds are those of a few lines of Python over
+/// `hmac` and `hashlib`, which also give the ERC's own value for the default key.
+#[test]
+fn the_first_key_of_a_wallet() {
+    use winterlock_core::derive::erc8499::{Derivation, KEY_TYPE_F};
+    assert_eq!((slip28::ACCOUNT_TYPE, slip28::LEANSPHINCS_F), ("winterlock.eth/safe-v1", KEY_TYPE_F));
+    let long = slip28::phrase_master(&[0; 32]).unwrap();
+    let short = slip28::phrase_master_12(&[0; 16]).unwrap();
+    for (m, account, key_index, seed) in [
+        (&long, 0, 0, "d5c5e3074ec68edce7987905c7dd27140319a0f693a7825a113da63656759769"),
+        (&long, 0, 1, "ef9d24a6e219905ec01751efb681a813a3344be91256ceebc225cfcf08c17598"),
+        (&long, 1, 0, "28e214c6bb45913db7993ad6b7b2efda9e7bc978932b001e8908f1d575dbabfc"),
+        (&short, 0, 0, "bb9cc1a3cb5c1c72fd996c6f077cdb9f3beb61cea81b04fed69d95e2e21ea5c5"),
+        (&short, 0, 1, "86809435cd44c67c6950fe52195ff17d0287f9f4cbd5e5ca72ccca541eae31af"),
+        (&short, 1, 0, "377b99cc7900daccfa9e981781ac92d1c079fb588ce9e4a13792a055fa4aefff"),
+    ] {
+        assert_eq!(slip28::manager_seed(m, account, key_index), h32(seed), "account {account}, key {key_index}");
+        // the labels pass the ERC's rule, and the checked path is the same
+        let pair = slip28::key_pair(m, account, slip28::ACCOUNT_TYPE, slip28::LEANSPHINCS_F, key_index).unwrap();
+        assert_eq!(slip28::input_key(&pair, SEED).unwrap(), h32(seed));
+    }
+    // the recorded derivation gives key 0 of account 0, and nothing else has this path
+    let d = Derivation::Slip28;
+    assert_eq!(Derivation::from_id(d.id()).unwrap(), d);
+    let key = d.phrase_key(&[0; 32]).unwrap().public_key();
+    assert_eq!(key, slip28::manager_key(&long, 0, 0).unwrap().public_key());
+    assert_eq!(d.phrase_key_12(&[0; 16]).unwrap().public_key(), slip28::manager_key(&short, 0, 0).unwrap().public_key());
+    for older in [Derivation::Direct, Derivation::Evm] {
+        assert_ne!(older.phrase_key(&[0; 32]).unwrap().public_key(), key);
+    }
+    assert!(d.phrase_root(&[0; 32]).is_err() && d.phrase_root_12(&[0; 16]).is_err() && d.device_root(&[0; 32]).is_err());
+}

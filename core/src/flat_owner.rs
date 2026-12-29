@@ -186,7 +186,7 @@ impl Context {
     /// Return the Safe's inner contract signature, without outer offsets.
     pub fn sign_vote(&self, key: &impl Signer, account: &Address, vote: &Vote<'_>) -> Result<Vec<u8>, Error> {
         let proof = stateless_sign(key, &self.vote_digest(account, vote, 0)?)?;
-        Ok(self.envelope(vote, 0, &proof))
+        Ok(self.envelope(account, vote, 0, &proof))
     }
 
     /// [`Context::sign_vote`] for a leanSPHINCS:160-v1 key (experimental:
@@ -195,19 +195,24 @@ impl Context {
     /// [`Context::sign_operation_160`].
     pub fn sign_vote_160(&self, key: &leansphincs160::Key, budget: &Budget, account: &Address, vote: &Vote<'_>) -> Result<Vec<u8>, Error> {
         let proof = sign_160(key, budget, &self.vote_digest(account, vote, 0)?)?;
-        Ok(self.envelope(vote, 0, &proof))
+        Ok(self.envelope(account, vote, 0, &proof))
     }
 
-    fn envelope(&self, vote: &Vote<'_>, which: u8, proof: &[u8]) -> Vec<u8> {
-        let mut out = Vec::with_capacity(416 + proof.len());
+    /// SafeEnvelope in FlatSafeOwner.sol: the row, the kind, the Safe, the vote's
+    /// words, the proof's length and the proof. The Safe's address lets others
+    /// than the Safe itself check the vote, such as Safe's own service.
+    fn envelope(&self, account: &Address, vote: &Vote<'_>, which: u8, proof: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(448 + proof.len());
         out.extend_from_slice(&row_word(self.row));
         match vote {
             Vote::Transaction(tx) => {
                 out.extend_from_slice(&word_u64(which.into()));
+                out.extend_from_slice(&word_address(account));
                 out.extend_from_slice(&tx.encode());
             }
             Vote::Message(m) => {
                 out.extend_from_slice(&word_u64(2));
+                out.extend_from_slice(&word_address(account));
                 out.extend_from_slice(&safe::message_hash(m));
             }
         }
@@ -326,6 +331,6 @@ impl Context {
         proof.extend_from_slice(&tree_opening(tree));
         proof.extend_from_slice(&sig);
         proof.extend_from_slice(&path);
-        Ok(self.envelope(&vote, u.slot, &proof))
+        Ok(self.envelope(account, &vote, u.slot, &proof))
     }
 }

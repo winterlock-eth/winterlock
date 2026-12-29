@@ -45,7 +45,7 @@ pub fn check_secp256k1_key(key: &[u8; 32]) -> Result<(), Error> {
 #[cfg(feature = "hbkd")]
 pub mod erc8499 {
     use super::{STATELESS_B, STATELESS_F_B, check_secp256k1_key};
-    use crate::{Error, hbkd, leansphincs, leansphincs_f};
+    use crate::{Error, hbkd, leansphincs, leansphincs_f, slip28};
 
     /// The key type of a leanSphincs key.
     pub const KEY_TYPE: &str = "winterlock.eth/leanSPHINCS-keccak/b10";
@@ -76,6 +76,9 @@ pub mod erc8499 {
     pub enum Derivation {
         Direct,
         Evm,
+        /// The path of the ERC as merged on 18 December 2026, for the first key of a wallet
+        /// ([`crate::slip28::manager_key`]). It has no HKDF root, so nothing else comes from it.
+        Slip28,
     }
 
     impl Derivation {
@@ -84,17 +87,24 @@ pub mod erc8499 {
             match self {
                 Self::Direct => "erc8499:5e3b94f9487900962002d7daa7b3310e799a78e3:direct",
                 Self::Evm => "erc8499:95080db7ff9030871dd8de2291bcab4810577681:slip44:60",
+                Self::Slip28 => "erc8499:899c3000c277870836e9985f36102da250c09cb4:winterlock.eth/safe-v1",
             }
         }
 
         pub fn from_id(id: &str) -> Result<Self, Error> {
-            [Self::Direct, Self::Evm].into_iter().find(|d| d.id() == id)
+            [Self::Direct, Self::Evm, Self::Slip28].into_iter().find(|d| d.id() == id)
                 .ok_or(Error::Invalid("unknown ERC-8499 derivation"))
         }
 
         fn key_root(self, mut root: Root) -> Result<Root, Error> {
-            if self == Self::Direct {
-                return Ok(root);
+            match self {
+                Self::Direct => return Ok(root),
+                Self::Evm => (),
+                Self::Slip28 => {
+                    root.fill(0);
+                    core::hint::black_box(&mut root);
+                    return Err(Error::Invalid("this ERC-8499 path has no HKDF root"));
+                }
             }
             let k = hbkd::SubRoot::from_root(&root, EVM_LABEL);
             root.fill(0);
@@ -115,12 +125,18 @@ pub mod erc8499 {
         /// A 24-word seed's leanSphincs-f key under its recorded derivation.
         /// This fixes key identity independently of the owner's signing protocol.
         pub fn phrase_key(self, seed: &[u8; 32]) -> Result<leansphincs_f::Key, Error> {
+            if self == Self::Slip28 {
+                return slip28::manager_key(&slip28::phrase_master(seed)?, ACCOUNT, 0);
+            }
             manager_key(self.phrase_root(seed)?)
         }
 
         /// The same for a 12-word seed. The two lengths never share a key: their words, and so
         /// their PBKDF2 inputs, differ.
         pub fn phrase_key_12(self, seed: &[u8; 16]) -> Result<leansphincs_f::Key, Error> {
+            if self == Self::Slip28 {
+                return slip28::manager_key(&slip28::phrase_master_12(seed)?, ACCOUNT, 0);
+            }
             manager_key(self.phrase_root_12(seed)?)
         }
 

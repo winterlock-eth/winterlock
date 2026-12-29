@@ -49,6 +49,7 @@ fn both_drafts_match_their_published_vectors() {
             let k = match version {
                 Derivation::Direct => *root,
                 Derivation::Evm => *SubRoot::from_root(root, EVM_LABEL).unwrap().as_bytes(),
+                Derivation::Slip28 => unreachable!("not one of the two drafts"),
             };
             let case = &suite["cases"][i];
             if version == Derivation::Evm {
