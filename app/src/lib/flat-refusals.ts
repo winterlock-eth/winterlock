@@ -47,6 +47,8 @@ export function refusalText(r: Refusal, network: string, o: Options = {}): strin
     case 'setup_off': return `The relayer doesn’t set up wallets on ${network}.`
     case 'chain_not_served': return `The relayer doesn’t serve ${network} right now. ${again}`
     case 'setup_pending': return `Your last request was sent and isn’t confirmed yet. ${again}`
+    case 'setup_overtaken': return `Another transaction changed your wallet first, so this one failed. ${again}`
+    case 'removal_failed_often': return `Too many removals for this wallet failed today. ${again}`
     case 'setup_not_sent': return `The relayer couldn’t send your request. ${again}`
     case 'setup_too_large': return 'This setup is too large for the relayer.'
     case 'setup_too_much_gas': return `This setup needs more gas than the relayer allows on ${network}.`

@@ -27,7 +27,7 @@ import { EMPTY_HEAD, type Key, flatBootstrap } from './flat-bootstrap'
 import { checkCoApproval, parseFlatRequest } from './flat-request'
 import { historyFloor, logBlocks } from './flat-chain-params'
 import { type Execution, type FlatOutcome, FlatWaitingError, confirmation, consumedNonce, executionOf, finalBlock, isNotice, outcomeId } from './flat-receipt'
-import { type FlatQuote, deliverFlat, flatRelayUrl, flatTxJson, grantFlat, heldRefusal, sponsorFlat, withFlatRefund } from './flat-relay'
+import { ASKS_AGAIN, type FlatQuote, deliverFlat, flatRelayUrl, flatTxJson, grantFlat, heldRefusal, sponsorFlat, withFlatRefund } from './flat-relay'
 import { type Core, Refused, recordStatelessThen } from './keylog'
 import { HistoryUnavailableError, LongReadError, isHistoryUnavailable, isPrunedHistory, readChainLogs } from './log-range'
 import { FLAT_TEAM_VOTE_PREFIX, LockedError, type Sealed, assertUnlocked, isLocked, keyOf, openRecord } from './sealed'
@@ -674,7 +674,8 @@ export class RemovedKeyError extends Error {
   }
 }
 
-async function live(local: Local, k: Saved, cosigner?: Address) {
+/** `shown`: a further check at the same block, which may find that the endpoint trails (NotShownError). */
+async function live(local: Local, k: Saved, cosigner?: Address, shown?: (stamp: Hex, blockNumber: bigint) => Promise<void>) {
   if (k.chain !== local.chain) throw new Error('This test profile belongs to a different local chain.')
   const { owner, safe } = await addresses(local, k.manager)
   // The contracts exist, so a block without them is one the endpoint's node hadn't seen yet.
@@ -683,6 +684,7 @@ async function live(local: Local, k: Saved, cosigner?: Address) {
     const [{ row, plan, allowed }, wallet] = await Promise.all([
       readMember(local, owner, k.manager, blockNumber, ownRow(k)), readSafe(local, safe, owner, blockNumber, cosigner),
     ])
+    await shown?.(row.stamp, blockNumber)
     return { blockNumber, row, plan, wallet, allowed }
   })
   const state: FlatAccount = { owner, safe, ...wallet, registration: row.stamp }
@@ -1181,13 +1183,16 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   const grant = bytesToHex(await proof(false))
   const possession = bytesToHex(await proof(true))
   const words = addsWords ? await wordsGrant() : undefined
+  let unseen = false
   if (relayer) {
     step(local.testnet ? 'Requesting the sponsored setup from the relayer' : 'Requesting sponsored setup from the local relayer')
+    let overtaken = false
     const hash = await sponsorFlat(relayer, {
       chainId: chain, owner, safe, manager: k.manager, device: k.publicKey!, deadline: String(deadline), grant, possession, retire,
       resumeRetired: resumeRetired || undefined, ...(next.profile === LEAN160_ID ? { keyType: 4 as const } : {}),
       ...(words ? { words: { device: words.key.material, grant: words.grant, possession: words.possession } } : {}),
-    })
+    }, () => { overtaken = true; step(ASKS_AGAIN) })
+    unseen = local.testnet && !hash
     if (hash) {
       // A public RPC can trail the relayer's node by a block or two.
       const receipt = local.testnet
@@ -1195,12 +1200,13 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
         : await client.getTransactionReceipt({ hash })
       if (receipt.status !== 'success' || receipt.transactionHash !== hash || receipt.to?.toLowerCase() !== MULTISEND.address.toLowerCase())
         throw new Error('Unexpected sponsored setup receipt.')
-      if (retire) {
+      // Overtaken, it has only the parts that were missing. The rows below say whether all are there.
+      if (retire && !overtaken) {
         const events = parseEventLogs({ abi: OWNER_ABI, eventName: 'GroupRetired', logs: receipt.logs })
         if (!events.some(l => getAddress(l.address) === owner && l.args.group === 1n && l.args.epoch === head.epoch))
           throw new Error('No matching group retirement receipt.')
       }
-      if (installed && !hasSafe) {
+      if (installed && !hasSafe && !overtaken) {
         const created = parseEventLogs({ abi: FACTORY_ABI, eventName: 'ProxyCreation', logs: receipt.logs })
         if (!created.some(l => getAddress(l.address) === SAFE_141.factory && l.args.proxy === safe && l.args.singleton === creation.singleton))
           throw new Error('No matching Safe creation receipt.')
@@ -1208,8 +1214,8 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
       const written = parseEventLogs({ abi: OWNER_ABI, eventName: 'Written', logs: receipt.logs })
       const wrote = (row: bigint, stamp: Hex) =>
         written.some(l => getAddress(l.address) === owner && l.args.row === row && l.args.stamp === stamp)
-      if (!installed && !wrote(DEVICE, stamp)) throw new Error('No matching device registration receipt.')
-      if (words && !wrote(WORDS_ROW, words.stamp)) throw new Error('No matching receipt for the recovery words’ key.')
+      if (!installed && !overtaken && !wrote(DEVICE, stamp)) throw new Error('No matching device registration receipt.')
+      if (words && !overtaken && !wrote(WORDS_ROW, words.stamp)) throw new Error('No matching receipt for the recovery words’ key.')
     }
   } else {
     const edit = encodeFunctionData({ abi: OWNER_ABI, functionName: 'edit', args: [0n, DEVICE, next, { deadline, proof: grant }, possession, 0n] })
@@ -1223,11 +1229,14 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
     if (calls.length > 1) await sendFlatBatch(local, calls.map(data => ({ to: owner, value: 0n, data })))
     else await send(owner, calls[0])
   }
-  const now = await live(local, k)
-  if (now.state.registration !== stamp) throw new Error('The expected device registration is missing.')
-  if (words && (await client.readContract({
-    address: owner, abi: OWNER_ABI, functionName: 'rowAt', args: [WORDS_ROW], blockNumber: now.blockNumber,
-  })).stamp !== words.stamp) throw new Error('The registration of the recovery words’ key is missing.')
+  // Done by another's transaction (`unseen`), it had no receipt to wait for, and the endpoint can trail.
+  const missing = (what: string) => unseen ? new NotShownError(chain) : new Error(what)
+  await live(local, k, undefined, async (registered, blockNumber) => {
+    if (registered !== stamp) throw missing('The expected device registration is missing.')
+    if (words && (await client.readContract({
+      address: owner, abi: OWNER_ABI, functionName: 'rowAt', args: [WORDS_ROW], blockNumber,
+    })).stamp !== words.stamp) throw missing('The registration of the recovery words’ key is missing.')
+  })
   return pending ? activate(pending) : verify()
 }
 
@@ -1372,12 +1381,14 @@ export function grantTeamKey(env: Env, manager: Core, local: Local, safe: Addres
     step('Granting payment rights for this Safe')
     const grant = await proof(false)
     const possession = await proof(true)
+    let unseen = false
     if (relayer) {
       step(local.testnet ? 'Requesting the sponsored grant from the relayer' : 'Requesting the sponsored grant from the local relayer')
       const hash = await grantFlat(relayer, {
         chainId: chain, owner, safe: state.safe, manager: k.manager, row: entry.row, device: key.publicKey,
         deadline: String(deadline), grant, possession, ...(key.type === 'leanSphincs160' ? { keyType: 4 as const } : {}),
-      })
+      }, undefined, () => step(ASKS_AGAIN))
+      unseen = local.testnet && !hash
       if (hash) {
         // A public RPC can trail the relayer's node by a block or two.
         const receipt = local.testnet
@@ -1392,9 +1403,11 @@ export function grantTeamKey(env: Env, manager: Core, local: Local, safe: Addres
     } else await local.send(owner, encodeFunctionData({
       abi: OWNER_ABI, functionName: 'edit', args: [0n, row, next, { deadline, proof: grant }, possession, 0n],
     }))
-    const granted = (await readTeam(local, await stored(db), state.safe)).state
-    if (granted.registration !== entry.registration) throw new Error('The expected payment key registration is missing.')
-    return granted
+    return whenShown(local, async () => {
+      const granted = (await readTeam(local, await stored(db), state.safe)).state
+      if (granted.registration !== entry.registration) throw unseen ? new NotShownError(chain) : new Error('The expected payment key registration is missing.')
+      return granted
+    })
   })
 }
 

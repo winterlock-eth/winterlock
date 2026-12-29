@@ -15,7 +15,7 @@ import {
   registrationBlocks, stored, whenShown,
 } from './flat-owner'
 import { PHONE_STEP } from './flat-phone'
-import { flatRelayUrl, heldRefusal, removeFlat } from './flat-relay'
+import { ASKS_AGAIN, flatRelayUrl, heldRefusal, removeFlat } from './flat-relay'
 import { type Core, Refused, recordStatelessThen } from './keylog'
 import { assertUnlocked } from './sealed'
 import { askPhone } from './signer-exchange'
@@ -248,7 +248,7 @@ export function removeDevice(env: Env, manager: Core, local: Local, reviewed: Pa
       if (relayer) {
         const hash = await removeFlat(relayer, {
           chainId: chain, owner, manager: k.manager, rows: part.map(key => String(key.row)), deadline: String(deadline), proofs,
-        })
+        }, () => step(ASKS_AGAIN))
         if (hash) {
           // A public RPC can trail the relayer's node by a block or two.
           const receipt = testnet

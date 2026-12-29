@@ -23,7 +23,7 @@ import {
   possess, readMember, readPendingFlat, readSafe, requireNoPayment, resolveFlatPayment, savedKeys, stored, whenShown,
 } from './flat-owner'
 import { PHONE_STEP } from './flat-phone'
-import { flatRelayUrl, grantFlat, heldRefusal } from './flat-relay'
+import { ASKS_AGAIN, flatRelayUrl, grantFlat, heldRefusal } from './flat-relay'
 import { assertWalletProfile } from './browser-profile'
 import { type Core, Refused, recordStatelessThen } from './keylog'
 import { assertUnlocked, keyOf } from './sealed'
@@ -258,7 +258,7 @@ export function addDevice(env: Env, manager: Core, local: Local, code: string, r
         const hash = await grantFlat(relayer, {
           chainId: chain, owner, safe, manager: k.manager, row: String(row), device: material, deadline: String(deadline), grant, possession,
           ...(type === 'leanSphincs160' ? { keyType: 4 as const } : {}),
-        }, 'device')
+        }, 'device', () => step(ASKS_AGAIN))
         // A public RPC can trail the relayer's node by a block or two.
         if (hash) {
           const receipt = testnet ? await client.waitForTransactionReceipt({ hash, timeout: 60_000 }) : await client.getTransactionReceipt({ hash })

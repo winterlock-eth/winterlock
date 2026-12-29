@@ -2,7 +2,8 @@
 // test networks the hosted one (flat-networks.ts). Never forward a signature across a redirect, or
 // substitute direct execution if the relayer fails. On the test networks each refusal says what
 // happened in plain words (flat-refusals.ts), and a refusal's Retry-After holds back the same
-// request until then: nothing here repeats a write or asks for a signature by itself.
+// request until then: nothing here asks for a signature by itself, and only a batch that another
+// transaction overtook is sent again (`sending`).
 import { type Address, type Hex, getAddress, zeroAddress } from 'viem'
 import { exactUnits, feeUnits } from './amounts'
 import { DEVICE, type FlatAccount, type TeamAccount } from './flat-owner'
@@ -95,7 +96,7 @@ export function retryAfterOf(header: string | null, status: number, code?: strin
   if (header && /^\d+$/.test(header.trim())) return Number(header.trim())
   if (header && Number.isFinite(Date.parse(header))) return seconds(Date.parse(header))
   const reset = Date.parse(String(extra.resetsAt ?? ''))
-  if (code === 'setup_daily_cap' && Number.isFinite(reset)) return seconds(reset)
+  if ((code === 'setup_daily_cap' || code === 'removal_failed_often') && Number.isFinite(reset)) return seconds(reset)
   if (code === 'rate_limited' || code === 'busy_new_safes' || code === 'busy_node_calls') return 60
   if (status === 503) return 30
   return undefined
@@ -112,7 +113,7 @@ async function request<T>(url: string, path: string, body?: unknown, timeout = 1
   })
   if (!testnets) {
     const json = await response.json()
-    if (!response.ok) throw new RelayError(response.status, `The local relayer refused the request. ${json.error ?? response.status}`, undefined, undefined, typeof json.error === 'string' ? json.error : undefined)
+    if (!response.ok) throw new RelayError(response.status, `The local relayer refused the request. ${json.error ?? response.status}`, typeof json.code === 'string' ? json.code : undefined, undefined, typeof json.error === 'string' ? json.error : undefined)
     return json
   }
   const json = await response.json().catch(() => undefined)
@@ -127,6 +128,32 @@ async function request<T>(url: string, path: string, body?: unknown, timeout = 1
   const failure = new RelayError(response.status, refusalText(refusal, network === undefined ? 'this network' : flatNetworkName(network)), refusal.code, retryAt, refusal.error)
   if (retryAt !== undefined) held.set(holdKey(path, body !== undefined, network), failure)
   throw failure
+}
+
+/** What a screen says while an overtaken request waits to be sent again. */
+export const ASKS_AGAIN = 'Another transaction changed your wallet first. Asking the relayer again'
+/** At most this many times: a setup and a removal have up to four parts, and each time at least one
+ * of them is done. */
+const REPEATS = 3
+const LONGEST_WAIT_MS = 60_000
+
+/** A signed edit is open to anyone who sees it. Sent alone before the relayer's batch, it makes the
+ * batch fail, with that edit done (503 `setup_overtaken`). The same request again, with the same
+ * signatures, then sends the rest, or answers that nothing is missing. `again` is told each time:
+ * the transaction in the answer then has only some of the request's parts, so read the chain. */
+async function sending<T>(send: () => Promise<T>, again?: () => void): Promise<T> {
+  for (let left = REPEATS; ; left--) {
+    try {
+      return await send()
+    } catch (e) {
+      if (!(e instanceof RelayError) || e.code !== 'setup_overtaken' || !again || !left) throw e
+      const wait = e.retryAt === undefined ? 0 : e.retryAt - Date.now()
+      if (wait > LONGEST_WAIT_MS) throw e
+      again()
+      // a timer can end a moment early by the clock, and the request would be held back
+      if (wait > 0) await new Promise(r => setTimeout(r, wait + 50))
+    }
+  }
 }
 
 /** The relayer's terms for `chain` (GET /): whether it serves it now, and, in testnet mode, its
@@ -185,17 +212,17 @@ type TreeSetup = Omit<FlatSetup, 'possession' | 'retire' | 'resumeRetired' | 'ke
 type SetupResult = Pick<FlatSetup, 'chainId' | 'owner' | 'safe' | 'device'> & { txHash: Hex | null }
 
 /** No secret or cached key state crosses this boundary. A null transaction
- * hash means another request already completed the same enrollment. */
-export function sponsorFlat(url: string, setup: TreeSetup): Promise<Hex | null>
-export function sponsorFlat(url: string, setup: FlatSetup): Promise<Hex | null>
-export async function sponsorFlat(url: string, setup: FlatSetup | TreeSetup) {
+ * hash means another request already completed the same enrollment. `again`: see `sending`. */
+export function sponsorFlat(url: string, setup: TreeSetup, again?: () => void): Promise<Hex | null>
+export function sponsorFlat(url: string, setup: FlatSetup, again?: () => void): Promise<Hex | null>
+export async function sponsorFlat(url: string, setup: FlatSetup | TreeSetup, again?: () => void) {
   if (url !== flatRelayUrl()) throw new Error('The configured relayer changed.')
   const { chainId, owner, safe, manager, device, deadline, grant } = setup
   const proof = 'tree' in setup
     ? { tree: setup.tree, start: setup.start, configure: setup.configure }
     : { possession: setup.possession, retire: setup.retire, resumeRetired: setup.resumeRetired, keyType: setup.keyType, words: setup.words }
-  const result = await request<SetupResult>(url, '/flat/setup',
-    { chainId, owner, safe, manager, device, deadline, grant, ...proof }, 45_000)
+  const result = await sending(() => request<SetupResult>(url, '/flat/setup',
+    { chainId, owner, safe, manager, device, deadline, grant, ...proof }, 45_000), again)
   if (result.chainId !== chainId || result.owner !== owner || result.safe !== safe || result.device !== device ||
       (result.txHash !== null && (typeof result.txHash !== 'string' || !/^0x[0-9a-f]{64}$/.test(result.txHash))))
     throw new Error('The relayer returned a different setup.')
@@ -221,12 +248,12 @@ export interface FlatGrant {
 
 /** Sends a team Safe's key grant through the relayer, sponsored as a setup; or with `device` one
  * more device's key for the wallet's own Safe, in the first row of an empty block (POST
- * /flat/device). A null transaction hash means the row already holds this key. */
-export async function grantFlat(url: string, g: FlatGrant, device?: 'device'): Promise<Hex | null> {
+ * /flat/device). A null transaction hash means the row already holds this key. `again`: see `sending`. */
+export async function grantFlat(url: string, g: FlatGrant, device?: 'device', again?: () => void): Promise<Hex | null> {
   if (url !== flatRelayUrl()) throw new Error('The configured relayer changed.')
   const { chainId, owner, safe, manager, row, deadline, grant, possession, keyType } = g
-  const result = await request<Pick<FlatGrant, 'chainId' | 'owner' | 'safe' | 'row' | 'device'> & { txHash: Hex | null }>(url, device ? '/flat/device' : '/flat/grant',
-    { chainId, owner, safe, manager, row, device: g.device, deadline, grant, possession, keyType }, 45_000)
+  const result = await sending(() => request<Pick<FlatGrant, 'chainId' | 'owner' | 'safe' | 'row' | 'device'> & { txHash: Hex | null }>(url, device ? '/flat/device' : '/flat/grant',
+    { chainId, owner, safe, manager, row, device: g.device, deadline, grant, possession, keyType }, 45_000), again)
   if (result.chainId !== chainId || result.owner !== owner || result.safe !== safe || result.row !== row || result.device !== g.device ||
       (result.txHash !== null && (typeof result.txHash !== 'string' || !/^0x[0-9a-f]{64}$/.test(result.txHash))))
     throw new Error('The relayer returned a different grant.')
@@ -245,11 +272,12 @@ interface FlatRemoval {
 }
 
 /** Sends the removal of a device's keys through the relayer, in one transaction it pays for. It
- * doesn't count against the day's setups. A null transaction hash means the rows are empty already. */
-export async function removeFlat(url: string, { chainId, owner, manager, rows, deadline, proofs }: FlatRemoval): Promise<Hex | null> {
+ * doesn't count against the day's setups. A null transaction hash means the rows are empty already.
+ * `again`: see `sending`. */
+export async function removeFlat(url: string, { chainId, owner, manager, rows, deadline, proofs }: FlatRemoval, again?: () => void): Promise<Hex | null> {
   if (url !== flatRelayUrl()) throw new Error('The configured relayer changed.')
-  const result = await request<Pick<FlatRemoval, 'chainId' | 'owner' | 'rows'> & { txHash: Hex | null }>(url, '/flat/remove',
-    { chainId, owner, manager, rows, deadline, proofs }, 45_000)
+  const result = await sending(() => request<Pick<FlatRemoval, 'chainId' | 'owner' | 'rows'> & { txHash: Hex | null }>(url, '/flat/remove',
+    { chainId, owner, manager, rows, deadline, proofs }, 45_000), again)
   if (result.chainId !== chainId || result.owner !== owner || !Array.isArray(result.rows) || result.rows.join() !== rows.join() ||
       (result.txHash !== null && (typeof result.txHash !== 'string' || !/^0x[0-9a-f]{64}$/.test(result.txHash))))
     throw new Error('The relayer returned a different removal.')

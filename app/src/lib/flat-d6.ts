@@ -12,7 +12,7 @@ import {
   DEVICE, OWNER_ABI, type Env, type FlatAccount, type Local,
   browserKeys, checkedCode, context, readFlat, requireNoPayment, sendFlatBatch, signingState, stored,
 } from './flat-owner'
-import { flatRelayUrl, sponsorFlat } from './flat-relay'
+import { ASKS_AGAIN, flatRelayUrl, sponsorFlat } from './flat-relay'
 import { createFlatTree } from './flat-tree'
 import { type Core, recordStatelessThen } from './keylog'
 import type { Call } from './safe'
@@ -95,7 +95,7 @@ export function enrollFlatTree(env: Env, manager: Core, local: Local, reviewed: 
     if (latest.registration !== registration || latest.nonce !== nonce) throw new Error('Device or nonce changed during enrollment.')
     if (relayer) {
       await sponsorFlat(relayer, { chainId: chain, owner, safe, manager: keys.manager, device: keys.publicKey,
-        deadline: String(deadline), grant, tree: material, start, configure })
+        deadline: String(deadline), grant, tree: material, start, configure }, () => step(ASKS_AGAIN))
     } else {
       const calls: Call[] = []
       if (configure) calls.push({ to: owner, value: 0n, data: encodeFunctionData({
