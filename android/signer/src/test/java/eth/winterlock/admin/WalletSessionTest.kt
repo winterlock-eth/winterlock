@@ -3,6 +3,7 @@ package eth.winterlock.admin
 import eth.winterlock.admin.core.InputException
 import eth.winterlock.admin.core.Manager
 import eth.winterlock.admin.core.NextWords
+import eth.winterlock.admin.core.walletNetworks
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.file.Files
@@ -88,9 +89,9 @@ class WalletSessionTest {
     }
 
     /** A management request for the wallet of [genesis], signed by [signer], around [body]. */
-    private fun manage(kind: Int, genesis: ByteArray, signer: ByteArray, body: ByteBuffer.() -> Unit): ByteArray =
+    private fun manage(kind: Int, genesis: ByteArray, signer: ByteArray, chain: Long = 11_155_111, body: ByteBuffer.() -> Unit): ByteArray =
         ByteBuffer.allocate(512).run {
-            put("WLQ1".toByteArray()).put(kind.toByte()).putLong(11_155_111).put(genesis)
+            put("WLQ1".toByteArray()).put(kind.toByte()).putLong(chain).put(genesis)
             put(ByteArray(32) { 1 }).put(ByteArray(32) { 2 }).put(1).put(signer)
             body()
             putLong(time + 3600)
@@ -134,6 +135,66 @@ class WalletSessionTest {
                 assertEquals("0x" + replaced.copyOfRange(37, 69).joinToString("") { "%02x".format(it) }, session.about().key)
             }
         }
+    }
+
+    @Test
+    fun aChangeKeepsItsKeysForTheOtherNetworksOnly() {
+        words { session.create(it) }
+        val genesis = session.setupCode().copyOfRange(4, 36)
+        val safe = session.about().safe!!.drop(2).chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        fun request(chain: Long, signer: ByteArray = genesis) = manage(3, genesis, signer, chain) {
+            put(ByteArray(32) { 3 }).putLong(0).putLong(1).put(1).put(ByteArray(48)).put(safe)
+        }
+        var clock = 0L
+        fun change() = WordChange(Manager(ByteArray(32) { 7 }), Manager(ByteArray(16) { 7 }), walletNetworks().toSet()) { clock }
+        val networks = listOf(11_155_111L, 421_614L, 84_532L)
+        assertEquals(networks.map { it.toULong() }, walletNetworks())
+
+        // Each network is reviewed and approved, and the last one ends it.
+        val all = change()
+        val next = networks.map { chain ->
+            val review = session.review(request(chain))
+            assertTrue(all.serves(session, review))
+            all.approve(session, review).copyOfRange(37, 69).toList()
+        }
+        assertEquals("every network moves to the same key", 1, next.toSet().size)
+        assertEquals(0L, all.left)
+        assertFalse(all.serves(session, session.review(request(84_532))))
+        all.close()
+
+        // Approving one network twice, as after a lost reply, doesn't end it. Its time does, counted
+        // from the start. A request that the new words sign isn't part of it.
+        val some = change()
+        repeat(3) { some.approve(session, session.review(request(421_614))) }
+        assertEquals(600_000L, some.left)
+        assertFalse(some.serves(session, session.review(request(421_614, next[0].toByteArray()))))
+        clock = 599_999
+        some.approve(session, session.review(request(84_532)))
+        assertEquals(1L, some.left)
+        clock = 600_000
+        assertEquals(0L, some.left)
+        assertFalse(some.serves(session, session.review(request(11_155_111))))
+        some.close()
+        val late = session.review(request(11_155_111))
+        assertThrows(IllegalStateException::class.java) { some.approve(session, late) }
+    }
+
+    /** The screen closes the keys while the worker signs, as when the app is left or their time ends. */
+    @Test
+    fun keysClosedDuringASignatureAreWipedAfterIt() {
+        words { session.create(it) }
+        val review = session.review(grant(5))
+        val key = Manager(ByteArray(32) { 7 })
+        val kept = WordKeys(key)
+        val reply = kept.use { (signer) ->
+            kept.close()
+            assertTrue(kept.closed)
+            session.approve(review, signer)
+        }
+        assertArrayEquals(reply, words { session.approve(session.review(review.request), it) })
+        assertThrows(IllegalStateException::class.java) { kept.use { fail() } }
+        assertThrows("the core's object is gone too", IllegalStateException::class.java) { session.signs(key, review) }
+        kept.close()
     }
 
     @Test

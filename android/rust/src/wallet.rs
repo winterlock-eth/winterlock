@@ -16,7 +16,7 @@
 use crate::{
     InputError, checksummed,
     companion_transfer::{TransferReview, transfer},
-    request::{Authority, Body, By, Content, Grant, Holder, MAX_REMOVED, Management, Profile, Request, device_row, member, pays_own_safe, solo_safe},
+    request::{Authority, Body, By, Content, Grant, Holder, MAX_REMOVED, Management, NETWORKS, Profile, Request, device_row, member, pays_own_safe, solo_safe},
 };
 use std::sync::{Arc, OnceLock};
 use winterlock_core::{
@@ -924,6 +924,7 @@ pub struct ReviewLine {
 #[derive(Clone, uniffi::Record)]
 pub struct WalletReview {
     pub title: String,
+    pub chain: u64,
     /// A payment or call, shown by its own screen.
     pub transaction: Option<TransferReview>,
     pub lines: Vec<ReviewLine>,
@@ -948,6 +949,18 @@ pub enum NextWords {
     Make,
     /// The wallet already has newer words. Ask for them as well.
     Type,
+}
+
+/// The networks that a change of the recovery words has to reach.
+#[uniffi::export]
+pub fn wallet_networks() -> Vec<u64> {
+    NETWORKS.to_vec()
+}
+
+/// The start and the end of a manager's key, for a person to compare with another screen. Only to
+/// tell this wallet's own keys apart: another key with the same short form can be searched for.
+fn short(key: &Word) -> String {
+    format!("{}...{}", hex::encode0x(&key[..4]), &hex::encode0x(&key[28..])[2..])
 }
 
 fn network(chain: u64) -> String {
@@ -1126,8 +1139,13 @@ fn show_management(out: &mut Show, w: &Wallet, r: &Request, by: &Authority, acti
                 out.warn("Repeat this on each network. The computer says when every network has changed.");
             } else {
                 out.line("What this does", "Moves this network to the new recovery words you already made. The older words keep working here until the computer says that the change is complete.");
-                if w.words(&by.key).is_none() && by.key != r.genesis {
-                    out.warn("This network uses words that this phone doesn't know. Go on only if you set this phone up with newer words than those.");
+                if w.words(&by.key).is_none() && by.key != r.genesis
+                    && let Ok(newest) = w.newest()
+                {
+                    out.warn(&format!(
+                        "This phone can't tell which words are newer. {} uses the words with the key {}. This phone was set up with the words with the key {}. Compare both with the extension, and go on only if this phone's words are the newer ones.",
+                        network(r.chain), short(&by.key), short(&newest)
+                    ));
                 }
             }
             out.warn("Keep the papers with the older words. A network that hasn't changed still needs them, and one added later needs the wallet's first words.");
@@ -1172,6 +1190,7 @@ pub fn wallet_review(state: Vec<u8>, request: Vec<u8>, now: u64) -> Result<Walle
     let (w, r) = open(Secret(state), &request, now)?;
     let mut out = Show(WalletReview {
         title: String::new(),
+        chain: r.chain,
         transaction: None,
         lines: Vec::new(),
         warnings: Vec::new(),

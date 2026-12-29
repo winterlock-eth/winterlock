@@ -340,8 +340,11 @@ impl<'a> Reader<'a> {
     }
 }
 
-const fn supported(chain: u64) -> bool {
-    matches!(chain, 11_155_111 | 421_614 | 84_532) || local(chain)
+/// The networks of every wallet: Sepolia, Arbitrum Sepolia and Base Sepolia.
+pub const NETWORKS: [u64; 3] = [11_155_111, 421_614, 84_532];
+
+fn supported(chain: u64) -> bool {
+    NETWORKS.contains(&chain) || local(chain)
 }
 
 const fn local(chain: u64) -> bool {

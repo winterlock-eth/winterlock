@@ -4,7 +4,10 @@ import android.Manifest
 import android.app.KeyguardManager
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.Process
+import android.os.SystemClock
 import android.security.keystore.UserNotAuthenticatedException
 import android.system.Os
 import android.system.OsConstants
@@ -21,6 +24,7 @@ import eth.winterlock.admin.core.WalletAbout
 import eth.winterlock.admin.core.seedOfCompactSeedQr
 import eth.winterlock.admin.core.seedOfSeedQr
 import eth.winterlock.admin.core.seedOfWords
+import eth.winterlock.admin.core.walletNetworks
 import eth.winterlock.admin.core.wordMatches
 import eth.winterlock.admin.core.wordsOfSeed
 import java.io.File
@@ -44,18 +48,26 @@ class SignerActivity : ComponentActivity() {
 
     /** The key of the words that just set this phone up, kept only until the app is left, so that
      * the computer's first request needs no second typing. Never stored. */
-    private var held: Manager? = null
+    private var held: WordKeys? = null
 
-    /** The keys of the old and the new words after a change of words on one network, kept only until
-     * the app is left, so that the other networks need no second typing. Each is still reviewed and
-     * approved. Never stored. */
-    private var changing: Pair<Manager, Manager>? = null
+    /** A change of words that other networks still have to follow. */
+    private var changing: WordChange? = null
+    private val timer = Handler(Looper.getMainLooper())
 
     private fun drop() {
         held?.close()
         held = null
-        changing?.let { (old, new) -> old.close(); new.close() }
-        changing = null
+        keep(null)
+    }
+
+    /** Takes the place of the change kept so far, and is gone when its time is over. */
+    private fun keep(change: WordChange?) {
+        timer.removeCallbacksAndMessages(null)
+        if (changing !== change) changing?.close()
+        val left = change?.left ?: 0
+        if (left == 0L) change?.close()
+        changing = change.takeIf { left > 0 }
+        if (left > 0) timer.postDelayed({ keep(null) }, left)
     }
 
     private fun forget() {
@@ -354,7 +366,7 @@ class SignerActivity : ComponentActivity() {
         }
     }, { (manager, _) -> manager.close() }) { (manager, phone) ->
         drop()
-        held = manager
+        held = WordKeys(manager)
         connect(phone)
     }
 
@@ -444,15 +456,15 @@ class SignerActivity : ComponentActivity() {
         // Straight after setup the words' key is still here, for this phone's own payment key only.
         val manager = held
         if (manager != null && d.ownPaymentKey) {
-            return runTask("Signing", { session.approve(request, manager) }) { signed(it, single = false) }
+            return runTask("Signing", { manager.use { (key) -> session.approve(request, key) } }) { signed(it, single = false) }
         }
         when (d.nextWords) {
             // The new words first, while the paper is at hand. Nothing is stored until both are in.
             NextWords.MAKE -> makeNext { next -> currentWords(request, next) }
             NextWords.TYPE -> {
-                val keys = changing
-                if (keys != null && session.signs(keys.first, request)) {
-                    return runTask("Signing", { session.approve(request, keys.first, keys.second) }, ::changed)
+                val kept = changing
+                if (kept != null && kept.serves(session, request)) {
+                    return runTask("Signing", { kept.approve(session, request) }) { changed(it, kept) }
                 }
                 currentWords(request, null)
             }
@@ -525,29 +537,43 @@ class SignerActivity : ComponentActivity() {
         withManager(words) { session.approve(request, it) }
     }) { signed(it, single = false) }
 
-    /** Signs a change of words. Both keys then stay until the app is left, for the other networks. */
+    /** Signs a change of words. Its keys then stay for the other networks, as long as WordChange allows. */
     private fun change(request: WalletSession.Review, words: ByteArray, next: Next) = runTask("Signing", {
-        val opened = mutableListOf<Manager>()
-        try {
-            opened += Manager(words)
-            opened += if (next.made) Manager.made(next.seed) else Manager(next.seed)
-            session.approve(request, opened[0], opened[1]) to (opened[0] to opened[1])
-        } catch (e: Throwable) {
-            opened.forEach { it.close() }
-            throw e
+        val change = try {
+            val old = Manager(words)
+            val new = try {
+                if (next.made) Manager.made(next.seed) else Manager(next.seed)
+            } catch (e: Throwable) {
+                old.close()
+                throw e
+            }
+            WordChange(old, new, walletNetworks().toSet(), SystemClock::elapsedRealtime)
         } finally {
             words.fill(0)
             next.seed.fill(0)
         }
-    }, { (_, keys) -> keys.first.close(); keys.second.close() }) { (reply, keys) ->
+        try {
+            change.approve(session, request) to change
+        } catch (e: Throwable) {
+            change.close()
+            throw e
+        }
+    }, { (_, change) -> change.close() }) { (reply, change) ->
         drop()
-        changing = keys
-        changed(reply)
+        changed(reply, change)
     }
 
-    private fun changed(bytes: ByteArray) = signed(bytes, single = false) { p ->
-        p.text("Keep the app open. When the computer shows the request for the next network, scan it here. If you leave the app first, you will type both sets of words again.")
-        p.button("Scan the next network's request") { withCamera(::scanRequest) }.filterTouchesWhenObscured = true
+    private fun changed(reply: ByteArray, change: WordChange) {
+        keep(change)
+        val more = changing != null
+        signed(reply, single = false) { p ->
+            if (more) {
+                p.text("When the computer shows the request for the next network, scan it here. The phone doesn't ask for your words again until ten minutes after the first approval. Leaving the app or locking the phone ends that sooner.")
+                p.button("Scan the next network's request") { withCamera(::scanRequest) }.filterTouchesWhenObscured = true
+            } else {
+                p.text("The computer says when the change is complete.")
+            }
+        }
     }
 
     private fun signed(bytes: ByteArray, single: Boolean, more: (Page) -> Unit = {}) {

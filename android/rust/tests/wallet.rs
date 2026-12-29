@@ -405,7 +405,7 @@ fn changes_the_words_one_network_at_a_time() {
     let rotate = f.manage(3, &[&WRITTEN, &[1], &WRITTEN, &f.safe], NOW + 3600);
     let shown = wallet_review(f.state.clone(), rotate.clone(), NOW).unwrap();
     assert!(shown.needs_words && shown.confirm_twice && shown.words_note.is_empty());
-    assert_eq!(shown.next_words, NextWords::Make);
+    assert_eq!((shown.next_words, shown.chain), (NextWords::Make, CHAIN));
     let reserve = |state: &[u8], request: &[u8], words: &Arc<Manager>, next: Option<&Arc<Manager>>| {
         wallet_reserve(state.to_vec(), request.to_vec(), NOW, Some(words.clone()), vec![], next.cloned())
     };
@@ -525,7 +525,13 @@ fn a_new_phone_finishes_a_change_of_words() {
     let fresh = phone(&THIRD).state;
     let second = change(BASE, &old, &OTHER);
     let shown = review(&fresh, &second).unwrap();
-    assert!(shown.warnings.iter().any(|w| w.contains("doesn't know")), "{:?}", shown.warnings);
+    let short = |state: Vec<u8>| {
+        let key = wallet_about(state).unwrap().key;
+        format!("{}...{}", &key[..10], &key[58..])
+    };
+    let (theirs, ours) = (short(phone(&OTHER).state), short(fresh.clone()));
+    let warned = |w: &String| w.contains(&format!("Base Sepolia uses the words with the key {theirs}. This phone was set up with the words with the key {ours}."));
+    assert!(shown.warnings.iter().any(warned), "{:?}", shown.warnings);
     assert_eq!(changed(&fresh, &second, &OTHER, &THIRD).unwrap().1, phone(&THIRD).genesis);
     let retire = manage(4, BASE, &old, &new, &[&1u64.to_be_bytes(), &0u64.to_be_bytes()], NOW + 3600);
     assert!(review(&fresh, &retire).err().unwrap().to_string().contains("Finish the change"));

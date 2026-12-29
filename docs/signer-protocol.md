@@ -8,7 +8,7 @@ The extension sends the phone one request with the full contents of what it want
 
 | Key | Where it lives | Signs |
 |---|---|---|
-| Manager | Derived from the recovery words, typed for each management request, with two exceptions. Straight after setup, while the app stays open, the grant of the phone's own payment key (kind `01`, holder `0`, a row for the wallet's own Safe), with or without the words' own key (flag `4`), is signed with the key of the words just entered. After a change of words on one network, the old and the new words' keys also stay in memory until the app is left, only to approve the same change on the other networks. Each of those is reviewed and approved like the first. The phone stores only its public key and signing log, one of each for every set of words the wallet has had. | Grants, retirement, verifier changes, rotation, acceptance of a reset |
+| Manager | Derived from the recovery words, typed for each management request, with two exceptions. Straight after setup, while the app stays open, the grant of the phone's own payment key (kind `01`, holder `0`, a row for the wallet's own Safe), with or without the words' own key (flag `4`), is signed with the key of the words just entered. The other is a change of words, see [Keys that stay during a change of words](#keys-that-stay-during-a-change-of-words). The phone stores only its public key and signing log, one of each for every set of words the wallet has had. | Grants, retirement, verifier changes, rotation, acceptance of a reset |
 | Words' payment key | Derived from the recovery words like the manager. It is the words' `default` key by ERC-8499, a leanSPHINCS:160-v1 key. The phone stores only its signing log. | Its own possession. The phone never pays with it. |
 | Payment key | Random, encrypted on the phone. A separate one for each chain, Safe, row and key type. | Payments, calls and cancellations. For the wallet's own Safe, also messages. |
 | Guardian key | Random leanSPHINCS-f key, encrypted on a phone set up as a guardian only. That phone holds no wallet and has no words. | Its own enrolment and the release of a reset |
@@ -101,7 +101,7 @@ Each starts with plan (32) · signer stamp (32) · signer profile (1) · signer 
 - Holder `4` registers the words' own payment key by itself, with flags `0` or `2`. Its reply is the words' key, then the configure proof if asked.
 - Kind `03`: the phone makes the next manager's words during the approval and checks the user's written copy before it signs. It stores the next public key first. A retry needs both sets of words. The next profile must be `1`.
   - The signer is whichever of the wallet's manager keys the request names. If that is the newest, the phone makes new words, or takes ones that the user already has from a change that another phone began. If it is an older one, as on a network that hasn't changed yet or in a retry, the phone signs the change to the newest key it has, so every network ends on the same words.
-  - A phone that was set up again during a change may not know the signer. It then takes the signer for an older set, learns its key, and signs the change to its own newest one. It can't check this, so it warns, unless the signer is the wallet's first key, which is always older. A phone set up with the wallet's first words refuses instead: there the signer can only be newer. The extension should refuse a reply whose next key was already replaced on any network.
+  - A phone that was set up again during a change may not know the signer. It then takes the signer for an older set, learns its key, and signs the change to its own newest one. It can't check this, so it warns, unless the signer is the wallet's first key, which is always older. The warning names the network and both keys by their first and last four bytes, for the user to compare with the extension. A phone set up with the wallet's first words refuses instead: there the signer can only be newer. The extension should refuse a reply whose next key was already replaced on any network.
   - If the user has lost the new words before every network changed, the phone can make others. They take the place of the lost ones on every network that hasn't changed. A network that has can only be changed with the lost words.
   - The old words end on a network only when both edits have landed. The phone can't see that, so the extension says when a network, and when every network, is done. A change covers every network, also one where the member doesn't exist yet. There the same request goes with the member's creation, in the context of the first manager's key. Otherwise the old words would keep the wallet's address on it. For the same reason a network that is added later needs the wallet's first words, so nobody should be told to destroy them.
 - Kinds `05` and `06` are signed only by a guardian's phone, and it signs nothing else. It guards one wallet: the first whose enrolment it signs. It warns before a second release, on the same chain and era, to a different key.
@@ -123,6 +123,18 @@ The phone accepts these grants only:
 With "allow the type first", the manager also signs what kind `02` signs to enable the grant's profile, under the grant's deadline, and that proof comes last in the reply. So one request and one approval pair a payment key of type `4` with a wallet that doesn't allow the type on that network, as after a recovery. The extension sets the flag where the member doesn't allow the type. The proof is sent to the chain only if that is still so, because the contract refuses to enable a type twice. The phone refuses the flag for the type of the manager's own key, which is always allowed, and for a guardian. It finds its key again by the same place with or without the flag.
 
 The phone refuses to retire group 0 or to disable the current manager's profile. Disabling a profile is permanent, and the phone says so. A grant to the computer (holder `1`) gets its own warning, because it lets the computer pay without the phone. The phone also shows the key's check code, to compare with the computer that will pay: a false computer could ask for a key that isn't the new device's.
+
+### Keys that stay during a change of words
+
+A change of words needs the old and the new words, on every network. So that nobody types both sets for each network, the phone keeps the two manager keys after the first approval, in memory only. They approve nothing but the same change on another network: kind `03`, signed by the old key, to the same new key. The user still reviews and approves each network.
+
+The phone wipes both keys at the first of these:
+
+- the change is approved on the last of the wallet's networks. A request names one network, so the phone counts the three that it knows
+- the app is left, or the phone is locked. This ends the whole app
+- ten minutes after the first approval. Later approvals don't extend this
+
+After that it asks for both sets of words again. The new words are always confirmed from the written copy before anything is signed, so before the first network.
 
 ### A device without the words
 
