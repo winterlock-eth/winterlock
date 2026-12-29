@@ -123,7 +123,7 @@ abstract contract FlatOwner {
     event GroupRetired(uint64 indexed group, uint64 epoch);
     event Reset(uint64 indexed era, bytes32 indexed planHash);
     /// The two events of the draft EIP-8571 (Minimal Ethereum Keystore), for a wallet that has a key and looks
-    /// for its accounts: `account` is this owner, `id` the key's material, `authenticator` its profile's adapter
+    /// for its accounts: `account` is this owner, `id` the key's material, `authenticator` its key type (below)
     /// and `config` its rights. The rights are never zero, because in that draft zero means a key that may do
     /// anything alone. They are search hints. A reset and a group retirement end rows without one, a key can sit
     /// in several rows, and any contract can emit them. Check the owner's code and read rowAt.
@@ -161,16 +161,21 @@ abstract contract FlatOwner {
         emit Installed(stamp, 0, context, Registration.fact(Role.Bootstrap, plan.profile), 0, block.timestamp);
         Key memory k = _root(plan);
         emit Written(0, stamp, k);
-        emit SignerAdded(address(this), k.material, first.adapter, _config(k));
+        // As _authenticator, without its table in every member's creation code.
+        address kind = Profiles.builtin(id) != 0 ? first.adapter : address(uint160(uint256(id)));
+        emit SignerAdded(address(this), k.material, kind, _config(k));
     }
 
     function _config(Key memory k) private pure returns (bytes12) {
         return bytes12(uint96(k.rights));
     }
 
-    function _adapter(bytes32 id) private view returns (address) {
+    /// A built-in profile's adapter. For any other profile the last 20 bytes of its ID, which is no contract: a
+    /// manager can admit the genuine adapter with a verifier that accepts everything, and naming the adapter
+    /// would then list a key of the genuine type that nobody has shown.
+    function _authenticator(bytes32 id) private pure returns (address) {
         uint8 code = Profiles.builtin(id);
-        return code != 0 ? Profiles.builtinProfile(code).adapter : profiles[id].adapter;
+        return code != 0 ? Profiles.builtinProfile(code).adapter : address(uint160(uint256(id)));
     }
 
     /// Era 1's plan hash, group 0's head after the bootstrap write, its
@@ -454,7 +459,7 @@ abstract contract FlatOwner {
     }
 
     function _removed(Key memory k) private {
-        emit SignerRemoved(address(this), k.material, _adapter(k.profile), _config(k));
+        emit SignerRemoved(address(this), k.material, _authenticator(k.profile), _config(k));
     }
 
     function retireDigest(uint128 signer, uint64 group, uint64 deadline) public view returns (bytes32) {
@@ -553,7 +558,7 @@ abstract contract FlatOwner {
         dated[target] = Registration.date(oldRoot, stamp, block.timestamp);
         emit Installed(stamp, prior, context, authority, acceptance, block.timestamp);
         emit Written(target, stamp, k);
-        emit SignerAdded(address(this), k.material, _adapter(k.profile), _config(k));
+        emit SignerAdded(address(this), k.material, _authenticator(k.profile), _config(k));
     }
 
     function approvalDigest(Vote memory v) public view returns (bytes32) {

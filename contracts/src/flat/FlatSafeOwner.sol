@@ -62,11 +62,13 @@ contract FlatSafeOwner is FlatOwner {
     }
 
     /// The Safe named in the envelope asks while it executes the transaction, and only for the nonce it is
-    /// executing. Any other caller learns whether a live key approved this Safe's transaction or message: Safe's
-    /// service asks that way before it stores a confirmation. The digest commits to the named Safe, so a Safe
-    /// that asks about its own transaction cannot be answered with an envelope that names another one.
+    /// executing. A caller without code, which is a read from outside the chain, learns whether a live key approved
+    /// this Safe's transaction or message: Safe's service asks that way before it stores a confirmation. Any other
+    /// contract is refused. One that is itself an owner of the named Safe and passes the question on to this
+    /// member would otherwise turn one vote into two.
     function _validate(bytes32 digest, bytes calldata envelope) private view {
         (uint128 row, uint8 kind, address account, bytes calldata proof,) = SafeEnvelope.split(envelope);
+        if (msg.sender != account && msg.sender.code.length != 0) revert InvalidProof();
         bool message = kind == 2;
         if (SafeEnvelope.digest(account, message, envelope) != digest) revert InvalidProof();
         uint256 nonce = 0;
