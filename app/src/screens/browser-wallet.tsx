@@ -132,6 +132,8 @@ export default function BrowserWallet({ path }: { path: string }) {
   // panel comes to / with Home for the reviewed Safe, as this screen stays across routes (wallet.tsx).
   const [over, setOver] = useState<ReadyAt | null>(null)
   const made = useRef<ReadyPath | null>(null)
+  // Closed once, it stays closed: Security shows without it, and Home comes back after that.
+  const overClosed = useRef(false)
   const [view, setView] = useState<View | undefined>()
   // `soft`: read the wallet again and keep the screen until it is read, so open site
   // connections stay (screens/flat-sites.tsx), and Home for the reviewed Safe under the panel.
@@ -340,7 +342,9 @@ export default function BrowserWallet({ path }: { path: string }) {
     const walletSend = <WalletSend key={path} {...view} reopen={reopen} reload={() => reload(true)} back={testnets ? home : undefined} />
     // Home under the panel after a setup (screens/ready-over.tsx), which stays once closed so Home
     // stays as it is
-    const under = (screen: VNode) => over ? <ReadyOver at={over} receive={receive}>{screen}</ReadyOver> : screen
+    const under = (screen: VNode) => over ? (
+      <ReadyOver at={over} receive={receive} closed={overClosed.current} onClose={() => { overClosed.current = true }}>{screen}</ReadyOver>
+    ) : screen
     // on the test networks, our screens over this wallet (screens/wallet-shell.tsx); Home for the
     // reviewed Safe under the panel
     if (testnets) return under(
@@ -402,6 +406,7 @@ export default function BrowserWallet({ path }: { path: string }) {
     const at = review.phone ? 'phone' : setupAt(path) ?? 'create'
     const end = at === 'safe' && !testnets ? 'create' : at
     const stand = { wallet: reviewed(review), chain: review.chain }
+    overClosed.current = false
     setOver('creating')
     setView({ ...stand, standIn: true })
     try {
