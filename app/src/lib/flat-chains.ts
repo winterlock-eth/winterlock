@@ -8,6 +8,7 @@ import manifest from '../../../contracts/flat-owner.json'
 import { FLAT_DEPLOYER, flatMember } from './flat-address'
 import { get, writeStrict } from './db'
 import { EVM } from './derivation'
+import { LEAN160_ID } from './flat-lean160'
 import { EMPTY_HEAD, INITIAL_ERA, RECOVERY_ERA, flatBootstrap, flatRecovery, flatRotation, writeDigest } from './flat-bootstrap'
 import { blockTime, flatDeadline, parseDeadline } from './flat-deadline'
 import {
@@ -192,7 +193,8 @@ async function inspect(local: Local, w: Wallet) {
   // fixture. Check the exact stamp of every write across the reset as well.
   const stamps = [initial.stamp, rotation.stamp, rotation.grantStamp(DEVICE, EMPTY_HEAD, credential(w.device.publicKey, 8, safe)),
     guard, root.stamp, root.grantStamp(DEVICE, EMPTY_HEAD, paymentKey)]
-  const config = [F, ORIGINAL, F, ORIGINAL]
+  // a member allows F and leanSPHINCS:160-v1 from its creation
+  const config = [F, LEAN160_ID, ORIGINAL, F, ORIGINAL]
   if ((era !== INITIAL_ERA && !recovered) || plan !== root.plan || manager.stamp !== root.stamp ||
       h0.digest !== root.head.digest || h0.epoch !== 0n || h0.writes !== root.head.writes ||
       !matches(h1, paid, DEVICE, paymentKey) || !matches(h2, enrolled, GUARDIAN, guardianKey) ||
@@ -203,8 +205,8 @@ async function inspect(local: Local, w: Wallet) {
       f === retired || (!proxy && original) || groups.length ||
       edits.length !== (recovered ? 5 : 1 + Number(changed) + Number(enrolled)) + Number(paid) ||
       edits.some((e, i) => e.args.stamp !== stamps[i]) ||
-      configurations.length !== 1 + Number(original) + Number(retired) + Number(recovered) ||
-      configurations.some((e, i) => e.args.id !== config[i] || e.args.enabled !== (i !== 2)))
+      configurations.length !== 2 + Number(original) + Number(retired) + Number(recovered) ||
+      configurations.some((e, i) => e.args.id !== config[i] || e.args.enabled !== (i !== 3)))
     throw new Error('Unexpected authority or verifier history. Reconciliation stopped.')
   const stage = recovered ? paid ? 'recovered' : 'reset'
     : enrolled ? 'enrolled' : paid ? 'rotated' : retired ? 'retired' : changed ? 'changed'

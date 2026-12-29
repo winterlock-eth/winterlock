@@ -171,12 +171,12 @@ interface FlatSetup {
   /** 4 for a payment key of the leanSPHINCS:160-v1 type, whose `device` is the hash of its public
    * key. Left out for a leanSPHINCS-f key. */
   keyType?: 4
-  /** With keyType 4, where the member doesn't allow the type yet: the manager's proof for the
-   * `configure` that allows it, under this setup's deadline. */
-  allow?: Hex
+  /** The words' own payment key (flat-owner.ts, WORDS_ROW), sent after the device's in the same
+   * transaction: its material, and the two proofs of its grant. */
+  words?: { device: Hex; grant: Hex; possession: Hex }
 }
 
-type TreeSetup = Omit<FlatSetup, 'possession' | 'retire' | 'resumeRetired' | 'keyType' | 'allow'> & {
+type TreeSetup = Omit<FlatSetup, 'possession' | 'retire' | 'resumeRetired' | 'keyType' | 'words'> & {
   tree: Hex
   start: number
   configure?: Hex
@@ -193,7 +193,7 @@ export async function sponsorFlat(url: string, setup: FlatSetup | TreeSetup) {
   const { chainId, owner, safe, manager, device, deadline, grant } = setup
   const proof = 'tree' in setup
     ? { tree: setup.tree, start: setup.start, configure: setup.configure }
-    : { possession: setup.possession, retire: setup.retire, resumeRetired: setup.resumeRetired, keyType: setup.keyType, allow: setup.allow }
+    : { possession: setup.possession, retire: setup.retire, resumeRetired: setup.resumeRetired, keyType: setup.keyType, words: setup.words }
   const result = await request<SetupResult>(url, '/flat/setup',
     { chainId, owner, safe, manager, device, deadline, grant, ...proof }, 45_000)
   if (result.chainId !== chainId || result.owner !== owner || result.safe !== safe || result.device !== device ||

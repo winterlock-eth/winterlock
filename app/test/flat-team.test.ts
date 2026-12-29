@@ -107,10 +107,10 @@ describe.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1').each([
     chain?.proc.kill()
   })
 
-  it('reads each wallet’s own Safe as verified: its member’s history allows its payment keys’ type and nothing else', async () => {
+  it('reads each wallet’s own Safe as verified: its member allows the two key types it was made with and nothing else', async () => {
     for (const w of [a, b]) expect((await readFlat(w.env, local)).verifiedQuorum).toBe(true)
     const allowed = (owner: Address) => client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'active', args: [LEAN160_ID] })
-    expect([await allowed(a.owner), await allowed(b.owner)]).toEqual([typeA === 'leanSphincs160', typeB === 'leanSphincs160'])
+    expect([await allowed(a.owner), await allowed(b.owner)]).toEqual([true, true])
   })
 
   it('reads the Safe and what each signer is', async () => {
@@ -308,7 +308,7 @@ describe.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1').each([
     expect((await counted(later, [listed(vl)])).sigs).toHaveLength(1)
     // a byte of the proof changed; the same transfer at the next nonce; another transfer
     const forged = hexToBytes(va)
-    forged[97 + 416 + 100] ^= 1
+    forged[97 + 448 + 100] ^= 1
     const sameAtNext = (await teamVote(a.env, local, team, safeTx({ to, value: 1n, nonce: 2n }))).signature
     const refused = await counted(next, [listed(bytesToHex(forged)), listed(sameAtNext), listed(vl)])
     expect(refused.list.map(x => [x.counts, x.why])).toEqual([[false, 'invalid'], [false, 'invalid'], [false, 'invalid']])

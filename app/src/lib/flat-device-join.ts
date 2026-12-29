@@ -19,7 +19,7 @@ import { FLAT_DEADLINE_WINDOW, blockTime } from './flat-deadline'
 import { freeBlock, readDevices } from './flat-devices'
 import { LEAN160_ID } from './flat-lean160'
 import {
-  DEVICE_BLOCKS, type Env, FLAT_VAULT_LOCK, type JoinedKeys, type Local, NO_WORDS, NotShownError, OWNER_ABI, addresses, blockRow, context, editBody, newDevice,
+  DEVICE_BLOCKS, type Env, FLAT_VAULT_LOCK, type JoinedKeys, type Local, NO_WORDS, NotShownError, OWNER_ABI, WALLET_VERSION, addresses, blockRow, context, editBody, newDevice,
   possess, readMember, readPendingFlat, readSafe, requireNoPayment, resolveFlatPayment, savedKeys, stored, whenShown,
 } from './flat-owner'
 import { PHONE_STEP } from './flat-phone'
@@ -111,8 +111,8 @@ export function readInvite(pasted: string): Invite {
 // --- what both sides derive from a code ---
 
 /** The wallet of a code: its addresses, checked contracts included, and what its manager signs in. */
-async function walletOf(local: Local, { chain, manager, type }: Pick<Invite, 'chain' | 'manager' | 'type'>) {
-  const { owner, safe } = await addresses(local, manager, true, type === 'leanSphincs160' ? type : undefined)
+async function walletOf(local: Local, { chain, manager }: Pick<Invite, 'chain' | 'manager'>) {
+  const { owner, safe } = await addresses(local, manager)
   const root = flatBootstrap(chain, owner, F, manager)
   return { owner, safe, root, ctx: context(chain, owner, root.plan, 0n, root.stamp) }
 }
@@ -160,15 +160,15 @@ async function managing(env: Env, local: Local) {
 }
 
 /** The code for one more device, for the first empty block of rows: the last one shown while it
- * can still be answered, so that closing the panel in between changes nothing. The new key is of
- * the type the wallet's payment keys have: leanSPHINCS:160-v1 where the member allows it. */
+ * can still be answered, so that closing the panel in between changes nothing. The new key is a
+ * leanSPHINCS:160-v1 one, which a member allows unless its manager ended that. */
 export async function inviteDevice(env: Env, local: Local): Promise<string> {
   return navigator.locks.request(FLAT_VAULT_LOCK, { mode: 'exclusive' }, async () => {
     const { manager } = await managing(env, local)
     const { owner } = await addresses(local, manager)
     const lean = await local.client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'active', args: [LEAN160_ID] })
     const type = lean ? 'leanSphincs160' : 'leanSphincsF'
-    const now = await standing(local, { manager, block: 0 }, await walletOf(local, { chain: local.chain, manager, type }))
+    const now = await standing(local, { manager, block: 0 }, await walletOf(local, { chain: local.chain, manager }))
     const block = freeBlock(now.devices)
     if (block === undefined) throw new Refused(JOIN_REFUSED.full)
     const kept = await setting<string>(env.db, INVITE)
@@ -328,7 +328,7 @@ export async function joinWallet(env: Env, local: Local, code: string, step: (la
     if (!mine) step('Creating and encrypting this browser’s payment key')
     const { type, publicKey, key160, seed, keptLeaves, deviceDerivation } = mine ? saved : await newDevice(core, recorded)
     const device = { ...(type ? { type, key160 } : {}), deviceDerivation, publicKey, seed, keptLeaves }
-    const base: JoinedKeys = { joined: true, enrolling: true, block: invite.block, manager: invite.manager, chain: invite.chain, ...device }
+    const base: JoinedKeys = { version: WALLET_VERSION, joined: true, enrolling: true, block: invite.block, manager: invite.manager, chain: invite.chain, ...device }
     // the key is kept before it signs anything
     await writeStrict(db, 'settings', [{ key: FLAT_VAULT_LOCK, value: base }])
     const row = blockRow(invite.block)

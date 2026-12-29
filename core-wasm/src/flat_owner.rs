@@ -75,6 +75,39 @@ impl FlatManagerKey {
     }
 }
 
+/// The default key of a wallet's words by ERC-8499, of the leanSPHINCS:160-v1 type (experimental:
+/// tested, not proved). A wallet registers it at setup as a payment key for its own Safe, so that
+/// another wallet with the same words finds that Safe and can pay from it. This binding gives its
+/// public parts and the one signature the registration needs, its proof of possession. It signs no
+/// vote. Making it costs about 630,000 Keccak-f permutations.
+#[wasm_bindgen]
+pub struct FlatWordsKey {
+    key: l160::Key,
+}
+
+#[wasm_bindgen]
+impl FlatWordsKey {
+    pub fn from_seed(seed: &[u8]) -> Result<FlatWordsKey, JsError> {
+        let mut entropy = arr::<16>(seed, "manager seed")?;
+        let master = slip28::phrase_master_12(&entropy).map_err(js);
+        wipe(&mut entropy);
+        Ok(FlatWordsKey { key: slip28::leansphincs160_key(&master?, 0, 0).map_err(js)? })
+    }
+
+    /// keccak256 of the public key, 32 bytes: the key material that a member stores.
+    pub fn material(&self) -> Vec<u8> {
+        l160::key_material(&self.key.public_key()).to_vec()
+    }
+
+    /// The proof of possession over a grant's body, 6,812 bytes. `records` as for
+    /// [`flat_l160_operation`].
+    pub fn possession(&self, ctx: &[u8], body: &[u8], records: &[u8]) -> Result<Vec<u8>, JsError> {
+        let c = Context::decode(ctx).map_err(js)?;
+        let budget = replay(DEVICE_LIMIT, records).map_err(js)?;
+        c.sign_operation_160(&self.key, &budget, 2, body).map_err(js)
+    }
+}
+
 #[wasm_bindgen]
 impl StatelessKey {
     pub fn flat_sign_operation(&self, ctx: &[u8], op: u32, body: &[u8], records: &[u8]) -> Result<Vec<u8>, JsError> {

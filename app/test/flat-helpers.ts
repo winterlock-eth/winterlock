@@ -27,8 +27,8 @@ export function directCore(): Core {
 export const NEW_KEY_160 = (NEW_PAYMENT_KEY as string) === 'leanSphincs160'
 /** The device worker's call that signs a new wallet's vote. */
 export const VOTE_OP = NEW_KEY_160 ? 'flatL160Vote' : 'flatSignVote'
-/** The profiles a new wallet's member allows after its setup, in the order of its history. */
-export const NEW_WALLET_PROFILES: `0x${string}`[] = [manifest.profiles.leanSphincsF.id as `0x${string}`, ...(NEW_KEY_160 ? [LEAN160_ID] : [])]
+/** The profiles a member allows from its creation, in the order of its history. */
+export const NEW_WALLET_PROFILES: `0x${string}`[] = [manifest.profiles.leanSphincsF.id as `0x${string}`, LEAN160_ID]
 
 /** The payment key types that the relayer checkout RELAYER_DIR sets up: leanSPHINCS-f, and
  * leanSPHINCS:160-v1 once its POST /flat/setup takes `keyType`. A suite of wallets set up through

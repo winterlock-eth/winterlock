@@ -45,7 +45,7 @@ describe('the calldata', () => {
     const tx = refundTx()
     const real = contractSignature(OWNER, new Uint8Array(FLAT_SIGNATURE_BYTES).fill(7))
     const parsed = { owner: OWNER, data: new Uint8Array(FLAT_SIGNATURE_BYTES).fill(7), contract: true }
-    expect(size(real)).toBe(97 + 5_076)
+    expect(size(real)).toBe(97 + 5_108)
     expect(size(standIns(tx, SAFE, [{ owner: OWNER, kind: 'flat' }]))).toBe(size(pack([parsed])))
     expect(size(standIns(tx, SAFE, [{ owner: OWNER, kind: 'flat' }, { owner: OTHER, kind: 'eoa' }]))).toBe(size(pack([parsed])) + 65)
   })

@@ -8,6 +8,7 @@ import { walletPins } from '../scripts/wallet-local'
 import {
   FLAT_TESTNETS, TESTNET_PINS, checkTestnetCode, codeHashProbe, endpointProblem, flatNetworkName, flatRpcUrl, flatTestnets, pinProblem,
 } from '../src/lib/flat-networks'
+import { LEAN160_PINS } from '../src/lib/flat-lean160'
 import { HOSTED_RELAYER, RelayError, flatRelayUrl, flatRelayerTerms, forgetHeldRefusals, grantFlat, heldRefusal, quoteFlat, retryAfterOf, sponsorFlat } from '../src/lib/flat-relay'
 import { refusalText, retryText, termsText } from '../src/lib/flat-refusals'
 import { MULTISEND, safeTx } from '../src/lib/safe'
@@ -106,7 +107,7 @@ describe('endpoints', () => {
 })
 
 describe('pinned code', () => {
-  it('pins the seven shared flat contracts, the deployer and Safe’s canonical v1.4.1 release', () => {
+  it('pins the seven shared flat contracts, the 160 type’s two, the deployer and Safe’s canonical v1.4.1 release', () => {
     const named = new Map(TESTNET_PINS.map(p => [p.address, p.codeHash]))
     expect(named.get(getAddress(manifest.deployer))).toBe(manifest.deployerRuntimeKeccak256)
     expect(Object.keys(manifest.contracts)).toHaveLength(7)
@@ -115,7 +116,8 @@ describe('pinned code', () => {
     expect(named.get(SAFE_141.factory)).toBe(SAFE_141_CODE.SafeProxyFactory)
     expect(named.get(SAFE_141.fallbackHandler)).toBe(SAFE_141_CODE.CompatibilityFallbackHandler)
     expect(named.get(MULTISEND.address)).toBe(MULTISEND.codeHash)
-    expect(TESTNET_PINS).toHaveLength(12)
+    for (const p of LEAN160_PINS) expect(named.get(p.address)).toBe(p.codeHash)
+    expect(TESTNET_PINS).toHaveLength(14)
     expect(TESTNET_PINS.some(p => p.address.toLowerCase() === '0xca11bde05977b3631167028862be2a173976ca11')).toBe(false)
   })
 

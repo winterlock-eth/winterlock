@@ -10,9 +10,9 @@ import { wasm } from './flat-helpers'
 
 const noop = () => {}
 
-it('derives both recorded manager identities and exposes only flat management operations', () => {
+it('derives each recorded manager identity and exposes only flat management operations', () => {
   const ops = flatManagerOps(wasm)
-  expect(Object.keys(ops).sort()).toEqual(['flatSignConfigure', 'flatSignGrant', 'flatSignRetire', 'forget', 'openFlatManager'])
+  expect(Object.keys(ops).sort()).toEqual(['flatSignConfigure', 'flatSignGrant', 'flatSignRetire', 'flatWordsPossession', 'forget', 'openFlatManager', 'openFlatWords'])
   const seed = new Uint8Array(16)
   const members = new Set<string>()
   for (const [derivation, vector] of [[DIRECT, vectors.direct], [EVM, vectors.subroot]] as const) {

@@ -177,7 +177,7 @@ anvil('changes the words, enrols a guardian and hands the wallet to a new phone,
       const nonce = await client.readContract({ address: safe, abi: SAFE_ABI, functionName: 'nonce' })
       const tx = safeTx({ to, value: 1n, data: '0x', nonce })
       const { proofs: [{ proof }] } = await holder.answer(signerRequest({ chain, genesis, row: DEVICE, safe, key: paymentKey, content: tx, ...registered }))
-      return execCalldata(tx, contractSignature(owner, voteEnvelope(DEVICE, tx, proof)))
+      return execCalldata(tx, contractSignature(owner, voteEnvelope(DEVICE, safe, tx, proof)))
     }
     const place = async () => ({ plan: await plan(), stamp: (await row(DEVICE)).stamp })
     const pay = async (holder: ReturnType<typeof phone>, paymentKey: Hex) => {
@@ -302,7 +302,7 @@ anvil('allows the leanSPHINCS:160-v1 type, pairs payment keys of it and pays wit
       expect(proof.length).toBe(LEAN160_PROOF_BYTES)
       return { tx, proof }
     }
-    const call = (tx: Parameters<typeof execCalldata>[0], proof: Uint8Array) => execCalldata(tx, contractSignature(owner, voteEnvelope(DEVICE, tx, toHex(proof))))
+    const call = (tx: Parameters<typeof execCalldata>[0], proof: Uint8Array) => execCalldata(tx, contractSignature(owner, voteEnvelope(DEVICE, safe, tx, toHex(proof))))
     const pay = async (paymentKey: Hex) => {
       const before = await client.getBalance({ address: to })
       const { tx, proof } = await vote(paymentKey, await place())
@@ -402,7 +402,7 @@ anvil('one request allows the leanSPHINCS:160-v1 type and pairs a key of it, on 
       const tx = safeTx({ to, value: 1n, data: '0x', nonce })
       const request = signerRequest({ chain, genesis, row: DEVICE, safe, key: material, profile: L, content: tx, plan: await plan(), stamp: (await row(DEVICE)).stamp })
       const { proofs: [{ proof }] } = await wallet.answer(request)
-      await local.send(safe, execCalldata(tx, contractSignature(owner, voteEnvelope(DEVICE, tx, proof))))
+      await local.send(safe, execCalldata(tx, contractSignature(owner, voteEnvelope(DEVICE, safe, tx, proof))))
       expect(await client.getBalance({ address: to })).toBe(before + 1n)
     }
 
@@ -482,7 +482,7 @@ anvil('a device without the words makes a key, and the phone with the words gran
     const request = signerRequest({ chain, genesis, row: DEVICE, safe, key: material!, profile: L, content: tx, plan: await plan(), stamp })
     const { proofs: [{ proof }] } = await checkReply(core, request, await phoneReply(core, request, [device]))
     const before = await client.getBalance({ address: to })
-    await local.send(safe, execCalldata(tx, contractSignature(owner, voteEnvelope(DEVICE, tx, proof))))
+    await local.send(safe, execCalldata(tx, contractSignature(owner, voteEnvelope(DEVICE, safe, tx, proof))))
     expect(await client.getBalance({ address: to })).toBe(before + 1n)
   } finally {
     proc.kill()
@@ -529,7 +529,7 @@ anvil('several devices pay from one wallet, and one is removed with its shared S
       const tx = safeTx({ to, value: 1n, data: '0x', nonce })
       const request = signerRequest({ chain, genesis, row: target, safe, key: material, profile: type, content: tx, plan: await plan(), stamp: stamp ?? (await row(target)).stamp })
       const { proofs: [{ proof }] } = device ? await checkReply(core, request, await phoneReply(core, request, [device])) : await wallet.answer(request)
-      return execCalldata(tx, contractSignature(owner, voteEnvelope(target, tx, proof)))
+      return execCalldata(tx, contractSignature(owner, voteEnvelope(target, safe, tx, proof)))
     }
     const pays = async (data: Hex) => {
       const before = await client.getBalance({ address: to })

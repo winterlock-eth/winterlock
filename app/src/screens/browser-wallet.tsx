@@ -12,7 +12,7 @@ import { assertWalletProfile } from '../lib/browser-profile'
 import { inActivity } from '../lib/flat-home'
 import { DEFAULT_FLAT_TESTNET, FLAT_TESTNETS, flatNetworkName, flatTestnets } from '../lib/flat-networks'
 import {
-  type Enrollment, type FlatAccount, RemovedKeyError, closeFlatNotice, confirmEnrollment, connectFlat,
+  type Enrollment, type FlatAccount, OldWalletError, RemovedKeyError, closeFlatNotice, confirmEnrollment, connectFlat,
   dropPhoneEnrollment, flatNotices, lastFlatOutcome, prepareEnrollment, preparePhoneEnrollment, readFlat, readPendingFlat, selectFlatNetwork, stored,
 } from '../lib/flat-owner'
 import { termsText } from '../lib/flat-refusals'
@@ -42,7 +42,8 @@ import { WalletShell } from './wallet-shell'
 const PhoneWallet = lazy(() => import('./phone-wallet'))
 // `standIn`: Home for the Safe the review showed, not read, under the panel while the wallet is made
 // `join`: this browser joins a wallet, or waits for it; `gone`: its key isn't registered any more
-type View = 'phone' | 'setup-code' | 'welcome' | 'choose' | 'join' | { gone: RemovedKeyError } | { review: Enrollment } | { wallet: FlatAccount; chain: number; pending?: PendingTransfer; outcomes?: { last?: FlatOutcome; earlier: FlatOutcome[] }; standIn?: true }
+// `old`: its wallet is of another version of the contracts
+type View = 'phone' | 'setup-code' | 'welcome' | 'choose' | 'join' | 'old' | { gone: RemovedKeyError } | { review: Enrollment } | { wallet: FlatAccount; chain: number; pending?: PendingTransfer; outcomes?: { last?: FlatOutcome; earlier: FlatOutcome[] }; standIn?: true }
 
 const testnets = flatTestnets()
 const dismissedOutcomeKey = (chain: number, safe: string) => `flat-outcome-dismissed.v1:${chain}:${safe.toLowerCase()}`
@@ -97,6 +98,16 @@ function ChooseNetwork({ onChoose }: { onChoose: (chain: number) => void }) {
       <ScreenFoot testid="network-foot">
         <button class="btn btn--primary" type="button" data-testid="network-continue" onClick={() => onChoose(chain)}>Continue</button>
       </ScreenFoot>
+    </Screen>
+  )
+}
+
+/** A wallet of another version of the contracts: this one can't pay from it, and never deletes its keys. */
+function OldWallet() {
+  return (
+    <Screen title="Wallet from an earlier version" testid="old-wallet">
+      <p>{new OldWalletError().message}</p>
+      <p>Its test funds are still at its address. To start over, remove this extension and add it again. That deletes this wallet’s keys, and its test funds can’t be moved after that.</p>
     </Screen>
   )
 }
@@ -228,7 +239,8 @@ export default function BrowserWallet({ path }: { path: string }) {
           if (active) setView(e.joined && path === JOIN_SETUP ? 'join' : { gone: e })
           return
         }
-        if (active) setView(undefined)
+        if (active) setView(e instanceof OldWalletError ? 'old' : undefined)
+        if (e instanceof OldWalletError) return
         throw e
       }
     })
@@ -310,6 +322,7 @@ export default function BrowserWallet({ path }: { path: string }) {
       <ErrorLine error={act.error} />
     </Screen>
   )
+  if (view === 'old') return <OldWallet />
   if (view && 'gone' in view) return withAlerts(<KeyGone chain={view.gone.chain} safe={view.gone.safe} joined={view.gone.joined} onCheck={() => reload(false)} />)
   if (view && 'wallet' in view) {
     const { wallet, chain, pending, standIn } = view

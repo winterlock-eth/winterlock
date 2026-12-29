@@ -8,8 +8,8 @@ import { EMPTY_HEAD, flatBootstrap } from '../src/lib/flat-bootstrap'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
 import { flatManagerOps } from '../src/core/ops'
 import { type StatelessRecord, all, putSetting } from '../src/lib/db'
-import { LEAN160_ID, LEAN160_PROFILE, LEAN160_PROOF_BYTES } from '../src/lib/flat-lean160'
-import { DEVICE, confirmEnrollment, connectFlat, prepareEnrollment, readFlat, replaceFlatDevice, setupFlat, stored } from '../src/lib/flat-owner'
+import { LEAN160_ID, LEAN160_PROOF_BYTES } from '../src/lib/flat-lean160'
+import { DEVICE, WORDS_ROW, confirmEnrollment, connectFlat, prepareEnrollment, readFlat, replaceFlatDevice, setupFlat, stored } from '../src/lib/flat-owner'
 import { sponsorFlat } from '../src/lib/flat-relay'
 import type { Core } from '../src/lib/keylog'
 import { MULTISEND, multiSendData } from '../src/lib/safe'
@@ -23,11 +23,8 @@ const abi = parseAbi([
   'function retireGroup(uint128,uint64,Signed,uint128)',
   'function historyRoot(uint128) view returns (bytes32)',
   'function edit(uint128,uint128,(bytes32,bytes32,address,uint64,uint8,uint8),Signed,bytes,uint128)',
-  'struct Profile { address adapter; bytes32 runtime; address dependency; bytes32 dependencyRuntime; bytes32 parameters; bool oneTime; }',
-  'function configure(uint128,Profile,bool,Signed,uint128)',
 ])
-// Each scenario once with a leanSPHINCS-f payment key and once with a leanSPHINCS:160-v1 one,
-// whose profile the member's manager allows in the first setup.
+// Each scenario once with a leanSPHINCS-f payment key and once with a leanSPHINCS:160-v1 one.
 const TYPES = [['leanSphincsF', manifest.profiles.leanSphincsF.id as Hex, 4_660], ['leanSphincs160', LEAN160_ID, LEAN160_PROOF_BYTES]] as const
 type Request = Parameters<typeof sponsorFlat>[1]
 
@@ -48,10 +45,10 @@ it('rejects a response naming another device, chain or Safe and malformed receip
 const artifacts = existsSync(resolve('../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json'))
 it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1').each(TYPES)('signs before deployment and recovers a sponsored replacement with no browser RPC writes (%s)', async (type, profile, proofBytes) => {
   const lean = type === 'leanSphincs160'
-  // The manager's one statement more: the configure that allows the key's profile. A key signs
-  // again without a new record only what it recorded last, so the first setup's second attempt
-  // records the manager's two statements again.
-  const extra = lean ? 3 : 0
+  // The words' own key: the manager's statement for it, and its own. A key signs again without a
+  // new record only what it recorded last, so the first setup's second attempt records the
+  // manager's two statements again.
+  const extra = 4
   const { proc, url, client, account, deployer, factory } = await startFlatLocal()
   const session = flatManagerOps(wasm)
   const member: Core = { call: async (method, args, progress) => session[method](args, progress ?? (() => {})) as any }
@@ -75,11 +72,10 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1').each(TYPES)('signs
       const fields = ['chainId', 'deadline', 'device', 'grant', 'manager', 'owner', 'possession', 'safe']
       if (setups.length === 3 || setups.length === 4) fields.push('retire')
       if (setups.length === 5) fields.push('resumeRetired')
-      // The key's type, and the manager's proof for allowing it while the member doesn't yet.
       if (lean) fields.push('keyType')
-      if (lean && setups.length <= 2) fields.push('allow')
+      if (setups.length <= 2) fields.push('words')
       expect(Object.keys(setup).sort()).toEqual(fields.sort())
-      const { owner, safe, manager, device, grant, possession, chainId, retire, allow } = setup
+      const { owner, safe, manager, device, grant, possession, chainId, retire, words } = setup
       expect(setup.keyType).toBe(lean ? 4 : undefined)
       expect([size(manager), size(device), size(grant), size(possession)]).toEqual([32, 32, 4660, proofBytes])
       // One deadline for every proof: the latest block's timestamp plus one hour.
@@ -105,14 +101,14 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1').each(TYPES)('signs
           abi, functionName: 'retireGroup', args: [0n, 1n, { deadline, proof: retire }, 0n],
         }) })
       }
-      if (allow) {
-        expect(size(allow)).toBe(4660)
-        calls.push({ to: owner, value: 0n, data: encodeFunctionData({
-          abi, functionName: 'configure', args: [0n, LEAN160_PROFILE, true, { deadline, proof: allow }, 0n],
-        }) })
-      }
       // A third party could submit just the first signed operation.
       if (setups.length !== 4) calls.push({ to: owner, data: edit, value: 0n })
+      if (words) {
+        expect([size(words.device), size(words.grant), size(words.possession)]).toEqual([32, 4660, LEAN160_PROOF_BYTES])
+        calls.push({ to: owner, value: 0n, data: encodeFunctionData({
+          abi, functionName: 'edit', args: [0n, WORDS_ROW, [LEAN160_ID, words.device, safe, 0n, 0, 8], { deadline, proof: words.grant }, words.possession, 0n],
+        }) })
+      }
       const txHash = await client.sendTransaction({ chain: null, account, to: MULTISEND.address, data: multiSendData(calls) })
       expect((await client.waitForTransactionReceipt({ hash: txHash })).status).toBe('success')
       if (setups.length === 3) throw new Error('lost response')
@@ -172,7 +168,6 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1').each(TYPES)('signs
 }, 120_000)
 
 it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1').each(TYPES)('binds creation to the reviewed local chain, addresses and sealed device across an interrupted enrollment (%s)', async (type, keyProfile) => {
-  const lean = type === 'leanSphincs160'
   const { proc, url, client } = await startFlatLocal()
   const session = flatManagerOps(wasm)
   const member: Core = { call: async (method, args, progress) => session[method](args, progress ?? (() => {})) as any }
@@ -196,8 +191,8 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1').each(TYPES)('binds
     const predicted = bootstrap.grantStamp(DEVICE, EMPTY_HEAD, {
       profile: keyProfile, material: review.device!, scope: review.safe, start: 0n, height: 0, rights: 24,
     })
-    // The grant goes to the owner alone, or after the configure in one batch.
-    const registers = lean ? MULTISEND.address : review.owner
+    // The device's grant and the words' own key's go to the owner in one batch.
+    const registers = MULTISEND.address
     const interrupted = {
       ...local,
       send: async (...args: Parameters<typeof local.send>) => {
@@ -225,7 +220,7 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1').each(TYPES)('binds
     await expect(confirmEnrollment(env, member, local, review)).rejects.toThrow('reviewed')
     await expect(prepareEnrollment(env, member, local)).rejects.toThrow('new enrollment')
     expect(await client.getBlockNumber({ cacheTime: 0 })).toBe(after)
-    expect(await all(db, 'stateless')).toHaveLength(lean ? 3 : 2)
+    expect(await all(db, 'stateless')).toHaveLength(4)
   } finally {
     await member.call('forget')
     await env.core.call('forgetKeys')

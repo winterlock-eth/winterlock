@@ -3,7 +3,7 @@
 // wallet's own code (flat-owner.ts) reviews, checks, seals and submits as for a browser's keys; only
 // where a key signs does it come here, for a request the phone answers.
 import {
-  type Address, type Hex, bytesToHex, concatHex, encodeAbiParameters, hexToBytes, keccak256, parseAbiParameters,
+  type Address, type Hex, bytesToHex, concatHex, encodeAbiParameters, hexToBytes, keccak256, pad, parseAbiParameters,
   size, toHex, zeroHash,
 } from 'viem'
 import manifest from '../../../contracts/flat-owner.json'
@@ -22,6 +22,8 @@ export const PHONE_STEP = 'Waiting for the offline phone’s signature'
 
 /** The wallet's record (flat-owner.ts, Keys) where the phone holds the keys. It never has a seed. */
 export interface PhoneKeys {
+  /** as Keys.version */
+  version: Address
   holder: 'phone'
   /** Set up, but not confirmed as on chain yet. */
   enrolling?: true
@@ -36,9 +38,8 @@ export interface PhoneKeys {
   publicKey?: Hex
   /** the setup's request, sealed before its code shows: the same bytes show again after a reload */
   asked?: { request: Hex; deadline: string }
-  /** The verified reply and the registration it makes, sealed before anything is submitted.
-   * `allow`: the manager's proof for allowing the key's type, where the request asked for it. */
-  granted?: { deadline: string; registration: Hex; grant: Hex; possession: Hex; allow?: Hex }
+  /** The verified reply and the registration it makes, sealed before anything is submitted. */
+  granted?: { deadline: string; registration: Hex; grant: Hex; possession: Hex }
   tree?: undefined
   pending?: undefined
   teams?: undefined
@@ -52,47 +53,34 @@ export const noManager: Core & { end(): void } = {
 
 /** The setup's grant from the phone, or the one sealed already while its deadline holds at `time`,
  * the latest block's. `landed`: the registration on chain, if the grant is there already; the phone
- * then answers with the key it made for it. `allow`: the member doesn't allow the key's type yet,
- * so the same request asks the manager to allow it, and its proof is kept with the grant's. `save`
- * seals the record. */
+ * then answers with the key it made for it. `save` seals the record. */
 export async function phoneGrant(env: Env, k: PhoneKeys, owner: Address, safe: Address, time: bigint, landed: Hex | undefined,
-  save: (k: PhoneKeys) => Promise<void>, allow = false) {
+  save: (k: PhoneKeys) => Promise<void>) {
   const { chain, manager, granted, publicKey } = k
-  // A sealed grant serves again while its deadline holds. One with a proof for allowing the type
-  // serves a member that allows it by now too: the grant's own proofs don't depend on it.
-  if (granted && publicKey && BigInt(granted.deadline) > time && (granted.allow || !allow)) return { ...k, granted, publicKey }
+  if (granted && publicKey && BigInt(granted.deadline) > time) return { ...k, granted, publicKey }
   const profile = manifest.profiles.leanSphincsF.id as Hex
   const lean = k.type === 'leanSphincs160'
   const { plan, stamp, grantStamp } = flatBootstrap(chain, owner, profile, manager)
-  const request = (deadline: bigint, allowing: boolean) => signerRequest({
-    kind: 'grant', chain, genesis: manager, plan, stamp, signer: { profile: 'leanSphincsF', material: manager },
-    holder: 'phone', profile: lean ? 'leanSphincs160' : 'leanSphincsF', material: zeroHash, row: DEVICE, head: EMPTY_HEAD, retire: false,
-    allow: allowing, scope: safe, rights: 24, deadline,
-  })
   const now = BigInt(Math.floor(Date.now() / 1000))
   let deadline = BigInt(k.asked?.deadline ?? 0)
   const again = deadline > time && deadline > now
   if (!again) deadline = time + FLAT_DEADLINE_WINDOW
-  let asked = request(deadline, allow)
-  let allowing = allow
+  const asked = signerRequest({
+    kind: 'grant', chain, genesis: manager, plan, stamp, signer: { profile: 'leanSphincsF', material: manager },
+    holder: 'phone', profile: lean ? 'leanSphincs160' : 'leanSphincsF', material: zeroHash, row: DEVICE, head: EMPTY_HEAD, retire: false,
+    scope: safe, rights: 24, deadline,
+  })
   if (!again) await save(k = { ...k, asked: { request: asked.bytes, deadline: String(deadline) } })
-  else if (asked.bytes !== k.asked!.request) {
-    // Saved while the member didn't allow the key's type, which it does by now: the same code
-    // shows again, and the permission in its reply stays unused.
-    const before = lean && !allow ? request(deadline, true) : undefined
-    if (before?.bytes !== k.asked!.request) throw new Error('The saved phone request doesn’t match this wallet.')
-    asked = before
-    allowing = true
-  }
-  // the reply's order: grant, possession, and last the proof for allowing the type where asked
-  const { material, proofs: [grant, possession, allowed] } = await askPhone(env, asked)
+  else if (asked.bytes !== k.asked!.request) throw new Error('The saved phone request doesn’t match this wallet.')
+  // the reply's order: grant, possession
+  const { material, proofs: [grant, possession] } = await askPhone(env, asked)
   const registration = grantStamp(DEVICE, EMPTY_HEAD, {
     profile: lean ? LEAN160_ID : profile, material: material!, scope: safe, start: 0n, height: 0, rights: 24,
   })
   if (landed && landed !== registration) throw new Error('This wallet pays with another key than this phone’s.')
   const next = {
     ...k, asked: undefined, publicKey: material!,
-    granted: { deadline: String(deadline), registration, grant: grant.proof, possession: possession.proof, ...(allowing ? { allow: allowed.proof } : {}) },
+    granted: { deadline: String(deadline), registration, grant: grant.proof, possession: possession.proof },
   }
   await save(next)
   return next
@@ -124,16 +112,16 @@ export async function phoneVote(env: Env, k: PhoneKeys, at: At, content: VoteAsk
   const { proofs: [{ proof }] } = await askPhone(env, request, 'method' in content ? undefined
     : { at: `${at.chain}:${at.safe}:${content.nonce}`, cancels })
   assertUnlocked(env.db)
-  return voteEnvelope(DEVICE, 'method' in content ? bytesToHex(intent.payload) : content, proof)
+  return voteEnvelope(DEVICE, at.safe, 'method' in content ? bytesToHex(intent.payload) : content, proof)
 }
 
 /** The owner's envelope around a raw proof (core/src/flat_owner.rs, envelope): the voting key's row, the leaf
- * selector, the ten SafeTx words or a message's hash, the proof's length and the proof. */
-export function voteEnvelope(row: bigint, content: SafeTx | Hex, proof: Hex): Uint8Array {
+ * selector, the Safe, the ten SafeTx words or a message's hash, the proof's length and the proof. */
+export function voteEnvelope(row: bigint, safe: Address, content: SafeTx | Hex, proof: Hex): Uint8Array {
   const word = (n: bigint) => toHex(n, { size: 32 })
   const body = typeof content === 'string'
-    ? [word(2n), keccak256(content)]
-    : [word(0n), encodeAbiParameters(
+    ? [word(2n), pad(safe), keccak256(content)]
+    : [word(0n), pad(safe), encodeAbiParameters(
         parseAbiParameters('address,uint256,bytes32,uint8,uint256,uint256,uint256,address,address,uint256'),
         [content.to, content.value, keccak256(content.data), content.operation, content.safeTxGas, content.baseGas,
           content.gasPrice, content.gasToken, content.refundReceiver, content.nonce])]
