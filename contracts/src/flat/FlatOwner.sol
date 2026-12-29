@@ -8,7 +8,7 @@ import {Registration, Link, Role} from "./Registration.sol";
 /// Only the relying account interprets policy. The concrete subclass must
 /// authenticate the account, purpose, digest and nonce protocol before _vote.
 ///
-/// Genesis is implicit. Creation stores one word: the creation time. Until a
+/// Genesis is implicit. Creation stores one word: the creation time and a count of one row. Until a
 /// write changes them, era 1's plan, group 0's head, row 0 and row 0's history
 /// root are computed from the genesis key that the concrete owner supplies
 /// (_genesisMaterial), exactly as if creation had stored them.
@@ -248,7 +248,7 @@ abstract contract FlatOwner {
     }
 
     /// How many rows are live: every row for which rowAt returns a key, wherever it is. A wallet that knows fewer
-    /// has a key it does not know of. A row whose profile was retired still counts, as rowAt still returns it.
+    /// has a key it does not know of. An equal number says only that there is no further row: compare the known ones. A row whose profile was retired still counts, as rowAt still returns it.
     function rowCount() external view returns (uint64) {
         return _live;
     }
