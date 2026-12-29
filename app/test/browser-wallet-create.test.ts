@@ -337,11 +337,15 @@ describe('a browser that joins a wallet', () => {
   const JOINING = { chain: CHAIN, safe: SAFE, answer: 'winterlock-key-1.abc', code: 'marble orbit velvet canyon ribbon stadium walnut zebra' }
   const CODE = (chain: number) => inviteText({
     chain, manager: `0x${'11'.repeat(32)}`, block: 1, type: 'leanSphincs160', head: { digest: `0x${'22'.repeat(32)}`, epoch: 1n, writes: 1n }, deadline: 9n })
-  const paste = (code: string) => act(() => {
-    const field = q('join-code-entry')!
-    ;(field as unknown as { value: string }).value = code
-    field.dispatchEvent(new DomEvent('input', { bubbles: true }))
-  })
+  const paste = async (code: string) => {
+    // while the screen looks for an answer given before, its field is disabled and there is no Next
+    await until(() => q('join-next') !== null, 'the code’s field ready')
+    await act(() => {
+      const field = q('join-code-entry')!
+      ;(field as unknown as { value: string }).value = code
+      field.dispatchEvent(new DomEvent('input', { bubbles: true }))
+    })
+  }
   const next = async () => {
     await act(() => q('join-next')!.click())
     await settle()
