@@ -69,7 +69,7 @@ const NONE: Address = [0; 20];
 // Fixed by contracts/flat-owner.json. The tests compare these pins with it.
 const DEPLOYER: Address = h20("4e59b44847b379578588920cA78FbF26c0B4956C");
 const SALT: Word = h32("810ebd654e6438d559a8c4ea2546fdc404b6982523aede8db34466b18120ee2e");
-const PREFIX_HASH: Word = h32("69b57c648b4b0f72193aa54d53180d86dc8921c6694505ead14339993a91ab39");
+const PREFIX_HASH: Word = h32("361894e0259b32d00d9a4cde09795717a8f4e56672331aed62f0ecce8034ca7e");
 const MANIFEST: &str = include_str!("../../contracts/flat-owner.json");
 
 pub type Refusal = &'static str;
