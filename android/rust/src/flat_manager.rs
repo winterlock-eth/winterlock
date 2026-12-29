@@ -21,7 +21,7 @@ const MANAGER: Word = h32("42db16e8a5ead64e15f7b2101cef65931abc4c8a63e39b9cfd393
 const D6: Word = h32("c777b4d3beb8e9a52b221b8b71e5926afbd69156442f9b5b25afdaae282d03e5");
 const DEPLOYER: Address = h20("4e59b44847b379578588920cA78FbF26c0B4956C");
 const SALT: Word = h32("810ebd654e6438d559a8c4ea2546fdc404b6982523aede8db34466b18120ee2e");
-const PREFIX_HASH: Word = h32("1c4a093f4a1d562b1814a7b015edaa5cd845cfd6b1c38eff6b0085f54de945f8");
+const PREFIX_HASH: Word = h32("d3a7a2c16a235ff9f94f4b4cc42a954f07d8af1a5d015869782087d3db0caeab");
 const MANIFEST: &str = include_str!("../../../contracts/flat-owner.json");
 /// Seconds after the phone's review until the signed statements stop landing.
 /// The caller passes the phone's clock. A request cannot extend the deadline.
