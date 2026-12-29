@@ -15,7 +15,7 @@ import shutil
 import subprocess
 import tempfile
 
-from forge_inputs import CONTRACTS, stage_deployment
+from forge_inputs import source, stage_deployment
 from implementation.verify import prepare_blanc
 
 HERE = Path(__file__).resolve().parent
@@ -69,7 +69,7 @@ def deployment():
     forge = shutil.which("forge") or Path.home() / ".foundry/bin/forge"
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        stage_deployment(work, CONTRACTS / "script/CheckFlatProxy.s.sol")
+        stage_deployment(work, source("script/CheckFlatProxy.s.sol"))
         result = json.loads(subprocess.check_output(
             [forge, "script", "script/CheckFlatProxy.s.sol:CheckFlatProxy", "--json", "--offline"],
             cwd=work))
@@ -129,7 +129,7 @@ def compare(manifest, size, image, actual, hashes):
 
 
 def check(implementation=False, work=None, only=None, jobs=2, write_statements=False):
-    manifest = json.loads((CONTRACTS / "flat-owner.json").read_text())
+    manifest = json.loads(source("flat-owner.json").read_text())
     size, image = proof()
     actual = deployment()
     material = bytes.fromhex(manifest["member"]["example"]["material"][2:])

@@ -24,6 +24,8 @@ Record the SHA-256 digests of both reviewed specifications as 32-byte hexadecima
 
 ## Cryptographic agility
 
+**The owner changed on 29 December 2026 (decision D18) and its proofs are not adapted yet.** The proof checks build the proved sources in `formal/flat-owner/proved`, not the owner in `contracts/src/flat`. No mainnet deployment before the proofs cover the deployed runtime.
+
 Record each theorem, revision, assumptions and runtime hashes for the release candidate. Use the [flat owner verification record](flat-release-evidence.md) to identify the existing bytecode proofs and the assumptions that still require evidence for the selected deployment.
 
 - Verify that only authorized credentials can change keys and profiles. Check scope, group retirement, permanent profile bans, survivor rules and successor consent.
