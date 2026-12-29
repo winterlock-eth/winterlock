@@ -73,9 +73,9 @@ class WalletSessionTest {
         val review = session.review(grant(5))
         // The same bytes as 12 words are another wallet.
         Manager(ByteArray(16) { 7 }).use { other ->
-            assertThrows(WalletSession.WrongWords::class.java) { session.approve(review, other) }
+            assertThrows(InputException::class.java) { session.approve(review, other) }
         }
-        assertThrows(IllegalStateException::class.java) { session.approve(review, null) }
+        assertThrows(InputException::class.java) { session.approve(review, null) }
         time += 3601
         assertThrows(InputException::class.java) { words { session.approve(review, it) } }
         assertArrayEquals(before, file.readBytes())
@@ -119,9 +119,20 @@ class WalletSessionTest {
             val again = session.review(rotate)
             assertEquals(NextWords.TYPE, again.display.nextWords)
             assertArrayEquals(reply, words { session.approve(again, it, next) })
+            // The app keeps both keys for the next network, and uses them only where the old one signs.
+            assertTrue(words { session.signs(it, again) })
+            assertFalse(session.signs(next, again))
+            // Other words that someone types are refused. Ones that the app just made aren't.
+            Manager(ByteArray(32) { 9 }).use { other ->
+                assertThrows(InputException::class.java) { words { session.approve(again, it, other) } }
+            }
             // The wallet keeps its address, and both sets of words are its own.
             assertArrayEquals(genesis, session.setupCode().copyOfRange(4, 36))
             assertEquals("0x" + reply.copyOfRange(37, 69).joinToString("") { "%02x".format(it) }, session.about().key)
+            Manager.made(ByteArray(32) { 9 }).use { other ->
+                val replaced = words { session.approve(again, it, other) }
+                assertEquals("0x" + replaced.copyOfRange(37, 69).joinToString("") { "%02x".format(it) }, session.about().key)
+            }
         }
     }
 

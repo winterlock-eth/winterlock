@@ -4,7 +4,7 @@ use winterlock_admin::{
     request::{By, DEVICE, GUARDIAN, Request, TEAM, WORDS, pays_own_safe},
     wallet::{
         Manager, NextWords, guardian_create, wallet_about, wallet_check, wallet_create, wallet_reserve, wallet_review,
-        wallet_setup_code, wallet_sign, wallet_unlocks,
+        wallet_setup_code, wallet_sign,
     },
 };
 use std::sync::{Arc, LazyLock};
@@ -277,14 +277,12 @@ fn a_shared_safe_and_a_replacement_get_their_own_keys() {
 #[test]
 fn refuses_other_words_wallets_and_damage() {
     let f = fixture();
-    assert!(wallet_unlocks(f.state.clone(), MANAGER.clone()).unwrap());
-    // 12 words made of the same bytes are another wallet.
-    assert!(!wallet_unlocks(f.state.clone(), OTHER.clone()).unwrap());
     assert!(Manager::new(vec![7; 24]).is_err());
     let grant = f.grant(DEVICE, f.safe, 0, false, NOW + 3600);
     let reserve = |state: &[u8], request: &[u8], words: &Arc<Manager>, fresh: Vec<u8>| {
         wallet_reserve(state.to_vec(), request.to_vec(), NOW, Some(words.clone()), fresh, None)
     };
+    // 12 words made of the same bytes are another wallet.
     assert!(reserve(&f.state, &grant, &OTHER, vec![1; 32]).is_err());
     assert!(reserve(&f.state, &grant, &MANAGER, vec![0; 32]).is_err());
     assert!(reserve(&f.state, &grant, &MANAGER, vec![]).is_err());
@@ -448,8 +446,7 @@ fn changes_the_words_one_network_at_a_time() {
     assert_eq!((&on_base[0][..], &on_base[3][..]), (&new[..], &words[..]), "the same keys on each network");
 
     // Both sets are this wallet's words, and each signs only where a request names its key.
-    assert!(wallet_unlocks(f.state.clone(), MANAGER.clone()).unwrap() && wallet_unlocks(f.state.clone(), OTHER.clone()).unwrap());
-    assert!(!wallet_unlocks(f.state.clone(), THIRD.clone()).unwrap());
+    assert!(MANAGER.signs(base.clone(), NOW) && !OTHER.signs(base.clone(), NOW) && !MANAGER.signs(vec![1; 9], NOW));
     assert_eq!(code_key(&f.state, b"WLS1"), old, "the wallet's address doesn't move");
     let by_old = f.grant(DEVICE, f.safe, 0, false, NOW + 3600);
     assert!(wallet_review(f.state.clone(), by_old.clone(), NOW).unwrap().words_note.contains("older words"));
@@ -464,6 +461,92 @@ fn changes_the_words_one_network_at_a_time() {
     assert_eq!(wallet_review(f.state.clone(), again.clone(), NOW).unwrap().next_words, NextWords::Make);
     assert!(reserve(&f.state, &again, &OTHER, Some(&MANAGER)).is_err());
     assert_eq!(f.approve_cut_with(&again, true, 0, &ROTATED, Some(&THIRD))[0], phone(&THIRD).genesis);
+}
+
+/// A change of words signed on `chain` by the key of `words`, for the wallet whose first key is `genesis`.
+fn change(chain: u64, genesis: &Word, words: &Arc<Manager>) -> Vec<u8> {
+    let safe = winterlock_admin::request::solo_safe(&winterlock_admin::request::member(genesis).unwrap());
+    manage(3, chain, genesis, &phone(words).genesis, &[&WRITTEN, &[1], &WRITTEN, &safe], NOW + 3600)
+}
+
+/// Approve as the app does, and return the state afterwards and the next manager's key in the reply.
+fn changed(state: &[u8], request: &[u8], words: &Arc<Manager>, next: &Arc<Manager>) -> Result<(Vec<u8>, Word), String> {
+    let of = |e: winterlock_admin::InputError| e.to_string();
+    let state = wallet_reserve(state.to_vec(), request.to_vec(), NOW, Some(words.clone()), vec![], Some(next.clone())).map_err(of)?;
+    wallet_check(state.clone()).unwrap();
+    let reply = wallet_sign(state.clone(), request.to_vec(), NOW, Some(words.clone()), Some(next.clone())).map_err(of)?;
+    let signed = wallet_sign(state.clone(), request.to_vec(), NOW, Some(words.clone()), Some(next.clone())).unwrap();
+    assert_eq!(reply, signed);
+    let key: Word = reply[37..69].try_into().unwrap();
+    let r = Request::parse(request, Some(NOW)).unwrap();
+    let statements = r.statements(Some(key), Some(reply[37 + 32 + 2 * PROOF..][..32].try_into().unwrap())).unwrap();
+    assert!(verify(&phone(words).genesis, &statements[0].digest, &reply[69..69 + PROOF]), "the words that the network uses grant");
+    assert!(verify(&key, &statements[1].digest, &reply[69 + PROOF..69 + 2 * PROOF]), "the new words prove possession");
+    Ok((state, key))
+}
+
+/// The phone is lost after one network changed from MANAGER to OTHER. The others follow on a new
+/// phone, whichever of the two sets of words that one is set up with.
+#[test]
+fn a_new_phone_finishes_a_change_of_words() {
+    let (old, new) = (phone(&MANAGER).genesis, phone(&OTHER).genesis);
+    let request = change(BASE, &old, &MANAGER);
+    let review = |state: &[u8], request: &[u8]| wallet_review(state.to_vec(), request.to_vec(), NOW);
+
+    // With the newer words: the network's words are older, and the phone learns their key.
+    let fresh = phone(&OTHER).state;
+    let shown = review(&fresh, &request).unwrap();
+    assert_eq!(shown.next_words, NextWords::Type);
+    assert!(shown.words_note.contains("older words") && shown.confirm_twice && shown.warnings.len() == 2, "{:?}", shown.warnings);
+    assert!(wallet_sign(fresh.clone(), request.clone(), NOW, Some(MANAGER.clone()), Some(OTHER.clone())).is_err(), "nothing is signed unrecorded");
+    assert!(changed(&fresh, &request, &THIRD, &OTHER).is_err() && changed(&fresh, &request, &MANAGER, &THIRD).is_err());
+    let (state, key) = changed(&fresh, &request, &MANAGER, &OTHER).unwrap();
+    assert_eq!(key, new);
+    assert_eq!(changed(&state, &request, &MANAGER, &OTHER).unwrap(), (state.clone(), new), "a retry records nothing");
+    assert_eq!(code_key(&state, b"WLS1"), old, "it holds the wallet of the first words now");
+    assert_eq!(wallet_about(state.clone()).unwrap().key, wallet_about(phone(&OTHER).state).unwrap().key, "the newest words' key");
+    // The next change replaces the newer words.
+    assert_eq!(review(&state, &change(BASE, &old, &OTHER)).unwrap().next_words, NextWords::Make);
+
+    // With the older words: typed new words are taken instead of made ones.
+    let fresh = phone(&MANAGER).state;
+    assert_eq!(review(&fresh, &request).unwrap().next_words, NextWords::Make);
+    assert_eq!(changed(&fresh, &request, &MANAGER, &OTHER).unwrap().1, new);
+    // The network that already changed asks for a key by the newer words, which this phone doesn't
+    // know. It must not take those for older ones and bring the first words back.
+    for wrong in [change(CHAIN, &old, &OTHER), manage(4, CHAIN, &old, &new, &[&1u64.to_be_bytes(), &0u64.to_be_bytes()], NOW + 3600)] {
+        let error = review(&fresh, &wrong).err().unwrap().to_string();
+        assert!(error.contains("newer recovery words"), "{error}");
+        assert!(changed(&fresh, &wrong, &OTHER, &MANAGER).is_err());
+    }
+
+    // After two changes the phone can't tell which words are older, so it says what it relies on.
+    // Anything but the change has to wait for it.
+    let fresh = phone(&THIRD).state;
+    let second = change(BASE, &old, &OTHER);
+    let shown = review(&fresh, &second).unwrap();
+    assert!(shown.warnings.iter().any(|w| w.contains("doesn't know")), "{:?}", shown.warnings);
+    assert_eq!(changed(&fresh, &second, &OTHER, &THIRD).unwrap().1, phone(&THIRD).genesis);
+    let retire = manage(4, BASE, &old, &new, &[&1u64.to_be_bytes(), &0u64.to_be_bytes()], NOW + 3600);
+    assert!(review(&fresh, &retire).err().unwrap().to_string().contains("Finish the change"));
+}
+
+/// The paper with the new words is gone before every network has changed. Words that the app makes
+/// take their place. Typed words that the phone doesn't know are refused, as another wallet's.
+#[test]
+fn newer_words_take_the_place_of_lost_ones() {
+    let f = fixture();
+    let (state, _) = changed(&f.state, &change(CHAIN, &f.genesis, &MANAGER), &MANAGER, &OTHER).unwrap();
+    let request = change(BASE, &f.genesis, &MANAGER);
+    assert!(changed(&state, &request, &MANAGER, &THIRD).unwrap_err().contains("already made"));
+    let made = Manager::made(vec![8; 16]).unwrap();
+    let (state, key) = changed(&state, &request, &MANAGER, &made).unwrap();
+    assert_eq!(key, phone(&THIRD).genesis);
+    assert!(changed(&state, &request, &MANAGER, &Manager::made(vec![7; 16]).unwrap()).is_err(), "never back to older words");
+    // The network that has the lost words moves on to the newest too, if they are found.
+    let first = change(CHAIN, &f.genesis, &OTHER);
+    assert_eq!(wallet_review(state.clone(), first.clone(), NOW).unwrap().next_words, NextWords::Type);
+    assert_eq!(changed(&state, &first, &OTHER, &THIRD).unwrap().1, key);
 }
 
 #[test]
@@ -519,7 +602,6 @@ fn a_guardian_enrols_and_releases() {
     assert!(refused(&state, manage(7, CHAIN, &ward.genesis, &key, &[&WRITTEN, &2u64.to_be_bytes(), &[1], &key], NOW + 3600)));
     assert!(wallet_review(ward.state.clone(), enrol(CHAIN, &ward.genesis, &key), NOW).is_err());
     assert!(wallet_review(ward.state.clone(), release(CHAIN, &ward.genesis, &ward.genesis, &successor), NOW).is_err());
-    assert!(!wallet_unlocks(state, MANAGER.clone()).unwrap());
 }
 
 #[test]

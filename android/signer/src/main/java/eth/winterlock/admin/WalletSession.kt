@@ -11,7 +11,6 @@ import eth.winterlock.admin.core.walletReserve
 import eth.winterlock.admin.core.walletReview
 import eth.winterlock.admin.core.walletSetupCode
 import eth.winterlock.admin.core.walletSign
-import eth.winterlock.admin.core.walletUnlocks
 import java.security.MessageDigest
 import java.security.SecureRandom
 
@@ -25,7 +24,6 @@ internal class WalletSession(
     private val store: CompanionStore,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    class WrongWords : IllegalStateException("These words belong to a different wallet.")
     class StaleReview : IllegalStateException("State changed. Scan again.")
 
     class Review internal constructor(
@@ -66,10 +64,12 @@ internal class WalletSession(
         Review(walletReview(state, request, now()), request, hash(state))
     }
 
+    /** Whether [manager] is the key that the request asks to sign. */
+    fun signs(manager: Manager, review: Review) = manager.signs(review.request, now())
+
     /** [next] is the key of the new words, only for a request that changes the recovery words. */
     fun approve(review: Review, manager: Manager?, next: Manager? = null): ByteArray = store.approve({ state ->
         if (!MessageDigest.isEqual(review.stateHash, hash(state))) throw StaleReview()
-        if (review.display.needsWords && !walletUnlocks(state, checkNotNull(manager))) throw WrongWords()
         val fresh = ByteArray(32)
         try {
             SecureRandom().nextBytes(fresh)
