@@ -354,8 +354,14 @@ describe('a browser that joins a wallet', () => {
   it('answers its code on the code’s network, makes no wallet, and opens it once it is added', async () => {
     F.joinWallet.mockResolvedValue(JOINING)
     F.checkJoin.mockResolvedValue('waiting')
+    // no network is chosen before the code names one
+    F.connectFlat.mockImplementation(async () => {
+      if (!F.selectFlatNetwork.mock.calls.length) throw new Error('Choose a network first.')
+      return LOCAL
+    })
     await mount('/setup/start/join')
-    await until(() => q('join-code-entry') !== null, 'the code’s field')
+    await until(() => q('join-next') !== null, 'the code’s field')
+    expect(q('error')).toBeNull()
     // no code, one of a network this wallet doesn't have, then the wallet's
     await paste('hello')
     await next()
