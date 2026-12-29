@@ -126,7 +126,9 @@ abstract contract FlatOwner {
     /// for its accounts: `account` is this owner, `id` the key's material, `authenticator` its key type (below)
     /// and `config` its rights. The rights are never zero, because in that draft zero means a key that may do
     /// anything alone. They are search hints. A reset and a group retirement end rows without one, a key can sit
-    /// in several rows, and any contract can emit them. Check the owner's code and read rowAt.
+    /// in several rows, and any contract can emit them. The code of a contract does not show how it was created,
+    /// so a stranger can put a member's code over rows of their own. Take the genesis key from the end of the code,
+    /// check that a member created with it has this address, and then read rowAt.
     event SignerAdded(address indexed account, bytes32 indexed id, address indexed authenticator, bytes12 config);
     event SignerRemoved(address indexed account, bytes32 indexed id, address indexed authenticator, bytes12 config);
 
