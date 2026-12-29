@@ -13,6 +13,7 @@ import type { Core } from '../lib/keylog'
 import { type WordQuestion, wordCheck } from '../lib/word-check'
 import { Chevron, ErrorLine, Glyph, HoldButton, Progress, Screen, ScreenFoot, type StepSpec, useAction } from '../ui'
 import { useWallet } from '../wallet-context'
+import { DEVICES, OtherKeysNote } from './devices'
 import { WORD_TEXTS, WordCheckView, WordsView } from './recovery-words'
 import { Fact, SECURITY_TEXTS } from './security'
 import { TypedWords } from './words-ask'
@@ -26,7 +27,7 @@ export const CHANGE_WORDS_TEXTS = {
   title: 'Change your recovery words',
   half: 'Finish changing your words',
   lead: 'Your wallet gets 24 new words. After this, the old ones can’t manage it or pay from it.',
-  stays: 'Its address, its devices and its guardian stay as they are.',
+  stays: (guardian: boolean) => guardian ? 'Its address, its devices and its guardian stay as they are.' : 'Its address and its devices stay as they are.',
   phone: 'Your phone makes the new words and shows them only there. Then it approves each network, one code after another. Keep its app open until the last one, or it asks for both sets of words again.',
   // what a phone that was set up again asks to compare
   newest: (key: string) => `Your newest words have the key ${key}.`,
@@ -68,6 +69,10 @@ export const CHANGE_WORDS_TEXTS = {
   // the first words still make the wallet's signer at this address where it doesn't exist
   keepOld: 'Keep your old words too, marked as old. On a network that Winterlock adds later, they can still open your wallet’s address.',
   keepFirst: 'Keep your wallet’s first words too. On a network that Winterlock adds later, they can still open your wallet’s address.',
+  // a key put there with the old words outlives them
+  check: 'Anyone with your old words could have added a device before this.',
+  checkGo: 'Check your devices',
+  unchecked: (left: string) => `Winterlock couldn’t check who else has a key on ${left}. Open your devices to check again.`,
   back: 'Back to Security',
   later: 'Finish later',
   strip: 'Your new words aren’t on every network yet',
@@ -101,6 +106,10 @@ const Networks = ({ of, created = false, half = false, keys = false }: { of: Wor
   <ul class="list" aria-label={T.networks}>{of.map(n => <Network key={n.chain} n={n} created={created} half={half} keys={keys} />)}</ul>
 )
 
+/** What a change leaves in place beside the wallet's devices, said where someone has such a key. */
+const Others = ({ of }: { of: WordsNetwork[] }) => <>{of.map(n => n.others && <OtherKeysNote key={n.chain} others={n.others} chain={n.chain} />)}</>
+const guarded = (of: WordsNetwork[]) => of.some(n => n.others?.guardian)
+
 type Act = Pick<ReturnType<typeof useAction>, 'step' | 'started' | 'busy' | 'error'>
 
 /** Where it starts, or goes on: every network as it is now. `onGo` types words or asks the phone;
@@ -114,7 +123,8 @@ export function ChangeStart({ read, act, onGo, onAnew }: { read: WordsRead; act:
   return (
     <Screen title={half ? T.half : T.title} back={act.busy ? undefined : '/security'} testid="change-words" data={{ half: String(half) }}>
       {half ? <p class="note note--pending" data-testid="words-left">{(second ? T.halfSecond : T.halfLead)(names(left.map(n => n.chain)))}</p> : <p>{T.lead}</p>}
-      <p>{T.stays}</p>
+      <p>{T.stays(guarded(read.networks))}</p>
+      <Others of={read.networks} />
       {read.holder === 'phone' && <p>{T.phone}</p>}
       {keys && <p data-testid="words-newest">{T.newest(keyShort(read.newest))}</p>}
       <Networks of={read.networks} created half={half} keys={keys} />
@@ -145,7 +155,7 @@ export function ChangeReview({ networks, old, steps, act, onBack, onHold }: {
           <Fact label={SECURITY_TEXTS.signed} note={SECURITY_TEXTS.signedNote}>{old ? T.both : T.newOnly}</Fact>
         </dl>
       </div>
-      <p>{T.stays}</p>
+      <p>{T.stays(guarded(networks))}</p>
       <Networks of={networks} created />
       <ErrorLine error={act.error} />
       {act.busy ? <Progress step={act.step} started={act.started} />
@@ -156,10 +166,14 @@ export function ChangeReview({ networks, old, steps, act, onBack, onHold }: {
 
 /** Every network has the new words. `first`: the ones replaced were the wallet's first. */
 export function ChangeDone({ networks, first }: { networks: WordsNetwork[]; first: boolean }) {
+  const unchecked = networks.filter(n => !n.others).map(n => n.chain)
   return (
     <Screen title={T.done} back="/security" testid="change-words-done">
       <p>{T.doneLead}</p>
       <Networks of={networks} />
+      <Others of={networks} />
+      {unchecked.length > 0 && <p class="note note--danger" data-testid="words-unchecked">{T.unchecked(names(unchecked))}</p>}
+      <p>{T.check} <a href={`#${DEVICES}`} data-testid="words-check-devices">{T.checkGo}</a></p>
       <p class="note note--pending" data-testid="words-keep">{first ? T.keepOld : T.keepFirst}</p>
       <ScreenFoot><a class="btn btn--primary" href="#/security">{T.back}</a></ScreenFoot>
     </Screen>

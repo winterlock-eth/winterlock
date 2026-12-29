@@ -531,7 +531,8 @@ anvil('the phone changes its words in the app, on a second network too', async (
       return sendWords(env, networks, () => {})
     }
     for (const n of [2, 3]) {
-      expect(await change()).toEqual([{ chain: 31337, state: 'new' }, { chain: 31338, state: 'new' }])
+      const others = { guardian: false, unknown: 0 }
+      expect(await change()).toEqual([{ chain: 31337, state: 'new', others }, { chain: 31338, state: 'new', others }])
       const [first, second] = [await rows(here), await rows(there)]
       expect(second).toEqual(first)
       expect(first[1]).toBe(wallet.words(n).public)

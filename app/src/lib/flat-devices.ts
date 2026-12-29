@@ -11,15 +11,15 @@ import { type Key as RowKey, NO_KEY, headAfter } from './flat-bootstrap'
 import { FLAT_DEADLINE_WINDOW, blockTime } from './flat-deadline'
 import { LEAN160_ID } from './flat-lean160'
 import {
-  BLOCK_ROWS, DEVICE_BLOCKS, type Env, FLAT_VAULT_LOCK, type Local, NO_WORDS, NotShownError, OWNER_ABI, addresses, blockRow, checkedMember, context, editBody, openManager, readMember,
-  registrationBlocks, stored, whenShown,
+  type WordsPublic, BLOCK_ROWS, DEVICE_BLOCKS, type Env, FLAT_VAULT_LOCK, type Local, NO_WORDS, NotShownError, OWNER_ABI, RIGHTS, TEAM_RIGHTS, WORDS_ROW, addresses, blockRow, checkedMember, context, deviceRow, editBody, openManager,
+  readMember, registrationBlocks, stored, whenShown,
 } from './flat-owner'
 import { PHONE_STEP } from './flat-phone'
 import { ASKS_AGAIN, flatRelayUrl, heldRefusal, removeFlat } from './flat-relay'
 import { type Core, Refused, recordStatelessThen } from './keylog'
 import { assertUnlocked } from './sealed'
 import { askPhone } from './signer-exchange'
-import { MAX_REMOVED, type PaymentType, signerRequest, signerStatements } from './signer-request'
+import { GUARDIAN_ROW, MAX_REMOVED, type PaymentType, signerRequest, signerStatements } from './signer-request'
 
 export interface DeviceKey {
   row: bigint
@@ -28,6 +28,7 @@ export interface DeviceKey {
   material: Hex
   /** missing for a one-time tree, or a type this wallet doesn't know */
   type?: PaymentType
+  tree?: true
   /** the one Safe it signs for; the zero address: any */
   safe: Address
   rights: number
@@ -55,7 +56,7 @@ export async function keysAt({ client }: Pick<Local, 'client'>, owner: Address, 
   return live.map(({ row, found: { key, stamp } }) => {
     const type = key.height === 0 ? TYPES[key.profile] : undefined
     return {
-      row, stamp, material: key.material, ...(type ? { type } : {}), safe: key.scope, rights: key.rights,
+      row, stamp, material: key.material, ...(type ? { type } : {}), ...(key.profile === manifest.profiles.d6.id && key.height === 2 ? { tree: true as const } : {}), safe: key.scope, rights: key.rights,
       ...(active[profiles.indexOf(key.profile)] ? {} : { ended: true as const }),
     }
   })
@@ -90,6 +91,64 @@ export async function readDevices({ client, testnet }: Pick<Local, 'client' | 't
   return devices
 }
 
+/** What else has a key in a wallet, beside its words and its devices. */
+export interface OtherKeys {
+  /** someone who can reset it */
+  guardian: boolean
+  /** how many live keys this wallet didn't set up: in none of its places, or of another kind there */
+  unknown: number
+  /** The words that manage it are neither its first ones nor those this browser last knew. */
+  changed?: true
+}
+
+/** Whether a wallet with the Safe `own` sets up a key like this one in its row. Who has a manager's
+ * key can also put another there, for example one that may manage, and the count stays as it was. */
+export function setUpHere({ row, type, tree, safe, rights }: DeviceKey, own: Address): boolean {
+  const any = safe === zeroAddress
+  const mine = isAddressEqual(safe, own)
+  if (row === 0n) return type === 'leanSphincsF' && any && rights === 3
+  if (row === GUARDIAN_ROW) return any && rights === 32
+  if (row === WORDS_ROW) return type === 'leanSphincs160' && mine && rights === TEAM_RIGHTS
+  const at = deviceRow(row)?.at
+  if (at === 0) return !!type && mine && rights === RIGHTS
+  if (at === 1) return !!tree && mine && rights === TEAM_RIGHTS
+  return at !== undefined && !!type && !any && !mine && rights === TEAM_RIGHTS
+}
+
+/** How many live keys of `owner` this wallet didn't set up. `known`: every key in its places, read at
+ * the same block. The contract counts its live rows, but can't list them: a higher count means a key
+ * somewhere else. An equal one says only that there is none. */
+export async function unknownKeys({ client }: Pick<Local, 'client'>, owner: Address, safe: Address, blockNumber: bigint, known: DeviceKey[]): Promise<number> {
+  const count = Number(await client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'rowCount', blockNumber }))
+  return Math.max(0, count - known.length) + known.filter(key => !setUpHere(key, safe)).length
+}
+
+/** The places of the keys that aren't a device's: the manager's, a guardian's and the words' own. */
+export const SINGLE_ROWS = [0n, GUARDIAN_ROW, WORDS_ROW]
+export async function singleKeys(local: Pick<Local, 'client'>, owner: Address, blockNumber: bigint): Promise<DeviceKey[]> {
+  const rows = await Promise.all(SINGLE_ROWS.map(async row => ({
+    row, found: await local.client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'rowAt', args: [row], blockNumber }),
+  })))
+  return keysAt(local, owner, blockNumber, rows)
+}
+
+/** The other keys of `owner`, whose `devices` were read at the same block. `first`: its first
+ * manager's key; `words`: the keys of its words as this browser last knew them. */
+export async function otherKeys(local: Pick<Local, 'client'>, owner: Address, safe: Address, blockNumber: bigint, devices: PayingDevice[],
+  first?: Hex, words?: WordsPublic): Promise<OtherKeys> {
+  const single = await singleKeys(local, owner, blockNumber)
+  const at = (row: bigint) => single.find(k => k.row === row)
+  const manager = at(0n)?.material
+  const payment = at(WORDS_ROW)
+  // Both change together, so another payment key beside the same manager isn't the words'.
+  const swapped = !!words && manager === words.manager && !!payment && setUpHere(payment, safe) && !payment.ended && payment.material !== words.payment
+  return {
+    guardian: !!at(GUARDIAN_ROW),
+    unknown: await unknownKeys(local, owner, safe, blockNumber, [...single, ...devices.flatMap(d => d.keys)]) + Number(swapped),
+    ...(words && manager !== words.manager && manager !== first ? { changed: true as const } : {}),
+  }
+}
+
 /** Whether the device can pay from `safe`. */
 export const paysFrom = (device: PayingDevice, safe: Address) =>
   device.keys.some(k => !k.ended && (k.rights & 8) !== 0 && (k.safe === zeroAddress || isAddressEqual(k.safe, safe)))
@@ -121,6 +180,7 @@ export interface WalletDevices {
   joined?: true
   /** this browser's or this phone's first */
   devices: ListedDevice[]
+  others: OtherKeys
 }
 
 /** The payment keys this record holds, or knows its phone holds. */
@@ -132,10 +192,11 @@ export async function walletDevices(env: Env, local: Local): Promise<WalletDevic
   if (k.enrolling) throw new Error('Confirm the wallet setup first.')
   if (k.chain !== local.chain) throw new Error('This test profile belongs to a different local chain.')
   const { owner, safe } = await addresses(local, k.manager)
-  const { devices, block } = await whenShown(local, async () => {
+  const { devices, others, block } = await whenShown(local, async () => {
     const block = await local.client.getBlockNumber()
     await checkedMember(local, owner, k.manager, block)
-    return { block, devices: await readDevices(local, owner, block) }
+    const devices = await readDevices(local, owner, block)
+    return { block, devices, others: await otherKeys(local, owner, safe, block, devices, k.manager, 'joined' in k ? undefined : k.words) }
   })
   const blocks = await registrationBlocks(env.db, local, k, owner, block)
   const own = ownKeys(k)
@@ -153,6 +214,7 @@ export async function walletDevices(env: Env, local: Local): Promise<WalletDevic
   return {
     chain: local.chain, safe, ...(k.holder ? { holder: k.holder } : {}), ...('joined' in k ? { joined: true as const } : {}),
     devices: listed.sort((a, b) => Number(b.mine) - Number(a.mine) || a.block - b.block),
+    others,
   }
 }
 

@@ -149,18 +149,18 @@ describe.skipIf(!built)('the wallets of recovery words', () => {
     await put(old, 0n, managerKey(next), next.root)
     let { asked, end } = list(members)
     expect((await findWallets(local, next)).wallets).toEqual([{
-      owner, safe, state: 'live', made: false, opens: true, pays: false, mine: [at(0n, next.manager)], devices: [], others: [at(GUARDIAN_ROW, guardian.public), at(WORDS_ROW, old.payment)],
+      owner, safe, state: 'live', made: false, opens: true, pays: false, mine: [at(0n, next.manager)], devices: [], others: [at(GUARDIAN_ROW, guardian.public), at(WORDS_ROW, old.payment)], unknown: 0,
     }])
     expect(asked).toEqual([next.manager, next.payment].map(id => `/signers/${local.chain}/${id}`))
     expect((await findWallets(local, old)).wallets).toEqual([{
-      owner, safe, state: 'manager', made: true, opens: false, pays: true, mine: [at(WORDS_ROW, old.payment)], devices: [], others: [at(0n, next.manager), at(GUARDIAN_ROW, guardian.public)],
+      owner, safe, state: 'manager', made: true, opens: false, pays: true, mine: [at(WORDS_ROW, old.payment)], devices: [], others: [at(0n, next.manager), at(GUARDIAN_ROW, guardian.public)], unknown: 0,
     }])
     end()
 
     // The other half: the old words have nothing left in it.
     await put(next, WORDS_ROW, wordsKey(next, safe), next.own)
     ;({ end } = list({ ...members, [next.payment]: [owner] }))
-    expect((await findWallets(local, next)).wallets).toMatchObject([{ state: 'live', opens: true, pays: true, others: [at(GUARDIAN_ROW, guardian.public)] }])
+    expect((await findWallets(local, next)).wallets).toMatchObject([{ state: 'live', opens: true, pays: true, others: [at(GUARDIAN_ROW, guardian.public)], unknown: 0 }])
     expect((await findWallets(local, old)).wallets).toMatchObject([{ state: 'manager', made: true, pays: false, mine: [] }])
     end()
 
@@ -173,9 +173,10 @@ describe.skipIf(!built)('the wallets of recovery words', () => {
     end()
     expect((await findWallets(local, next)).wallets).toEqual([])
 
-    // Changed back to the first words.
+    // Changed back to the first words. A key that another program put elsewhere is only counted.
     await put(last, 0n, managerKey(old), old.root)
-    expect((await findWallets(local, old)).wallets).toMatchObject([{ state: 'live', made: true, opens: true }])
+    await put(old, 9n << 64n, wordsKey(next, safe), next.own)
+    expect((await findWallets(local, old)).wallets).toMatchObject([{ state: 'live', made: true, opens: true, others: [at(GUARDIAN_ROW, guardian.public)], unknown: 1 }])
     await put(old, 0n, managerKey(last), last.root)
 
     // Without a list: by hand, at its Safe, its signer, or a Safe that it is one signer of.

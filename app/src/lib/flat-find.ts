@@ -13,14 +13,13 @@ import { isMemberCode } from './chain'
 import { SAFE } from './derivation'
 import { flatMember } from './flat-address'
 import { flatBootstrap } from './flat-bootstrap'
-import { type DeviceKey, type PayingDevice, keysAt, readDevices } from './flat-devices'
-import { type Local, NotShownError, OWNER_ABI, WORDS_ROW, addresses, readJoin, whenShown } from './flat-owner'
+import { type DeviceKey, type PayingDevice, readDevices, singleKeys, unknownKeys } from './flat-devices'
+import { type Local, NotShownError, OWNER_ABI, addresses, readJoin, whenShown } from './flat-owner'
 import { type SignersList, flatRelayUrl, flatSigners } from './flat-relay'
 import type { Core } from './keylog'
 import { reverted } from './rpc-errors'
 import { SAFE_ABI } from './safe'
 import type { SetupRefusal } from './safe-settings'
-import { GUARDIAN_ROW } from './signer-request'
 
 /** The two keys that recovery words give, as a row names them. */
 export interface WordsKeys { manager: Hex; payment: Hex }
@@ -54,9 +53,10 @@ export interface FoundWallet {
   /** every device with a key; `paysFrom` (flat-devices.ts) says whether it can pay */
   devices: PayingDevice[]
   /** every other live key in the places this wallet uses: another manager (row 0), a guardian, the
-   * payment key of other words. A key that another program put elsewhere isn't seen: the contract
-   * can't list its rows. */
+   * payment key of other words */
   others: DeviceKey[]
+  /** how many of its live keys this wallet didn't set up (flat-devices.ts, unknownKeys) */
+  unknown: number
 }
 
 /** What the relayer's list could say: `complete`, up to the network's latest blocks; `behind`: more
@@ -122,14 +122,12 @@ export async function findWallets(local: Local, words: WordsKeys, typed?: Addres
     const read = async (member: Address, genesis: Hex): Promise<FoundWallet> => {
       const own = isAddressEqual(member, owner) ? safe : (await addresses(local, genesis)).safe
       const at = { address: member, abi: OWNER_ABI, blockNumber } as const
-      const places = [0n, GUARDIAN_ROW, WORDS_ROW]
-      const [rows, plan, devices, there] = await Promise.all([
-        Promise.all(places.map(row => client.readContract({ ...at, functionName: 'rowAt', args: [row] }))),
+      const [single, plan, devices, there] = await Promise.all([
+        singleKeys(local, member, blockNumber),
         client.readContract({ ...at, functionName: 'planHash' }),
         readDevices(local, member, blockNumber),
         client.getCode({ address: own, blockNumber }),
       ])
-      const single = await keysAt(local, member, blockNumber, rows.map((found, n) => ({ row: places[n], found })))
       const isManager = (k: DeviceKey) => !k.ended && k.type === 'leanSphincsF' && k.material === words.manager
       const isPayment = (k: DeviceKey) => !k.ended && k.type === 'leanSphincs160' && k.material === words.payment
       const mine = [...single, ...devices.flatMap(d => d.keys)].filter(k => isManager(k) || isPayment(k))
@@ -144,6 +142,7 @@ export async function findWallets(local: Local, words: WordsKeys, typed?: Addres
         owner: member, safe: own, state: !manages ? 'manager' : !there ? 'unfinished' : refused ? 'safe' : 'live',
         made: isAddressEqual(member, owner), opens: manages && plan === flatBootstrap(chain, member, profile, genesis).plan, pays, ...(refused ? { refused } : {}),
         mine, devices, others: single.filter(k => !mine.includes(k)),
+        unknown: await unknownKeys(local, member, own, blockNumber, [...single, ...devices.flatMap(d => d.keys)]),
       }
     }
 

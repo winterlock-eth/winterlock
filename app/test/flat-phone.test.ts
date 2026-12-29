@@ -248,7 +248,7 @@ anvil.each(TYPES)('sets up, pays, cancels and signs messages with the phone, on 
     expect(at.seen).toHaveLength(2)
     expect(wallet).toMatchObject({ holder: 'phone', owner: review.owner, safe: review.safe, nonce: 0n })
     const keys = await saved(env)
-    expect(keys).toEqual(walletRecord())
+    expect(keys).toEqual({ ...walletRecord(), words: { manager: manager.public, payment: ownKey().public } })
     expect((await client.readContract({ address: wallet.owner, abi: OWNER_ABI, functionName: 'rowAt', args: [DEVICE] })).key).toMatchObject({
       material: pays.public, profile: type === 'leanSphincs160' ? LEAN160_ID : manifest.profiles.leanSphincsF.id,
     })

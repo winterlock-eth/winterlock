@@ -51,6 +51,7 @@ export const OWNER_ABI = parseAbi([
   'function planHash() view returns (bytes32)',
   'function active(bytes32) view returns (bool)',
   'function rowAt(uint128) view returns (Row)',
+  'function rowCount() view returns (uint64)',
   'function head(uint64) view returns (Head)',
   'function editDigest(uint128,uint128,Key,bool,uint64) view returns (bytes32)',
   'function edit(uint128,uint128,Key,Signed,bytes,uint128)',
@@ -76,7 +77,7 @@ const PAYMENT = 'flat-payment.v1'
  * record, and each record stays, its bytes unchanged, until its own outcome is final. */
 const SECOND_PAYMENT = 'flat-payment.v1:2'
 export const DEVICE = 1n << 64n // First row of a group independent of the manager
-const RIGHTS = 8 | 16
+export const RIGHTS = 8 | 16
 // Team Safes' payment keys: rows DEVICE + 2 and up (DEVICE + 1 is the one-time tree's), rights TX only
 export const TEAM_ROW = DEVICE + 2n
 export const TEAM_RIGHTS = 8
@@ -141,8 +142,13 @@ type Held = { hash: Hex; safeTx: ReturnType<typeof flatTxJson>; signatures: Hex;
  * retired, without its key, so its row isn't used again. */
 type Team = { chain: number; safe: Address; row: string; registration: Hex; key?: Device; retired?: true }
 
+/** The public keys of a wallet's recovery words: its manager's, and their own payment key's material. */
+export interface WordsPublic { manager: Hex; payment: Hex }
+
 interface Keys extends Device {
   version: Address
+  /** the words this browser last set up or changed, to notice another key in their places */
+  words?: WordsPublic
   /** Only a phone's record names a holder (flat-phone.ts, PhoneKeys). */
   holder?: undefined
   // A prepared identity is not yet a wallet. Only explicit confirmation
@@ -481,12 +487,12 @@ export async function savedKeys(db: IDBDatabase) {
 /** The record without its words: a request the manager signs then asks for them (openManager). */
 const withoutWords = ({ managerSeed: _, ...k }: Keys): Keys => ({ ...k, forgot: true })
 
-/** Forgets this browser's words, which a change of words replaced. A phone's wallet and a joined
- * browser have none. */
-export async function forgetWords(db: IDBDatabase) {
+/** Forgets this browser's words, which a change of words replaced by those of `words`. A phone's
+ * wallet has none, and a joined browser knows nothing of them. */
+export async function wordsChanged(db: IDBDatabase, words: WordsPublic) {
   const k = await savedKeys(db)
-  if (!k || k.holder === 'phone' || 'joined' in k || k.forgot) return
-  await writeStrict(db, 'settings', [{ key: SETTING, value: withoutWords(k) }])
+  if (!k || 'joined' in k) return
+  await writeStrict(db, 'settings', [{ key: SETTING, value: { ...(k.holder === 'phone' || k.forgot ? k : withoutWords(k)), words } }])
 }
 
 /** Keeps, sealed, that the person has checked the words they wrote down. A setup needs its words
@@ -1231,13 +1237,14 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
     )
   }
   /** The words' own key and its two proofs. The words are open here, or the phone made it with them
-   * for its approval, so the setup is where it is made: this browser keeps nothing of it. */
+   * for its approval, so the setup is where it is made: this browser keeps only its public half, as the chain shows it. */
   async function wordsGrant() {
     step('Adding the key of your recovery words')
     const material = k.holder === 'phone' ? k.granted!.words!.material
       : bytesToHex(await manager.call<Uint8Array>('openFlatWords', { seed: seed! }))
     const key: Key = { profile: LEAN160_ID, material, scope: safe, start: 0n, height: 0, rights: TEAM_RIGHTS }
     const grant = bytesToHex(await proof(false, WORDS_ROW, key, EMPTY_HEAD))
+    await writeStrict(db, 'settings', [{ key: SETTING, value: { ...await stored(db), words: { manager: root.manager, payment: material } } }])
     return { key, stamp: root.grantStamp(WORDS_ROW, EMPTY_HEAD, key), grant, possession: bytesToHex(await proof(true, WORDS_ROW, key, EMPTY_HEAD)) }
   }
   // A refusal whose Retry-After hasn't passed refuses again before any key signs.

@@ -10,6 +10,7 @@ import { page } from '../src/play/catalog'
 import { SECURITY_STATES } from '../src/play/states-security'
 import { STATES } from '../src/play/states'
 import { KEY_TIPS, keyTerms } from '../src/screens/key-terms'
+import { CHANGE_WORDS_TEXTS, ChangeDone } from '../src/screens/change-words'
 import { AddDeviceView, JOIN_TEXTS, JoinView, SAMPLE_CODE, SAMPLE_JOIN } from '../src/screens/device-join'
 import { DEVICE_TEXTS, DevicesView, RemoveView, SAMPLE_DEVICES } from '../src/screens/devices'
 import { NO_WORDS } from '../src/lib/flat-owner'
@@ -389,6 +390,29 @@ describe('devices that pay', () => {
     expect(facts('1')).toEqual(['Another device', 'Your wallet and 1 shared Safe', 'Sepolia', '15 Dec 2026', 'leanSPHINCS:160-v1', other.code + DEVICE_TEXTS.codeNote])
     expect(facts('2')).toEqual(['Another device', `1 shared Safe${DEVICE_TEXTS.sharedOnly}`, 'Sepolia', DEVICE_TEXTS.undated, 'leanSPHINCS:160-v1', half.code + DEVICE_TEXTS.codeNote])
     expect(find(expand(DevicesView({ read: SAMPLE_DEVICES, block: '7' })), testid('device-missing'))).toHaveLength(1)
+  })
+
+  it('says who else has a key in the wallet, on the list and after a change of words', () => {
+    const { chain } = SAMPLE_DEVICES
+    const notes = (screen: unknown) => [...find(expand(screen as Node), testid('keys-unknown')), ...find(expand(screen as Node), testid('keys-changed')), ...find(expand(screen as Node), testid('keys-guardian'))].map(text)
+    const list = (others: typeof SAMPLE_DEVICES.others) => notes(DevicesView({ read: { ...SAMPLE_DEVICES, others } }))
+    expect(list({ guardian: false, unknown: 0 })).toEqual([])
+    expect(list({ guardian: true, unknown: 0 })).toEqual([DEVICE_TEXTS.guardian('Sepolia')])
+    expect(list({ guardian: false, unknown: 1 })).toEqual([DEVICE_TEXTS.unknown(1, 'Sepolia')])
+    expect(DEVICE_TEXTS.unknown(1, 'Sepolia')).toContain('has a key that')
+    expect(list({ guardian: true, unknown: 2 })[0]).toContain('has 2 keys that')
+    expect(list({ guardian: false, unknown: 0, changed: true })).toEqual([DEVICE_TEXTS.changed('Sepolia')])
+    const done = (guardian: boolean, unknown: number) => ChangeDone({ networks: [{ chain, state: 'new', others: { guardian, unknown } }, { chain: 84532, state: 'new', others: { guardian: false, unknown: 0 } }], first: true })
+    expect(notes(done(false, 0))).toEqual([])
+    expect(notes(done(true, 1))).toEqual([DEVICE_TEXTS.unknown(1, 'Sepolia'), DEVICE_TEXTS.guardian('Sepolia')])
+    expect(find(expand(done(false, 0)), testid('words-check-devices'))[0].props.href).toBe('#/security/devices')
+    // a network whose keys couldn't be read after the change isn't passed over
+    const blind = ChangeDone({ networks: [{ chain, state: 'new' }, { chain: 84532, state: 'new', others: { guardian: false, unknown: 0 } }], first: true })
+    expect(text(find(expand(blind), testid('words-unchecked'))[0])).toBe(CHANGE_WORDS_TEXTS.unchecked('Sepolia'))
+    expect(find(expand(done(false, 0)), testid('words-unchecked'))).toEqual([])
+    // a key in one of the wallet's places that it never puts there
+    const odd = { ...SAMPLE_DEVICES, devices: SAMPLE_DEVICES.devices.map((d, i) => i === 1 ? { ...d, keys: d.keys.map(k => ({ ...k, rights: 3 })) } : d) }
+    expect(rows(odd).map(([, said]) => (said as string).includes(DEVICE_TEXTS.strange))).toEqual([false, true, false])
   })
 
   it('says when this browser isn’t one of them any more, and when none is left', () => {

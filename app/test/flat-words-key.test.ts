@@ -74,7 +74,7 @@ localTest('is registered at setup, found by its id, and is no device', async () 
   const { client } = local
   const at = { address: wallet.owner, abi: OWNER_ABI } as const
   const { key } = await client.readContract({ ...at, functionName: 'rowAt', args: [WORDS_ROW] })
-  const saved = await stored(env.db) as { managerSeed: Hex; manager: Hex }
+  const { words, ...saved } = await stored(env.db) as { managerSeed: Hex; manager: Hex; words: unknown }
   const material = toHex(await manager.call<Uint8Array>('openFlatWords', { seed: hexToBytes(saved.managerSeed) }))
   expect(key).toEqual({ profile: LEAN160_ID, material, scope: wallet.safe, start: 0n, height: 0, rights: 8 })
   // by either of the ids that the words alone give
@@ -82,7 +82,8 @@ localTest('is registered at setup, found by its id, and is no device', async () 
     const found = await client.getContractEvents({ abi: SIGNER_ADDED, eventName: 'SignerAdded', args: { id }, fromBlock: 0n })
     expect(found.map(l => [getAddress(l.address), l.args.account])).toEqual([[wallet.owner, wallet.owner]])
   }
-  // this browser keeps nothing of it, and doesn't list it
+  // this browser keeps only what the chain shows of it, and doesn't list it
+  expect(words).toEqual({ manager: saved.manager, payment: material })
   expect(JSON.stringify(saved)).not.toContain(material.slice(2))
   expect(deviceRow(WORDS_ROW)).toBeUndefined()
   expect((await walletDevices(env, local)).devices.map(d => [d.block, d.mine])).toEqual([[0, true]])

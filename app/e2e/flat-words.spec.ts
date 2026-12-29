@@ -52,6 +52,17 @@ async function open(browser: Browser) {
 }
 const states = (page: Page) => page.getByTestId('words-network').evaluateAll(all => all.map(e => e.getAttribute('data-state')))
 
+const rpc = async <T,>(method: string, params: unknown[]): Promise<T> =>
+  (await (await fetch(chain.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()).result
+/** One more key than the wallet knows, as the contract would count one that another program put
+ * somewhere else: `_live`, in the first word of its storage (contracts/src/flat/FlatOwner.sol). */
+async function hiddenKey(safe: string) {
+  const [, , owner] = (await rpc<string>('eth_call', [{ to: safe, data: '0xa0e67e2b' }, 'latest'])).slice(2).match(/.{64}/g)!
+  const at = `0x${owner.slice(24)}`
+  const word = BigInt(await rpc<string>('eth_getStorageAt', [at, '0x0', 'latest']))
+  await rpc('anvil_setStorageAt', [at, `0x${'0'.repeat(64)}`, `0x${(word + (1n << 136n)).toString(16).padStart(64, '0')}`])
+}
+
 test('new words replace the old ones, also after the network failed and the browser was closed', async ({ browser }) => {
   const a = await open(browser)
   const { page, by, hold } = a
@@ -66,11 +77,21 @@ test('new words replace the old ones, also after the network failed and the brow
   await by('ready-over-done').click({ timeout: 90_000 })
   const safe = await by('wallet-safe').getAttribute('data-value')
 
+  // What has a key in the wallet that it didn't set up is said, before a change of words and after.
+  await page.goto(home + '#/security/devices')
+  await expect(by('device-list')).toBeVisible({ timeout: 30_000 })
+  await expect(by('keys-unknown')).toHaveCount(0)
+  await hiddenKey(safe!)
+  await page.goto(home + '#/security')
+  await page.goto(home + '#/security/devices')
+  await expect(by('keys-unknown')).toContainText('has a key that Winterlock didn’t set up', { timeout: 30_000 })
+
   // Security names the change; the old words first, and only the right ones.
   await page.goto(home + '#/security')
   await page.locator('[data-row="change-words"]').click()
   await expect(by('change-words')).toHaveAttribute('data-half', 'false', { timeout: 30_000 })
   expect(await states(page)).toEqual(['old'])
+  await expect(by('keys-unknown')).toBeVisible()
   await by('change-words-go').click()
   await by('old-words').fill('ozone drill')
   await by('old-words-go').click()
@@ -113,6 +134,12 @@ test('new words replace the old ones, also after the network failed and the brow
   await expect(by('change-words-done')).toBeVisible({ timeout: 90_000 })
   expect(await states(page)).toEqual(['new'])
   await expect(by('words-keep')).toContainText('Keep your old words too')
+  await expect(by('keys-unknown')).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath('done.png'), fullPage: true })
+  await by('words-check-devices').click()
+  await expect(by('device-list')).toBeVisible({ timeout: 30_000 })
+  await expect(by('keys-changed')).toHaveCount(0)
+  await page.screenshot({ path: test.info().outputPath('devices.png'), fullPage: true })
   await page.goto(home + '#/')
   await expect(by('wallet-safe')).toHaveAttribute('data-value', safe!)
   await expect(by('words-strip')).toHaveCount(0)

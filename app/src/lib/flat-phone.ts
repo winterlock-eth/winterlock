@@ -10,7 +10,7 @@ import manifest from '../../../contracts/flat-owner.json'
 import { EMPTY_HEAD, flatBootstrap } from './flat-bootstrap'
 import { FLAT_DEADLINE_WINDOW } from './flat-deadline'
 import { LEAN160_ID } from './flat-lean160'
-import { DEVICE, type Env, type Root } from './flat-owner'
+import { DEVICE, type Env, type Root, type WordsPublic } from './flat-owner'
 import { type Core, Refused } from './keylog'
 import type { SafeTx } from './safe'
 import { assertUnlocked } from './sealed'
@@ -32,6 +32,8 @@ export interface PhoneKeys {
   since?: string
   /** the phone's manager, from its setup code */
   manager: Hex
+  /** as Keys.words */
+  words?: WordsPublic
   /** The type of the phone's payment key, which the setup's request names. Missing: leanSPHINCS-f. */
   type?: 'leanSphincs160'
   /** the phone's payment key, from its first verified reply: its material, as its row holds it */

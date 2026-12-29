@@ -15,11 +15,12 @@ import { SAFE } from './derivation'
 import { FLAT_DEPLOYER } from './flat-address'
 import { EMPTY_HEAD, type Key, flatBootstrap } from './flat-bootstrap'
 import { FLAT_DEADLINE_WINDOW, blockTime } from './flat-deadline'
+import { type OtherKeys, otherKeys, readDevices } from './flat-devices'
 import { LEAN160_ID } from './flat-lean160'
 import { FLAT_TESTNETS, flatNetworkName, flatTestnets } from './flat-networks'
 import {
   type Env, FLAT_VAULT_LOCK, type Local, NotShownError, OWNER_ABI, type Root, TEAM_RIGHTS, WORDS_ROW, addresses, connectFlat, context,
-  editBody, forgetWords, readMember, savedKeys, sendFlatBatch, stored, whenShown,
+  editBody, readMember, savedKeys, sendFlatBatch, stored, whenShown, wordsChanged,
 } from './flat-owner'
 import { flatRelayUrl, flatSigners, wordsFlat } from './flat-relay'
 import { type Core, Refused, recordStatelessThen } from './keylog'
@@ -46,6 +47,7 @@ interface Place {
   local: Local
   owner: Address
   safe: Address
+  block: bigint
   there: boolean
   /** who manages it now; where it isn't there yet, who will from its creation */
   root: Root
@@ -70,6 +72,9 @@ export interface WordsNetwork {
   first?: boolean
   /** The key of the words that manage it now; missing where its signer isn't there yet. */
   key?: Hex
+  /** Who else has a key there, which a change of words leaves as it is. After a change it was read
+   * in a block with it, as another key can have come until then; missing if that couldn't be read. */
+  others?: OtherKeys
 }
 
 export interface WordsRead {
@@ -166,7 +171,7 @@ async function placeOf(local: Local, genesis: Hex, known: boolean): Promise<Plac
     if (!isMemberCode(await client.getCode({ address: owner, blockNumber }) ?? '0x')) {
       if (known) throw new NotShownError(chain)
       const { head, plan, stamp, grantStamp } = flatBootstrap(chain, owner, F, genesis)
-      return { local, owner, safe, there: false, root: { manager: genesis, plan, stamp, grantStamp }, head, wordsHead: EMPTY_HEAD, payment: zeroHash, pays: true, changes: 0n }
+      return { local, owner, safe, block: blockNumber, there: false, root: { manager: genesis, plan, stamp, grantStamp }, head, wordsHead: EMPTY_HEAD, payment: zeroHash, pays: true, changes: 0n }
     }
     const at = { address: owner, abi: OWNER_ABI, blockNumber } as const
     const [{ root }, head, wordsHead, row, pays] = await Promise.all([
@@ -176,9 +181,11 @@ async function placeOf(local: Local, genesis: Hex, known: boolean): Promise<Plac
       client.readContract({ ...at, functionName: 'rowAt', args: [WORDS_ROW] }),
       client.readContract({ ...at, functionName: 'active', args: [LEAN160_ID] }),
     ])
-    return { local, owner, safe, there: true, root, head, wordsHead, payment: row.key.material, pays, changes: head.writes - 1n }
+    return { local, owner, safe, block: blockNumber, there: true, root, head, wordsHead, payment: row.key.material, pays, changes: head.writes - 1n }
   })
 }
+
+const othersAt = async ({ local, owner, safe, block }: Place) => otherKeys(local, owner, safe, block, await readDevices(local, owner, block))
 
 const stateOf = (p: Place, to?: Hex, payment?: Hex): WordsState =>
   !p.there ? 'absent' : p.root.manager !== to ? 'old' : payment !== undefined && p.pays && p.payment !== payment ? 'half' : 'new'
@@ -201,7 +208,8 @@ export async function readWords(env: Env, networks: Connected[], fresh = false):
     if ('error' in n) return n
     try {
       const place = await placeOf(n.local, k.manager, n.chain === k.chain)
-      return { chain: n.chain, place, time: await blockTime(n.local.client) }
+      const others = place.there ? await othersAt(place) : undefined
+      return { chain: n.chain, place, others, time: await blockTime(n.local.client) }
     } catch (e) {
       return { chain: n.chain, error: short(e) }
     }
@@ -218,7 +226,8 @@ export async function readWords(env: Env, networks: Connected[], fresh = false):
       if (!('place' in r)) return r
       const state = stateOf(r.place, to, payment)
       const part = fresh ? undefined : j?.parts.find(p => p.chain === r.chain)
-      return { chain: r.chain, state, first: r.place.changes === 0n, ...(r.place.there ? { key: r.place.root.manager } : {}), ...(state !== 'new' && part && usable(part, r.place, state, r.time) ? { ready: true } : {}) }
+      return { chain: r.chain, state, first: r.place.changes === 0n, ...(r.place.there ? { key: r.place.root.manager, others: r.others } : {}),
+        ...(state !== 'new' && part && usable(part, r.place, state, r.time) ? { ready: true } : {}) }
     }),
   }
 }
@@ -370,7 +379,8 @@ export async function sendWords(env: Env, networks: Connected[], step: (label: s
       try {
         if ('error' in n) throw new Error(n.error)
         step(`Changing your words on ${flatNetworkName(n.chain)}`)
-        result = { chain: n.chain, state: await deliver(n.local, j) }
+        const { state, place } = await deliver(n.local, j)
+        result = { chain: n.chain, state, ...(state === 'new' ? { others: await othersAt(place).catch(() => undefined) } : {}) }
         await settle(env.db, j, result)
       } catch (e) {
         result = { chain: n.chain, error: short(e) }
@@ -383,14 +393,14 @@ export async function sendWords(env: Env, networks: Connected[], step: (label: s
 }
 
 /** The missing keys of the change on one network, and how it stands after that. */
-async function deliver(local: Local, j: Journal): Promise<WordsState> {
+async function deliver(local: Local, j: Journal): Promise<{ state: WordsState; place: Place }> {
   const { chain } = local
   const part = j.parts.find(p => p.chain === chain)
   const url = flatRelayUrl()
   for (let tries = 1; ; tries++) {
     const place = await placeOf(local, j.genesis, false)
     const state = stateOf(place, j.to, j.payment)
-    if (state === 'new' || !part || !usable(part, place, state, await blockTime(local.client))) return state
+    if (state === 'new' || !part || !usable(part, place, state, await blockTime(local.client))) return { state, place }
     const { owner, safe } = place
     try {
       if (url) await wordsFlat(url, {
@@ -404,9 +414,10 @@ async function deliver(local: Local, j: Journal): Promise<WordsState> {
       continue
     }
     return whenShown(local, async () => {
-      const now = stateOf(await placeOf(local, j.genesis, true), j.to, j.payment)
-      if (now !== 'new') throw new NotShownError(chain)
-      return now
+      const place = await placeOf(local, j.genesis, true)
+      const state = stateOf(place, j.to, j.payment)
+      if (state !== 'new') throw new NotShownError(chain)
+      return { state, place }
     })
   }
 }
@@ -430,7 +441,7 @@ async function settle(db: IDBDatabase, j: Journal, { chain, state }: WordsNetwor
   if (state !== 'new') return
   await navigator.locks.request(FLAT_VAULT_LOCK, { mode: 'exclusive' }, async () => {
     const k = await savedKeys(db)
-    if (k?.chain === chain && k.manager !== j.to) await forgetWords(db)
+    if (k?.chain === chain) await wordsChanged(db, { manager: j.to, payment: j.payment })
     const now = await journal(db)
     if (now?.to !== j.to) return
     const left = now.left.filter(c => c !== chain)

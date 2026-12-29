@@ -66,8 +66,8 @@ async function chain(): Promise<Local> {
   vi.stubEnv('VITE_FLAT_RPC', url)
   return connectFlat(url)
 }
-/** The networks without their keys. */
-const bare = (networks: WordsNetwork[]) => networks.map(({ key: _, ...n }) => n)
+/** The networks without what is said of their keys. */
+const bare = (networks: WordsNetwork[]) => networks.map(({ key: _, others: _others, ...n }) => n)
 const on = (...locals: Local[]): Connected[] => locals.map(local => ({ chain: local.chain, local }))
 /** `local`, whose next sends go through `send` first; `left` of them. */
 const via = (local: Local, send: (go: Local['send'], ...args: Parameters<Local['send']>) => ReturnType<Local['send']>): Local =>
@@ -165,6 +165,8 @@ describe.skipIf(!built)('a new wallet’s recovery words', () => {
     const { tree, nonce: next } = await enrollFlatTree(env, manager, local, await readFlat(env, local))
     await flatPayment(env, local, safeTx({ to, value: 7n, data: '0x', nonce: next }), undefined, undefined, tree)
     expect(await local.client.getBalance({ address: to })).toBe(12n)
+    // a one-time key is one of its device's
+    expect((await walletDevices(env, local)).others).toEqual({ guardian: false, unknown: 0 })
     await replaceFlatDevice(env, manager, local, await readFlat(env, local))
     expect(said).toEqual(['forgotten', 'forgotten'])
 
@@ -180,6 +182,31 @@ describe.skipIf(!built)('a new wallet’s recovery words', () => {
     expect(await local.client.getBalance({ address: to })).toBe(21n)
     expect(await stored(env.db)).not.toHaveProperty('managerSeed')
   }, 240_000)
+
+  it('aren’t the only key in their places: another payment key, a manager with other rights, or other words are said', async () => {
+    const local = await chain()
+    const { env, manager } = await browser()
+    const { owner, safe } = await setupFlat(env, manager, local)
+    const seed = hexToBytes((await stored(env.db) as { managerSeed: Hex }).managerSeed)
+    const others = async () => (await walletDevices(env, local)).others
+    expect(await others()).toEqual({ guardian: false, unknown: 0 })
+    const count = () => local.client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'rowCount' })
+    const were = await count()
+
+    // Someone with the words puts a key of their own in the place of the words'. The count stays.
+    const theirs = key160(wasm, new Uint8Array(32).fill(51))
+    const payment = { profile: LEAN160_ID, material: theirs.public, scope: safe, start: 0n, height: 0, rights: 8 }
+    await put(local, owner, rootOf(seed), WORDS_ROW, payment, theirs)
+    expect([await others(), await count()]).toEqual([{ guardian: false, unknown: 1 }, were])
+    // One for any Safe isn't the kind of key that goes there. It is counted once.
+    await put(local, owner, rootOf(seed), WORDS_ROW, { ...payment, scope: zeroAddress }, theirs)
+    expect([await others(), await count()]).toEqual([{ guardian: false, unknown: 1 }, were])
+
+    // They take the manager's place too.
+    const root = rootOf(new Uint8Array(32).fill(52))
+    await put(local, owner, rootOf(seed), 0n, { profile: F, material: root.public, scope: zeroAddress, start: 0n, height: 0, rights: 3 }, root)
+    expect([await others(), await count()]).toEqual([{ guardian: false, unknown: 1, changed: true }, were])
+  }, 200_000)
 
   it('stay in this browser until they are checked, which has the only copy', async () => {
     const local = await chain()
@@ -217,7 +244,7 @@ describe.skipIf(!built)('new recovery words', () => {
 
     const one = await change(b, networks, await textOf(manager, oldSeed))
     expect(one.words).toHaveLength(24)
-    expect(one.sent).toEqual([{ chain: 31337, state: 'new' }, { chain: 31338, state: 'new' }])
+    expect(bare(one.sent)).toEqual([{ chain: 31337, state: 'new' }, { chain: 31338, state: 'new' }])
     const mine = keysOf(one.seed)
     for (const local of [here, there]) expect((await rows(local, owner)).materials).toEqual([mine.root.public, mine.own.public])
     expect((await rows(here, owner)).words.key).toEqual({ profile: LEAN160_ID, material: mine.own.public, scope: safe, start: 0n, height: 0, rights: 8 })
@@ -269,8 +296,17 @@ describe.skipIf(!built)('new recovery words', () => {
     await join(b)
     const devices = async () => (await walletDevices(a.env, local)).devices
     const were = await devices()
+    // Someone with the old words also put a key where no list looks. It outlives them, and is said.
+    const hidden = key160(wasm, new Uint8Array(32).fill(43))
+    await put(local, owner, rootOf(oldSeed), 9n << 64n, { profile: LEAN160_ID, material: hidden.public, scope: safe, start: 0n, height: 0, rights: 8 }, hidden)
+    const others = async () => (await readWords(a.env, on(local))).networks.map(n => n.others)
+    expect(await others()).toEqual([{ guardian: true, unknown: 1 }])
     const next = await change(a, on(local), old)
+    expect(await others()).toEqual([{ guardian: true, unknown: 1 }])
     expect(await devices()).toEqual(were)
+    // This browser knows the new words' own keys. A joined one never knew any, and can't say.
+    const seen = async (who: typeof a) => (await walletDevices(who.env, local)).others
+    expect([await seen(a), await seen(b)]).toEqual([{ guardian: true, unknown: 1 }, { guardian: true, unknown: 1 }])
     expect((await local.client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'rowAt', args: [GUARDIAN_ROW] })).key.material).toBe(guardian)
     for (const who of [a, b]) {
       const { nonce } = await readFlat(who.env, local)
@@ -315,7 +351,7 @@ describe.skipIf(!built)('new recovery words', () => {
       return go(address, data, value)
     })
     const next = await change({ env, manager, signed }, on(raced), old)
-    expect(next.sent).toEqual([{ chain: 31337, state: 'new' }])
+    expect(bare(next.sent)).toEqual([{ chain: 31337, state: 'new' }])
     expect(sent).toEqual([MULTISEND.address, MULTISEND.address])
     const keys = keysOf(next.seed)
     expect((await rows(local, owner)).materials).toEqual([keys.root.public, keys.own.public])
@@ -329,7 +365,7 @@ describe.skipIf(!built)('new recovery words', () => {
     const old = await textOf(manager, hexToBytes((await stored(env.db) as { managerSeed: Hex }).managerSeed))
     const down = via(there, async () => { throw new Error('No connection.') })
     const next = await change(b, on(here, down), old)
-    expect(next.sent).toEqual([{ chain: 31337, state: 'new' }, { chain: 31338, error: 'No connection.' }])
+    expect(bare(next.sent)).toEqual([{ chain: 31337, state: 'new' }, { chain: 31338, error: 'No connection.' }])
     // It shows, without any network being asked, and which one is left; no words are kept for it.
     expect(await unfinishedWords(env.db)).toEqual([31338])
     expect(await get(env.db, 'settings', WORDS_SETTING)).not.toHaveProperty('value')
@@ -340,7 +376,7 @@ describe.skipIf(!built)('new recovery words', () => {
     // Later, from what was signed, without a word typed or anything signed.
     const signed = await b.signed()
     const snapshot = await there.client.request({ method: 'evm_snapshot' as any, params: [] as any })
-    expect(await sendWords(env, on(here, there), quiet)).toEqual([{ chain: 31337, state: 'new' }, { chain: 31338, state: 'new' }])
+    expect(bare(await sendWords(env, on(here, there), quiet))).toEqual([{ chain: 31337, state: 'new' }, { chain: 31338, state: 'new' }])
     const keys = keysOf(next.seed)
     expect((await rows(there, owner)).materials).toEqual([keys.root.public, keys.own.public])
     expect([await b.signed(), await unfinishedWords(env.db)]).toEqual([signed, undefined])
@@ -356,7 +392,7 @@ describe.skipIf(!built)('new recovery words', () => {
     await expect(takeOldWords(manager, again, next.text)).rejects.toThrow(WORDS_CHANGE_REFUSED.old)
     await signWords(env, manager, again, { old: await takeOldWords(manager, again, old), next: await takeNewWords(manager, again, next.text) }, quiet)
     expect(await unfinishedWords(env.db)).toEqual([31338])
-    expect(await sendWords(env, on(here, there), quiet)).toEqual([{ chain: 31337, state: 'new' }, { chain: 31338, state: 'new' }])
+    expect(bare(await sendWords(env, on(here, there), quiet))).toEqual([{ chain: 31337, state: 'new' }, { chain: 31338, state: 'new' }])
     expect((await rows(there, owner)).materials).toEqual([keys.root.public, keys.own.public])
   }, 240_000)
 
@@ -391,7 +427,7 @@ describe.skipIf(!built)('new recovery words', () => {
     // nothing usable is left to send
     expect(await sendWords(env, on(local), quiet)).toEqual([{ chain: 31337, state: 'half' }])
     await signWords(env, manager, late, { next: await takeNewWords(manager, late, next.text) }, quiet)
-    expect(await sendWords(env, on(local), quiet)).toEqual([{ chain: 31337, state: 'new' }])
+    expect(bare(await sendWords(env, on(local), quiet))).toEqual([{ chain: 31337, state: 'new' }])
     const keys = keysOf(next.seed)
     expect((await rows(local, owner)).materials).toEqual([keys.root.public, keys.own.public])
     expect((await stored(env.db))).toMatchObject({ forgot: true })
@@ -425,7 +461,7 @@ describe.skipIf(!built)('new recovery words', () => {
     for (next of [1, 2]) {
       const read = await askPhoneWords(env, await readWords(env, on(here)), 31337)
       expect(read.to).toBe(keys(next)[0])
-      expect(await sendWords(env, on(here), quiet)).toEqual([{ chain: 31337, state: 'new' }])
+      expect(bare(await sendWords(env, on(here), quiet))).toEqual([{ chain: 31337, state: 'new' }])
       expect(await materials(here)).toEqual(keys(next))
     }
     // With the wallet's first words the phone needs nothing to compare. After that both keys are said.
@@ -454,7 +490,7 @@ describe.skipIf(!built)('new recovery words', () => {
     // One that lost the newest makes others. They are the newest then, and the first network is behind.
     next = 3
     await askPhoneWords(env, read, 31338)
-    expect(await sendWords(env, on(here, there), quiet)).toEqual([{ chain: 31337, state: 'old' }, { chain: 31338, state: 'new' }])
+    expect(bare(await sendWords(env, on(here, there), quiet))).toEqual([{ chain: 31337, state: 'old' }, { chain: 31338, state: 'new' }])
     expect([await materials(here), await materials(there)]).toEqual([keys(2), keys(3)])
     expect(await unfinishedWords(env.db)).toEqual([31337])
     expect(bare((await readWords(env, on(here, there))).networks)).toEqual([{ chain: 31337, state: 'old', first: false }, { chain: 31338, state: 'new', first: false }])

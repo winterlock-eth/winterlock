@@ -152,7 +152,7 @@ describe('a local chain', () => {
     /** One edit by the manager: `made`'s key in the row, or none, which clears it. */
     const edit = async (row: bigint, made?: { entropy: Uint8Array; publicKey: Uint8Array; material: Uint8Array; keptNodes: Uint8Array }, scope = safe, rights = 24) => {
       const key = made ? { ...blank, profile: LEAN160_ID, material: toHex(made.material), scope, rights } : blank
-      const [head, deadline] = [await local.client.readContract({ ...member, functionName: 'head', args: [1n] }), await flatDeadline(local.client)]
+      const [head, deadline] = [await local.client.readContract({ ...member, functionName: 'head', args: [row >> 64n] }), await flatDeadline(local.client)]
       const intent = { ctx, body: hexToBytes(encodeAbiParameters(
         parseAbiParameters('uint128,bytes32,uint64,uint64,bytes32,bytes32,address,uint64,uint8,uint8,uint64'),
         [row, head.digest, head.epoch, head.writes, key.profile, key.material, key.scope, key.start, key.height, key.rights, deadline])) }
@@ -191,6 +191,14 @@ describe('a local chain', () => {
     expect(before).toBeGreaterThan(0)
     expect(await walletDevices(env, local)).toEqual(list)
     expect(logs()).toBe(before)
+
+    // The contract counts a key that is in none of the places read, and one that is gone no more.
+    expect(list.others).toEqual({ guardian: false, unknown: 0 })
+    const elsewhere = (9n << 64n) + 5n
+    await edit(elsewhere, made)
+    expect((await walletDevices(env, local))).toEqual({ ...list, others: { guardian: false, unknown: 1 } })
+    await edit(elsewhere)
+    expect((await walletDevices(env, local)).others.unknown).toBe(0)
 
     await edit(own)
     const half = await readDevices(local, owner)
