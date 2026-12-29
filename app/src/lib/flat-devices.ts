@@ -7,7 +7,7 @@ import {
 } from 'viem'
 import manifest from '../../../contracts/flat-owner.json'
 import { MULTICALL3 } from './chains'
-import { NO_KEY, flatBootstrap, headAfter } from './flat-bootstrap'
+import { type Key as RowKey, NO_KEY, flatBootstrap, headAfter } from './flat-bootstrap'
 import { FLAT_DEADLINE_WINDOW, blockTime } from './flat-deadline'
 import { LEAN160_ID } from './flat-lean160'
 import {
@@ -44,6 +44,12 @@ const TYPES: Record<string, PaymentType | undefined> = {
   [LEAN160_ID]: 'leanSphincs160',
 }
 
+/** The live key in `row`, as its member has it. */
+export const keyAt = (row: bigint, { key, stamp }: { key: RowKey; stamp: Hex }): DeviceKey => {
+  const type = key.height === 0 ? TYPES[key.profile] : undefined
+  return { row, stamp, material: key.material, ...(type ? { type } : {}), safe: key.scope, rights: key.rights }
+}
+
 /** How one eth_call reads many rows: through Multicall3 on the test networks, 256 at a time (about
  * 4 million gas); on a local chain, which doesn't have it, through viem's program in the call
  * itself, whose answer is limited to a contract's 24,576 bytes: 48 rows. */
@@ -64,12 +70,11 @@ export async function readDevices({ client, testnet }: Pick<Local, 'client' | 't
     allowFailure: false, blockNumber: blockNumber ?? await client.getBlockNumber(), ...batchOf(testnet),
   })
   const devices: PayingDevice[] = []
-  rows.forEach(({ key, stamp }, n) => {
-    if (stamp === zeroHash) return
+  rows.forEach((found, n) => {
+    if (found.stamp === zeroHash) return
     const { block, row } = places[n]
     if (devices.at(-1)?.block !== block) devices.push({ block, keys: [] })
-    const type = key.height === 0 ? TYPES[key.profile] : undefined
-    devices.at(-1)!.keys.push({ row, stamp, material: key.material, ...(type ? { type } : {}), safe: key.scope, rights: key.rights })
+    devices.at(-1)!.keys.push(keyAt(row, found))
   })
   return devices
 }

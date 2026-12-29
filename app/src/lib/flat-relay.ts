@@ -74,7 +74,7 @@ const held = new Map<string, RelayError>()
 // a team Safe's key grant and another device's count against the same day's setups as a setup
 // (relayer: POST /flat/grant, POST /flat/device)
 const holdKey = (path: string, post: boolean, chain?: number) =>
-  `${post ? 'POST' : 'GET'} ${path.startsWith('/transactions/') ? '/transactions/' : path === '/flat/grant' || path === '/flat/device' ? '/flat/setup' : path} ${chain ?? ''}`
+  `${post ? 'POST' : 'GET'} ${/^\/(transactions|signers)\//.exec(path)?.[0] ?? (path === '/flat/grant' || path === '/flat/device' ? '/flat/setup' : path)} ${chain ?? ''}`
 
 /** Throws the refusal the relayer gave for this kind of request if its Retry-After hasn't passed. */
 export function heldRefusal(path: string, post: boolean, chain?: number) {
@@ -254,6 +254,28 @@ export async function removeFlat(url: string, { chainId, owner, manager, rows, d
       (result.txHash !== null && (typeof result.txHash !== 'string' || !/^0x[0-9a-f]{64}$/.test(result.txHash))))
     throw new Error('The relayer returned a different removal.')
   return result.txHash
+}
+
+/** The members of the pinned owner contract that took a key, as the relayer's list has them. */
+export interface SignersList {
+  members: Address[]
+  /** the last block read */
+  scannedTo: number
+  /** the list goes up to the network's latest blocks */
+  complete: boolean
+}
+
+/** The relayer's list for the key `id` (GET /signers/{chainId}/{id}), or `none` where it keeps none
+ * for this network, or doesn't know the request yet. A hint: read each member on chain. */
+export async function flatSigners(url: string, chain: number, id: Hex): Promise<SignersList | 'none'> {
+  if (url !== flatRelayUrl()) throw new Error('The configured relayer changed.')
+  const list = await request<SignersList & { chainId: number; id: Hex }>(url, `/signers/${chain}/${id}`, undefined, 15_000, chain)
+    .catch((e: unknown) => { if (e instanceof RelayError && e.status === 404) return; throw e })
+  if (!list) return 'none'
+  const { members, scannedTo, complete } = list
+  if (list.chainId !== chain || list.id !== id || !Array.isArray(members) || members.length > 100 || !Number.isSafeInteger(scannedTo) || typeof complete !== 'boolean')
+    throw new Error('The relayer returned a different list of signers.')
+  return { members: members.map(m => getAddress(m)), scannedTo, complete }
 }
 
 function uint(n: string) {

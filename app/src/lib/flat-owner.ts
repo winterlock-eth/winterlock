@@ -637,14 +637,14 @@ export async function readTeamSafe(local: Local, safe: Address, owner: Address, 
 
 const VERSION_ABI = parseAbi(['function VERSION() view returns (string)'])
 
-/** A Safe as Adding a Safe reads it, at the latest block, before any key is made: why the wallet
+/** A Safe as Adding a Safe reads it, at `at`, else the latest block, before any key is made: why the wallet
  * doesn't sign for it (`refused`, checkSafeSetup's SafeSetupError reason: lib/safe-settings.ts,
  * SetupRefusal), else its owners, each classified (a label: a Winterlock signer is recognised by
  * its code alone), its threshold, and whether `owner` is one of them. An address with no Safe, or
  * one that doesn't answer as a Safe does, throws. */
-export async function readJoin(local: Local, safe: Address, owner: Address): Promise<{ refused?: SetupRefusal; owners?: TeamOwner[]; threshold?: number; signer: boolean }> {
+export async function readJoin(local: Local, safe: Address, owner: Address, at?: bigint): Promise<{ refused?: SetupRefusal; owners?: TeamOwner[]; threshold?: number; signer: boolean }> {
   const { client } = local
-  const blockNumber = await client.getBlockNumber()
+  const blockNumber = at ?? await client.getBlockNumber()
   const code = await client.getCode({ address: safe, blockNumber })
   if (!code || code === '0x') throw new Error('There’s no Safe at this address on this network.')
   const refused = await checkSafeSetup(local, safe, blockNumber, true).then(
