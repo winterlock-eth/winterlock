@@ -9,7 +9,7 @@ import {IFlatVerifier} from "./Profiles.sol";
 ///
 /// Key material is keccak256(pk), pk = PK.seed || PK.root, 20 bytes each. The proof is pk || signature,
 /// exactly 40 + 6772 bytes. The verifier takes a 40-byte message: here the 32-byte digest followed by eight
-/// zero bytes. A member admits this profile with `configure`. FlatOwner does not build it in.
+/// zero bytes. FlatOwner builds this profile in and makes the same checks itself.
 contract LeanSphincs160Profile is IFlatVerifier {
     function verify(
         address verifier,
