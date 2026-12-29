@@ -105,7 +105,7 @@ interface Journal {
 
 export const WORDS_CHANGE_REFUSED = {
   setup: 'Confirm the wallet setup first.',
-  old: 'These words don’t manage your wallet on any network that is left. Type the words you are replacing.',
+  old: 'These words don’t manage your wallet. Type the ones you are replacing, in order.',
   same: 'These are the words you are replacing.',
   other: 'These aren’t the new words that your wallet uses on its other networks.',
   replaced: (networks: string) => `Your phone used words that were already replaced on ${networks}. Nothing was sent. Set the phone up with your newest words, or let it make new ones.`,

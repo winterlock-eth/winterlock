@@ -281,18 +281,24 @@ export default function ChangeWords() {
     return (
       <Screen title={T.oldTitle} onBack={act.busy ? undefined : restart} steps={steps('old')} testid="change-words-old">
         <p>{only ? T.oldFirst(names(absent)) : T.oldLead}</p>
-        <TypedWords testid="old-words" go={T.next} busy={act.busy} onTake={takeOld} />
+        <TypedWords testid="old-words" busy={act.busy} onTake={takeOld} />
         <Progress step={act.step} started={act.started} />
-        <ErrorLine error={act.error} />
+        <ScreenFoot>
+          <ErrorLine error={act.error} />
+          <button type="submit" form="old-words" class="btn btn--primary" disabled={act.busy} data-testid="old-words-go">{T.next}</button>
+        </ScreenFoot>
       </Screen>
     )
   }
   if (at === 'new' && known) return (
     <Screen title={T.newTitle} onBack={act.busy ? undefined : restart} steps={steps('new')} testid="change-words-new">
       <p>{T.newLead}</p>
-      <TypedWords testid="new-words" go={T.next} busy={act.busy} onTake={takeNew} />
+      <TypedWords testid="new-words" busy={act.busy} onTake={takeNew} />
       <Progress step={act.step} started={act.started} />
-      <ErrorLine error={act.error} />
+      <ScreenFoot>
+        <ErrorLine error={act.error} />
+        <button type="submit" form="new-words" class="btn btn--primary" disabled={act.busy} data-testid="new-words-go">{T.next}</button>
+      </ScreenFoot>
     </Screen>
   )
   if (at === 'new' && shown) return (
