@@ -14,6 +14,7 @@ import { Refused } from '../lib/keylog'
 import { Addr, CopyButton, ErrorLine, HoldButton, Progress, Screen, ScreenFoot, go, useAction } from '../ui'
 import { useWallet } from '../wallet-context'
 import { DEVICE_TEXTS, DEVICES } from './devices'
+import { hasLocalWallet } from './intro'
 import { Fact, SECURITY_TEXTS } from './security'
 import { JOIN_SETUP } from './side-doors'
 
@@ -226,9 +227,11 @@ export function JoinWallet({ onJoined }: { onJoined: () => void }) {
   const [code, setCode] = useState('')
   const [joining, setJoining] = useState<Joining>()
   const [stale, setStale] = useState(false)
-  // an answer given before, still waiting: shown again
+  // an answer given before, still waiting: shown again. A browser without keys has given none, and has
+  // no network yet
   useEffect(() => {
     void act.run(async () => {
+      if (!await hasLocalWallet(env.db)) return
       const kept = await connectFlat().then(local => currentJoin(env, local))
       if (kept) setJoining(kept)
     })

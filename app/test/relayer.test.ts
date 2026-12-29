@@ -125,12 +125,18 @@ describe('the relayer’s terms, with a time limit (#204)', () => {
     expect(s.map((x) => x.done)).toEqual([false, false, false])
     expect(f).toHaveBeenCalledTimes(1)
     fire()
-    // the screens' useChainOffer takes this failure as "none" (safe-shared.tsx)
-    await expect(offer).rejects.toThrow(noAnswer(url))
-    const q = await queues
-    expect(q.relayer!.read.base).toBe(`${url}/queue/${CHAIN}/api`)
-    expect(q.limits).toBeNull()
-    expect((await list).safes.map((x) => x.queues[0])).toEqual([`${url}/queue/${CHAIN}/api`])
+    // on a busy host the watch list may ask only now, with a request of its own: given up too
+    const late = setInterval(fire, 20)
+    try {
+      // the screens' useChainOffer takes this failure as "none" (safe-shared.tsx)
+      await expect(offer).rejects.toThrow(noAnswer(url))
+      const q = await queues
+      expect(q.relayer!.read.base).toBe(`${url}/queue/${CHAIN}/api`)
+      expect(q.limits).toBeNull()
+      expect((await list).safes.map((x) => x.queues[0])).toEqual([`${url}/queue/${CHAIN}/api`])
+    } finally {
+      clearInterval(late)
+    }
   })
 
   it('an answer that stops coming partway is no answer, never empty terms kept for ten minutes', async () => {
