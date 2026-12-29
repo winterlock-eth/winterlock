@@ -157,7 +157,7 @@ abstract contract FlatOwner {
         (bytes32 hash,, bytes32 context, bytes32 stamp) = _genesis(material);
         emit Reset(1, hash);
         emit Configured(plan.profile, true);
-        if (id != Profiles.LEAN_SPHINCS_160) emit Configured(Profiles.LEAN_SPHINCS_160, true);
+        emit Configured(Profiles.LEAN_SPHINCS_160, true);
         emit Installed(stamp, 0, context, Registration.fact(Role.Bootstrap, plan.profile), 0, block.timestamp);
         Key memory k = _root(plan);
         emit Written(0, stamp, k);

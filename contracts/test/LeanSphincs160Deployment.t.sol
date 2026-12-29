@@ -108,10 +108,9 @@ contract LeanSphincs160DeploymentTest is Test {
         assertTrue(p.present());
         assertEq(p.parameters, bytes32(0));
         assertFalse(p.oneTime);
-        // It is none of the three profiles FlatOwner builds in.
-        assertNotEq(id, Profiles.LEAN_SPHINCS_F);
-        assertNotEq(id, Profiles.LEAN_SPHINCS_ORIGINAL);
-        assertNotEq(id, Profiles.D6);
+        // FlatOwner builds in exactly this profile.
+        assertEq(id, Profiles.LEAN_SPHINCS_160);
+        assertEq(abi.encode(Profiles.leanSphincs160()), abi.encode(p));
     }
 
     // --- the deployment script ---
