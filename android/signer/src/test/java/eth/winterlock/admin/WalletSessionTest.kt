@@ -101,16 +101,21 @@ class WalletSessionTest {
     fun newWordsNeedTheOldOnesAsWell() {
         words { session.create(it) }
         val genesis = session.setupCode().copyOfRange(4, 36)
-        // The manager's group after its first write, and leanSPHINCS-f for the next key.
-        val rotate = manage(3, genesis, genesis) { put(ByteArray(32) { 3 }).putLong(0).putLong(1).put(1) }
+        // The manager's group after its first write, and leanSPHINCS-f for the next key. Then the empty
+        // group of the words' own payment key, which changes with them, and the Safe it pays from.
+        val safe = session.about().safe!!.drop(2).chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val rotate = manage(3, genesis, genesis) {
+            put(ByteArray(32) { 3 }).putLong(0).putLong(1).put(1).put(ByteArray(48)).put(safe)
+        }
         val review = session.review(rotate)
         assertEquals("Change the recovery words", review.display.title)
         assertEquals(NextWords.MAKE, review.display.nextWords)
         assertThrows(InputException::class.java) { words { session.approve(review, it) } }
         Manager(ByteArray(16) { 7 }).use { next ->
             val reply = words { session.approve(review, it, next) }
-            // The new key, the old words' grant and the new words' proof of possession.
-            assertEquals(4 + 1 + 32 + 32 + 2 * 4660, reply.size)
+            // The new key, the old words' grant and the new words' proof of possession, then the new
+            // words' payment key, their grant for it and its own proof.
+            assertEquals(4 + 1 + 32 + 32 + 2 * 4660 + 32 + 4660 + 6812, reply.size)
             val again = session.review(rotate)
             assertEquals(NextWords.TYPE, again.display.nextWords)
             assertArrayEquals(reply, words { session.approve(again, it, next) })
