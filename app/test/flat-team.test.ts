@@ -8,12 +8,15 @@ import type { ChainConfig } from '../src/lib/chains'
 import { type Listed, checkConfirmations, safeTxData } from '../src/lib/confirmations'
 import manifest from '../../contracts/flat-owner.json'
 import { type StatelessRecord, all, get } from '../src/lib/db'
+import { D6_ABI } from '../src/lib/flat-d6'
+import { flatDeadline } from '../src/lib/flat-deadline'
+import { paysFrom, readDevices } from '../src/lib/flat-devices'
 import { LEAN160_ID } from '../src/lib/flat-lean160'
 import {
-  FACTORY_ABI, type Local, OWNER_ABI, TEAM_ROW, connectFlat, grantTeamKey, readFlat, readJoin, replaceFlatDevice, setupFlat, stored,
+  DEVICE, FACTORY_ABI, type Local, OWNER_ABI, RemovedKeyError, TEAM_ROW, connectFlat, context, grantTeamKey, readFlat, readJoin, replaceFlatDevice, setupFlat, stored,
   teamState, teamVote,
 } from '../src/lib/flat-owner'
-import { type Core, Refused } from '../src/lib/keylog'
+import { type Core, Refused, recordStatelessThen } from '../src/lib/keylog'
 import type { PaymentType } from '../src/lib/signer-request'
 import { type SafeTx, batchTx, cancelTx, execCalldata, pack, parseSignature, safeTx } from '../src/lib/safe'
 import { TEAM_TEXTS } from '../src/lib/team-send'
@@ -322,5 +325,43 @@ describe.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1').each([
     expect(used.list.map(x => [x.counts, x.why])).toEqual([[false, 'invalid'], [false, 'invalid']])
     // and the later one is next in turn
     expect((await counted(later, [listed(vl)])).sigs).toHaveLength(1)
+  })
+
+  it('takes a key whose type its manager ended as no key, though its row is as it was', async () => {
+    const { owner, safe, env, manager } = a
+    const abi = D6_ABI
+    const profileOf = parseAbi([
+      'struct Profile { address adapter; bytes32 runtime; address dependency; bytes32 dependencyRuntime; bytes32 parameters; bool oneTime; }',
+      'function profileOf(bytes32) view returns (Profile)',
+    ])
+    const keys = await stored(env.db) as { managerSeed: Hex; managerDerivation: string; manager: Hex }
+    const [plan, { stamp }, lean160, deadline] = await Promise.all([
+      client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'planHash' }), rowOf(owner, 0n),
+      client.readContract({ address: owner, abi: profileOf, functionName: 'profileOf', args: [LEAN160_ID] }), flatDeadline(local.client),
+    ])
+    const intent = {
+      ctx: context(local.chain, owner, plan, 0n, stamp), op: 0,
+      body: hexToBytes(encodeAbiParameters(parseAbiParameters('bytes32,bool,uint64'), [LEAN160_ID, false, deadline])),
+    }
+    const digest = await env.core.call<Uint8Array>('flatOperationDigest', intent)
+    expect(toHex(digest)).toBe(await client.readContract({ address: owner, abi, functionName: 'configureDigest', args: [0n, LEAN160_ID, false, deadline] }))
+    await manager.call('openFlatManager', { seed: hexToBytes(keys.managerSeed), derivation: keys.managerDerivation, expected: hexToBytes(keys.manager) })
+    const proof = toHex(await recordStatelessThen(env.db, env.core, { kind: 'flat', signer: 'member', publicKey: keys.manager }, digest,
+      { kind: 'flat-configure', chain: local.chain, detail: LEAN160_ID }, records => manager.call<Uint8Array>('flatSignConfigure', { ...intent, records })))
+    const before = [await rowOf(owner, DEVICE), await rowOf(owner, TEAM_ROW + 1n)]
+    await local.send(owner, encodeFunctionData({ abi, functionName: 'configure', args: [0n, lean160, false, { deadline, proof }, 0n] }))
+    expect([await rowOf(owner, DEVICE), await rowOf(owner, TEAM_ROW + 1n)]).toEqual(before)
+
+    const ended = typeA === 'leanSphincs160'
+    const [device] = await readDevices(local, owner)
+    expect(device.keys.map(k => k.ended ?? false)).toEqual([ended, ended])
+    expect([safe, team].map(s => paysFrom(device, s))).toEqual([!ended, !ended])
+    expect((await teamState(env, local, team)).registration === undefined).toBe(ended)
+    if (!ended) return void expect((await readFlat(env, local)).verifiedQuorum).toBeUndefined()
+    await expect(readFlat(env, local)).rejects.toThrow(RemovedKeyError)
+    const signed = (await kinds(env.db)).length
+    await expect(teamVote(env, local, team, next)).rejects.toThrow('no payment key')
+    await expect(grantTeamKey(env, manager, local, team)).rejects.toThrow()
+    expect((await kinds(env.db)).length).toBe(signed)
   })
 })

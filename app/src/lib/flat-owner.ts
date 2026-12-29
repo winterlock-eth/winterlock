@@ -534,7 +534,8 @@ export function context(chain: number, owner: Address, plan: Hex, row: bigint, s
   return hexToBytes(encodeAbiParameters(parseAbiParameters('uint64,address,bytes32,uint128,bytes32'), [BigInt(chain), owner, plan, row, stamp]))
 }
 
-/** The member of `manager` at one block, and its payment key at `own`. */
+/** The member of `manager` at one block, and its payment key at `own`. `allowed`: whether that key's
+ * type still is, which its row doesn't show. */
 export async function readMember(local: Local, owner: Address, manager: Hex, blockNumber: bigint, own = DEVICE) {
   const { client, chain } = local
   await checkedMember(local, owner, manager, blockNumber)
@@ -548,7 +549,9 @@ export async function readMember(local: Local, owner: Address, manager: Hex, blo
   const bootstrap = flatBootstrap(chain, owner, profile, manager)
   if (!active || plan !== bootstrap.plan || root.key.material !== manager || root.key.profile !== profile ||
       root.key.rights !== 3 || root.stamp !== bootstrap.stamp) throw new Error('The flat manager or verifier changed.')
-  return { member, row, plan }
+  const allowed = row.stamp === zeroHash || row.key.profile === profile ||
+    await client.readContract({ ...member, functionName: 'active', args: [row.key.profile] })
+  return { member, row, plan, allowed }
 }
 
 /** A Safe checkSafeSetup refused: its message, and `reason`, why (lib/safe-settings.ts, SetupRefusal),
@@ -663,7 +666,8 @@ export async function readJoin(local: Local, safe: Address, owner: Address, at?:
   return { ...refused ? { refused } : {}, owners, threshold: Number(threshold), signer: owners.some(o => o.address === owner) }
 }
 
-/** This record's payment key isn't the one in its place on chain: it was removed, or replaced. */
+/** This record's payment key isn't the one in its place on chain: it was removed or replaced, or its
+ * type isn't allowed any more. */
 export class RemovedKeyError extends Error {
   constructor(readonly chain: number, readonly safe: Address, readonly joined: boolean) {
     super('This device is no longer authorized for this Safe.')
@@ -674,12 +678,12 @@ async function live(local: Local, k: Saved, cosigner?: Address) {
   if (k.chain !== local.chain) throw new Error('This test profile belongs to a different local chain.')
   const { owner, safe } = await addresses(local, k.manager)
   // The contracts exist, so a block without them is one the endpoint's node hadn't seen yet.
-  const { blockNumber, row, plan, wallet } = await whenShown(local, async () => {
+  const { blockNumber, row, plan, wallet, allowed } = await whenShown(local, async () => {
     const blockNumber = await local.client.getBlockNumber()
-    const [{ row, plan }, wallet] = await Promise.all([
+    const [{ row, plan, allowed }, wallet] = await Promise.all([
       readMember(local, owner, k.manager, blockNumber, ownRow(k)), readSafe(local, safe, owner, blockNumber, cosigner),
     ])
-    return { blockNumber, row, plan, wallet }
+    return { blockNumber, row, plan, wallet, allowed }
   })
   const state: FlatAccount = { owner, safe, ...wallet, registration: row.stamp }
   if (cosigner) state.cosigner = cosigner
@@ -687,7 +691,7 @@ async function live(local: Local, k: Saved, cosigner?: Address) {
   if ('joined' in k) state.joined = true
   if (typeOf(k)) state.keyType = typeOf(k)
   if (ownRow(k) !== DEVICE) state.row = ownRow(k)
-  return { blockNumber, state, row, ctx: context(local.chain, owner, plan, ownRow(k), row.stamp) }
+  return { blockNumber, state, row, allowed, ctx: context(local.chain, owner, plan, ownRow(k), row.stamp) }
 }
 
 export async function signingState(local: Local, k: Saved, cosigner?: Address) {
@@ -697,8 +701,9 @@ export async function signingState(local: Local, k: Saved, cosigner?: Address) {
 
 async function registrationState(local: Local, k: Saved, cosigner?: Address) {
   if (k.pending) throw new Error('Open the local wallet again to finish device replacement.')
-  const { blockNumber, row, state, ctx } = await live(local, k, cosigner)
-  if (row.stamp === zeroHash || row.key.profile !== profileOf({ type: typeOf(k) }) || row.key.material !== k.publicKey ||
+  const { blockNumber, row, state, ctx, allowed } = await live(local, k, cosigner)
+  // Ending a key type ends its keys and leaves their rows as they were.
+  if (!allowed || row.stamp === zeroHash || row.key.profile !== profileOf({ type: typeOf(k) }) || row.key.material !== k.publicKey ||
       row.key.rights !== RIGHTS || row.key.scope !== state.safe)
     throw new RemovedKeyError(local.chain, state.safe, 'joined' in k)
   if (k.tree) {
@@ -1291,9 +1296,12 @@ async function readTeam(local: Local, k: Saved, safe: Address) {
   const state: TeamAccount = { owner, safe, ...read }
   const team = k.teams?.find(t => t.chain === local.chain && t.safe === safe && !t.retired)
   if (!team) return { blockNumber, member, state }
-  const row = await local.client.readContract({ ...member, functionName: 'rowAt', args: [BigInt(team.row)] })
+  const [row, allowed] = await Promise.all([
+    local.client.readContract({ ...member, functionName: 'rowAt', args: [BigInt(team.row)] }),
+    local.client.readContract({ ...member, functionName: 'active', args: [team.key ? profileOf(team.key) : profile] }),
+  ])
   const { key } = row
-  if (row.stamp !== team.registration || !team.key || key.profile !== profileOf(team.key) || key.material !== team.key.publicKey ||
+  if (!allowed || row.stamp !== team.registration || !team.key || key.profile !== profileOf(team.key) || key.material !== team.key.publicKey ||
       key.scope !== safe || key.rights !== TEAM_RIGHTS || key.height !== 0) return { blockNumber, member, state, team, row }
   state.registration = team.registration
   state.row = BigInt(team.row)

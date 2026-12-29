@@ -36,10 +36,14 @@ const SHARED = randAddress()
 
 type Row = { profile?: Hex; scope?: Address; height?: number; rights?: number }
 /** An owner with these live rows, and the rows asked of it. */
-function chain(rows: Map<bigint, Row>) {
+function chain(rows: Map<bigint, Row>, ended: Hex[] = []) {
   const asked: bigint[] = []
   const client = {
     getBlockNumber: async () => 7n,
+    readContract: async ({ address, functionName, args: [id], blockNumber }: { address: Address; functionName: string; args: readonly [Hex]; blockNumber: bigint }) => {
+      expect([address, functionName, blockNumber]).toEqual([OWNER, 'active', 7n])
+      return !ended.includes(id)
+    },
     multicall: async ({ contracts, blockNumber, allowFailure }: { contracts: { address: Address; functionName: string; args: readonly [bigint] }[]; blockNumber: bigint; allowFailure: boolean }) => {
       expect([blockNumber, allowFailure]).toEqual([7n, false])
       return contracts.map(({ address, functionName, args: [row] }) => {
@@ -102,6 +106,15 @@ describe('the devices of a wallet', () => {
     const device = (safe: Address, rights: number): PayingDevice => ({ block: 0, keys: [{ row: DEVICE, stamp: zeroHash, material: zeroHash, safe, rights }] })
     expect(paysFrom(device(zeroAddress, 8), SAFE)).toBe(true)
     expect(paysFrom(device(SAFE, 16), SAFE)).toBe(false)
+  })
+
+  it('a key whose type was ended pays nowhere; its row stays, so its block isn’t free', async () => {
+    const rows = new Map<bigint, Row>([[blockRow(0), {}], [blockRow(1), { profile: F }], [blockRow(2), { profile: F }], [blockRow(2) + 2n, {}]])
+    const devices = await chain(rows, [F]).read()
+    expect(brief(devices)).toEqual([[0, 0n], [1, 0n], [2, 0n, 2n]])
+    expect(devices.map(d => d.keys.map(k => k.ended ?? false))).toEqual([[false], [true], [true, false]])
+    expect(devices.map(d => paysFrom(d, SAFE))).toEqual([true, false, true])
+    expect(freeBlock(devices)).toBe(3)
   })
 
   it('a new device takes the first free block, and none once all are taken', () => {
@@ -190,7 +203,7 @@ describe('a local chain', () => {
     await createTestClient({ mode: 'anvil', transport: http(url) }).setCode({ address: MULTICALL3, bytecode: multicall3.code as Hex })
     seen.mockClear()
     expect(await readDevices({ client: local.client, testnet: true }, owner)).toEqual([mine])
-    expect(seen.mock.calls.filter(([, init]) => String(init?.body).includes('"eth_call"'))).toHaveLength(2)
+    expect(seen.mock.calls.filter(([, init]) => String(init?.body).includes('"eth_call"'))).toHaveLength(3)
     seen.mockRestore()
     // the same key in the same row again is another registration: what it signed before stays dead
     await edit(own, made)

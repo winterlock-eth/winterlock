@@ -7,14 +7,13 @@
 // The list is a hint, and never the only source: whatever it says, each wallet here was read on
 // chain, and a list that is behind or doesn't answer is told apart from one that has nothing.
 // Reads only: no key signs, and nothing is written.
-import { type Address, type Hex, bytesToHex, isAddressEqual, zeroAddress, zeroHash } from 'viem'
+import { type Address, type Hex, bytesToHex, isAddressEqual, zeroAddress } from 'viem'
 import manifest from '../../../contracts/flat-owner.json'
 import { isMemberCode } from './chain'
 import { SAFE } from './derivation'
 import { flatMember } from './flat-address'
 import { flatBootstrap } from './flat-bootstrap'
-import { type DeviceKey, type PayingDevice, keyAt, readDevices } from './flat-devices'
-import { LEAN160_ID } from './flat-lean160'
+import { type DeviceKey, type PayingDevice, keysAt, readDevices } from './flat-devices'
 import { type Local, NotShownError, OWNER_ABI, WORDS_ROW, addresses, readJoin, whenShown } from './flat-owner'
 import { type SignersList, flatRelayUrl, flatSigners } from './flat-relay'
 import type { Core } from './keylog'
@@ -53,7 +52,7 @@ export interface FoundWallet {
   refused?: SetupRefusal | 'signers'
   /** the words' keys in it */
   mine: DeviceKey[]
-  /** every device that can pay */
+  /** every device with a key; `paysFrom` (flat-devices.ts) says whether it can pay */
   devices: PayingDevice[]
   /** every other live key in the places this wallet uses: another manager (row 0), a guardian, the
    * payment key of other words. A key that another program put elsewhere isn't seen: the contract
@@ -75,8 +74,10 @@ export interface Found {
   list: ListState
   /** the last block of the list, where there is one */
   scannedTo?: number
-  /** With an address typed by hand: whether these words have a key in the wallet there. */
-  typed?: boolean
+  /** With an address typed by hand, what it is: `own`, the Safe or the signer of a wallet these words
+   * have a key in; `shared`, a Safe that such a signer is one owner of. Anyone can make one of those,
+   * with their own signer beside it, so it is never shown as the user's wallet. */
+  typed?: 'own' | 'shared' | 'none'
 }
 
 /** The two keys of the words behind `seed`. The manager's worker keeps both open until `forget`. */
@@ -124,16 +125,14 @@ export async function findWallets(local: Local, words: WordsKeys, typed?: Addres
       const own = isAddressEqual(member, owner) ? safe : (await addresses(local, genesis)).safe
       const at = { address: member, abi: OWNER_ABI, blockNumber } as const
       const places = [0n, GUARDIAN_ROW, WORDS_ROW]
-      const [managerType, paymentType, rows, devices, there] = await Promise.all([
-        client.readContract({ ...at, functionName: 'active', args: [profile] }),
-        client.readContract({ ...at, functionName: 'active', args: [LEAN160_ID] }),
+      const [rows, devices, there] = await Promise.all([
         Promise.all(places.map(row => client.readContract({ ...at, functionName: 'rowAt', args: [row] }))),
         readDevices(local, member, blockNumber),
         client.getCode({ address: own, blockNumber }),
       ])
-      const single = rows.flatMap((r, n) => r.stamp === zeroHash ? [] : [keyAt(places[n], r)])
-      const isManager = (k: DeviceKey) => managerType && k.type === 'leanSphincsF' && k.material === words.manager
-      const isPayment = (k: DeviceKey) => paymentType && k.type === 'leanSphincs160' && k.material === words.payment
+      const single = await keysAt(local, member, blockNumber, rows.map((found, n) => ({ row: places[n], found })))
+      const isManager = (k: DeviceKey) => !k.ended && k.type === 'leanSphincsF' && k.material === words.manager
+      const isPayment = (k: DeviceKey) => !k.ended && k.type === 'leanSphincs160' && k.material === words.payment
       const mine = [...single, ...devices.flatMap(d => d.keys)].filter(k => isManager(k) || isPayment(k))
       const manages = mine.some(k => k.row === 0n && isManager(k) && (k.rights & 3) === 3)
       const pays = mine.some(k => (k.rights & 8) !== 0 && (k.safe === zeroAddress || isAddressEqual(k.safe, own)))
@@ -170,11 +169,16 @@ export async function findWallets(local: Local, words: WordsKeys, typed?: Addres
       // whose first manager is named as their payment key's hash isn't: no key signs for that.
       if (wallet.mine.length || wallet.made || (members.includes(member) && genesis !== words.payment)) wallets.push(wallet)
     }
+    const kindOf = (address: Address, behind: readonly Address[]): Found['typed'] => {
+      const theirs = wallets.filter(w => w.mine.length > 0)
+      if (theirs.some(w => isAddressEqual(w.owner, address) || isAddressEqual(w.safe, address))) return 'own'
+      return theirs.some(w => behind.includes(w.owner)) ? 'shared' : 'none'
+    }
     const order: FoundState[] = ['live', 'unfinished', 'safe', 'manager']
     return {
       chain, first: { owner, safe }, list, ...(scannedTo === undefined ? {} : { scannedTo }),
       wallets: wallets.sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state) || Number(b.made) - Number(a.made)),
-      ...(behind ? { typed: wallets.some(w => w.mine.length > 0 && behind.includes(w.owner)) } : {}),
+      ...(typed && behind ? { typed: kindOf(typed, behind) } : {}),
     }
   })
   try {

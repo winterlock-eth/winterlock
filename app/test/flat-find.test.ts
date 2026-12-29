@@ -185,11 +185,11 @@ describe.skipIf(!built)('the wallets of recovery words', () => {
       address: SAFE_141.factory, abi: FACTORY_ABI, functionName: 'createProxyWithNonce', args: [team.singleton, initializer(team), 5n],
     })
     await local.send(SAFE_141.factory, encodeFunctionData({ abi: FACTORY_ABI, functionName: 'createProxyWithNonce', args: [team.singleton, initializer(team), 5n] }))
-    for (const typed of [safe, owner, shared.result])
-      expect(await findWallets(local, last, typed)).toMatchObject({ list: 'none', typed: true, wallets: [{ owner, safe, state: 'live', made: false }] })
+    for (const [typed, what] of [[safe, 'own'], [owner, 'own'], [shared.result, 'shared']] as const)
+      expect(await findWallets(local, last, typed)).toMatchObject({ list: 'none', typed: what, wallets: [{ owner, safe, state: 'live', made: false }] })
     // Nothing of these words there: another's wallet, another contract, no contract.
     for (const typed of [safe, SAFE_141.factory, randAddress()])
-      expect(await findWallets(local, words(25), typed)).toMatchObject({ typed: false, wallets: [] })
+      expect(await findWallets(local, words(25), typed)).toMatchObject({ typed: 'none', wallets: [] })
   }, 180_000)
 
   it('takes nothing from the list that the network doesn’t show', async () => {

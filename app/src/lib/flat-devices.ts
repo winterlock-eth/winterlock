@@ -31,6 +31,8 @@ export interface DeviceKey {
   /** the one Safe it signs for; the zero address: any */
   safe: Address
   rights: number
+  /** The manager ended its type for good, which leaves the row as it was: nothing accepts this key. */
+  ended?: true
 }
 
 export interface PayingDevice {
@@ -44,10 +46,19 @@ const TYPES: Record<string, PaymentType | undefined> = {
   [LEAN160_ID]: 'leanSphincs160',
 }
 
-/** The live key in `row`, as its member has it. */
-export const keyAt = (row: bigint, { key, stamp }: { key: RowKey; stamp: Hex }): DeviceKey => {
-  const type = key.height === 0 ? TYPES[key.profile] : undefined
-  return { row, stamp, material: key.material, ...(type ? { type } : {}), safe: key.scope, rights: key.rights }
+/** The keys in these rows of `owner`, without the empty ones. A row says nothing about whether its
+ * key's type is still allowed, so that is read too, at the same block. */
+export async function keysAt({ client }: Pick<Local, 'client'>, owner: Address, blockNumber: bigint, rows: readonly { row: bigint; found: { key: RowKey; stamp: Hex } }[]): Promise<DeviceKey[]> {
+  const live = rows.filter(({ found }) => found.stamp !== zeroHash)
+  const profiles = [...new Set(live.map(({ found }) => found.key.profile))]
+  const active = await Promise.all(profiles.map(id => client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'active', args: [id], blockNumber })))
+  return live.map(({ row, found: { key, stamp } }) => {
+    const type = key.height === 0 ? TYPES[key.profile] : undefined
+    return {
+      row, stamp, material: key.material, ...(type ? { type } : {}), safe: key.scope, rights: key.rights,
+      ...(active[profiles.indexOf(key.profile)] ? {} : { ended: true as const }),
+    }
+  })
 }
 
 /** How one eth_call reads many rows: through Multicall3 on the test networks, 256 at a time (about
@@ -65,23 +76,23 @@ export async function readDevices({ client, testnet }: Pick<Local, 'client' | 't
     const block = Math.floor(n / BLOCK_ROWS)
     return { block, row: blockRow(block) + BigInt(n % BLOCK_ROWS) }
   })
+  const at = blockNumber ?? await client.getBlockNumber()
   const rows = await client.multicall({
     contracts: places.map(({ row }) => ({ address: owner, abi: OWNER_ABI, functionName: 'rowAt' as const, args: [row] as const })),
-    allowFailure: false, blockNumber: blockNumber ?? await client.getBlockNumber(), ...batchOf(testnet),
+    allowFailure: false, blockNumber: at, ...batchOf(testnet),
   })
   const devices: PayingDevice[] = []
-  rows.forEach((found, n) => {
-    if (found.stamp === zeroHash) return
-    const { block, row } = places[n]
+  for (const key of await keysAt({ client }, owner, at, rows.map((found, n) => ({ row: places[n].row, found })))) {
+    const { block } = places.find(({ row }) => row === key.row)!
     if (devices.at(-1)?.block !== block) devices.push({ block, keys: [] })
-    devices.at(-1)!.keys.push(keyAt(row, found))
-  })
+    devices.at(-1)!.keys.push(key)
+  }
   return devices
 }
 
 /** Whether the device can pay from `safe`. */
 export const paysFrom = (device: PayingDevice, safe: Address) =>
-  device.keys.some(k => (k.rights & 8) !== 0 && (k.safe === zeroAddress || isAddressEqual(k.safe, safe)))
+  device.keys.some(k => !k.ended && (k.rights & 8) !== 0 && (k.safe === zeroAddress || isAddressEqual(k.safe, safe)))
 
 /** The block a new device takes: the first with no live row. A block that still has one belongs to a
  * device whose removal isn't finished. Undefined once all are taken. */
