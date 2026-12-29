@@ -3,6 +3,7 @@ pragma solidity ^0.8.24;
 
 import {IStatelessVerifier} from "../interfaces/IStatelessVerifier.sol";
 import {IWotsVerifier} from "../interfaces/IWotsVerifier.sol";
+import {ILeanSphincs} from "../interfaces/ILeanSphincs.sol";
 
 /// Research interface. The profile fixes the meaning of key, proof and parameters.
 /// An adapter with an external verifier must use the pinned dependency.
@@ -28,7 +29,7 @@ struct Profile {
 }
 
 library Profiles {
-    /// The three profiles the project ships, at their deterministic addresses
+    /// The four profiles the project ships, at their deterministic addresses
     /// (contracts/flat-owner.json). Owners serve them from code, so a member never
     /// stores their descriptors, and a row of one keeps a one-byte code in place of
     /// the 32-byte ID. FlatBuiltin.t.sol checks every word against the build and
@@ -37,6 +38,9 @@ library Profiles {
     bytes32 internal constant LEAN_SPHINCS_ORIGINAL =
         0xb2b1d08210a49d310e066a30f2bd10a0cd2dda24a4a2664bf8b0b0bc6eb6106f;
     bytes32 internal constant D6 = 0xc777b4d3beb8e9a52b221b8b71e5926afbd69156442f9b5b25afdaae282d03e5;
+    /// Ethereum's leanSPHINCS, 20-byte parameter set ("leanSPHINCS:160-v1"). Experimental: upstream is
+    /// under audit and may change. Every member admits it from its creation (FlatOwner).
+    bytes32 internal constant LEAN_SPHINCS_160 = 0x74243644039c4ae8ac0830a06dc0536f66f8ea3da79889af76133e445ec30eba;
 
     function leanSphincsF() internal pure returns (Profile memory) {
         return Profile(
@@ -71,20 +75,32 @@ library Profiles {
         );
     }
 
-    /// 1, 2 or 3 for a built-in profile, 0 for any other ID.
+    function leanSphincs160() internal pure returns (Profile memory) {
+        return Profile(
+            0x323E94759a3bf4ae981d370Fab63D6C50631B116,
+            0x5f38a21cf53f059716b1062ae3fbc018ee860399deeb6a78e76ca0fc7aa059fe,
+            0x65af858d458f0ddD3191473930570205fA8c065F,
+            0x7f4f01064748f915da5d2761162d0899c90e50e4071630be24cde7e2200375ba,
+            0,
+            false
+        );
+    }
+
+    /// 1, 2, 3 or 4 for a built-in profile, 0 for any other ID.
     function builtin(bytes32 profile) internal pure returns (uint8) {
         if (profile == LEAN_SPHINCS_F) return 1;
         if (profile == LEAN_SPHINCS_ORIGINAL) return 2;
         if (profile == D6) return 3;
+        if (profile == LEAN_SPHINCS_160) return 4;
         return 0;
     }
 
     function builtinId(uint8 code) internal pure returns (bytes32) {
-        return code == 1 ? LEAN_SPHINCS_F : code == 2 ? LEAN_SPHINCS_ORIGINAL : D6;
+        return code == 1 ? LEAN_SPHINCS_F : code == 2 ? LEAN_SPHINCS_ORIGINAL : code == 3 ? D6 : LEAN_SPHINCS_160;
     }
 
     function builtinProfile(uint8 code) internal pure returns (Profile memory) {
-        return code == 1 ? leanSphincsF() : code == 2 ? leanSphincsOriginal() : d6();
+        return code == 1 ? leanSphincsF() : code == 2 ? leanSphincsOriginal() : code == 3 ? d6() : leanSphincs160();
     }
 
     /// The key a D6 tree commits to, as D6Profile.keyOf computes it.
@@ -112,6 +128,13 @@ library Profiles {
                 abi.encodeCall(IStatelessVerifier.verify, (key << 128, bytes32(bytes16(key)), digest, proof));
             return _ask(p.dependency, request, bytes32(uint256(1)), false);
         }
+        if (code == 4) {
+            // The proof is the 40-byte public key, then the signature. The message is digest || 8 zero bytes.
+            if (index != 0 || height != 0 || proof.length != 6812 || keccak256(proof[:40]) != key) return false;
+            bytes memory call =
+                abi.encodeCall(ILeanSphincs.verify, (proof[:40], bytes.concat(digest, bytes8(0)), proof[40:]));
+            return _ask(p.dependency, call, bytes32(uint256(1)), true);
+        }
         if (height == 0 || height > 64 || uint256(index) >> height != 0 || proof.length != 1240 + 24 * uint256(height))
         {
             return false;
@@ -127,8 +150,8 @@ library Profiles {
     }
 
     /// One call with at most 3 million gas, copying at most one word back. The
-    /// leanSPHINCS-f adapter accepts exactly one word; Solidity's decoder, used
-    /// by the other two, accepts more.
+    /// two leanSPHINCS adapters written in assembly accept exactly one word;
+    /// Solidity's decoder, used by the other two, accepts more.
     function _ask(address verifier, bytes memory data, bytes32 expected, bool exact) private view returns (bool valid) {
         assembly ("memory-safe") {
             let ok := staticcall(3000000, verifier, add(data, 32), mload(data), 0, 32)

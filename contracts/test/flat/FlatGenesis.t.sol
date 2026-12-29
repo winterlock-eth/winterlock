@@ -194,7 +194,7 @@ contract FlatGenesisTest is MemberFixture {
         Vm.Log[] memory logs = vm.getRecordedLogs();
         Genesis memory g = expected(address(m), KEY);
 
-        assertEq(logs.length, 4);
+        assertEq(logs.length, 6);
         for (uint256 i; i < logs.length; ++i) {
             assertEq(logs[i].emitter, address(m));
         }
@@ -204,16 +204,24 @@ contract FlatGenesisTest is MemberFixture {
         assertEq(logs[1].topics[0], FlatOwner.Configured.selector);
         assertEq(logs[1].topics[1], LSF);
         assertEq(logs[1].data, abi.encode(true));
-        assertEq(logs[2].topics[0], FlatOwner.Installed.selector);
-        assertEq(logs[2].topics[1], g.stamp);
-        assertEq(logs[2].topics[2], 0);
+        assertEq(logs[2].topics[0], FlatOwner.Configured.selector);
+        assertEq(logs[2].topics[1], Profiles.LEAN_SPHINCS_160);
+        assertEq(logs[2].data, abi.encode(true));
+        assertEq(logs[3].topics[0], FlatOwner.Installed.selector);
+        assertEq(logs[3].topics[1], g.stamp);
+        assertEq(logs[3].topics[2], 0);
         assertEq(
-            logs[2].data, abi.encode(g.context, Registration.fact(Role.Bootstrap, LSF), bytes32(0), uint256(CREATED))
+            logs[3].data, abi.encode(g.context, Registration.fact(Role.Bootstrap, LSF), bytes32(0), uint256(CREATED))
         );
-        assertEq(logs[3].topics[0], FlatOwner.Written.selector);
-        assertEq(logs[3].topics[1], 0);
-        assertEq(logs[3].topics[2], g.stamp);
-        assertEq(logs[3].data, abi.encode(root(KEY)));
+        assertEq(logs[4].topics[0], FlatOwner.Written.selector);
+        assertEq(logs[4].topics[1], 0);
+        assertEq(logs[4].topics[2], g.stamp);
+        assertEq(logs[4].data, abi.encode(root(KEY)));
+        assertEq(logs[5].topics[0], FlatOwner.SignerAdded.selector);
+        assertEq(logs[5].topics[1], bytes32(uint256(uint160(address(m)))));
+        assertEq(logs[5].topics[2], KEY);
+        assertEq(logs[5].topics[3], bytes32(uint256(uint160(Profiles.leanSphincsF().adapter))));
+        assertEq(logs[5].data, abi.encode(bytes12(uint96(m.MANAGE() | m.ROTATE()))));
 
         // Reads keep the creation time.
         vm.warp(CREATED + 1000);
@@ -222,7 +230,7 @@ contract FlatGenesisTest is MemberFixture {
         assertEq(abi.encode(m.head(0)), abi.encode(g.head));
         assertGenesisRow(m, g);
         // The bootstrap evidence from the event opens the history root.
-        (Link memory link, uint256 installedAt) = abi.decode(logs[2].data, (Link, uint256));
+        (Link memory link, uint256 installedAt) = abi.decode(logs[3].data, (Link, uint256));
         assertEq(Registration.date(0, Registration.bind(0, link), installedAt), m.historyRoot(0));
         // The genesis profile is admitted without a status word.
         assertTrue(m.active(LSF));

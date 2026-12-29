@@ -869,7 +869,8 @@ contract LeanSphincs160Test is LeanSphincs160Fixture {
 }
 
 /// Forge's disposable state only: the candidate's shared code and a member at the addresses flat-owner.json
-/// pins, then the experimental profile at the addresses flat-leansphincs-160.json lists, admitted by that member.
+/// pins, then the experimental profile at the addresses flat-leansphincs-160.json lists. The member admits it from
+/// its creation.
 /// Public fixture keys and locally built Safe releases. The signatures of the two 20-byte keys come from
 /// upstream's reference signer (REHEARSAL_FIXTURE). LeanSphincs160Exit.t.sol takes the same steps with a
 /// fixture of its own.
@@ -951,7 +952,7 @@ abstract contract LeanSphincs160RehearsalFixture is FlatMigrationFixture, LeanSp
 
     /// Only to reach the next digest when the fixture is stale: the test fails before it ends.
     function reach(Profile memory p) internal {
-        if (stale) vm.mockCall(p.adapter, bytes(""), abi.encode(true));
+        if (stale) vm.mockCall(p.dependency, bytes(""), abi.encode(true));
     }
 
     /// Whether the fixture is stale. Then the test has failed, and the caller ends it.
@@ -1005,34 +1006,25 @@ abstract contract LeanSphincs160RehearsalFixture is FlatMigrationFixture, LeanSp
         vm.deal(address(safe), 1 ether);
     }
 
-    /// 1. The manager admits the experimental profile with a signed deadline. Both contracts are at the listed
-    /// addresses and hold the pinned runtimes. After the deadline, or with another deadline than the signed one,
-    /// the statement is refused.
+    /// 1. The member admits the experimental profile from its creation, so nothing is signed or stored for it.
+    /// It becomes usable once the listed contract that verifies is on the chain, at its listed address with its
+    /// pinned runtime. Admitting it again is refused, as for any admitted profile.
     function admit(StatelessKey memory manager) internal returns (Profile memory p) {
         string memory listing = vm.readFile("flat-leansphincs-160.json");
+        assertEq(owner.active(Profiles.LEAN_SPHINCS_160), Deployment.VERIFIER.code.length != 0);
         p = deployProfile();
+        assertEq(p.id(), Profiles.LEAN_SPHINCS_160);
         assertEq(p.id(), vm.parseJsonBytes32(listing, ".profile.id"));
         assertEq(p.adapter, vm.parseJsonAddress(listing, ".profile.adapter"));
         assertEq(p.dependency, vm.parseJsonAddress(listing, ".profile.dependency"));
         assertTrue(p.present());
-        assertFalse(owner.active(p.id()));
-        FlatOwner.Signed memory statement = by(manager, owner.configureDigest(0, p.id(), true, UNTIL), UNTIL);
-
-        vm.warp(UNTIL + 1);
-        vm.expectRevert(FlatOwner.Expired.selector);
-        owner.configure(0, p, true, statement, 0);
-        vm.warp(NOW);
-        statement.deadline = UNTIL + 1;
-        vm.expectRevert(FlatOwner.InvalidProof.selector);
-        owner.configure(0, p, true, statement, 0);
-        statement.deadline = UNTIL;
-        assertFalse(owner.active(p.id()));
-
-        owner.configure(0, p, true, statement, 0);
-        console.log("configure as one transaction: gas", vm.lastCallGas().gasTotalUsed);
         assertTrue(owner.active(p.id()));
         assertTrue(owner.active(reusable.id()));
         assertEq(abi.encode(owner.profileOf(p.id())), abi.encode(p));
+
+        FlatOwner.Signed memory statement = by(manager, owner.configureDigest(0, p.id(), true, UNTIL), UNTIL);
+        vm.expectRevert(FlatOwner.Inactive.selector);
+        owner.configure(0, p, true, statement, 0);
     }
 
     /// 2. A fresh credential for this Safe's transactions, installed with its own proof of possession. The proof
@@ -1074,12 +1066,12 @@ abstract contract LeanSphincs160RehearsalFixture is FlatMigrationFixture, LeanSp
     }
 
     /// The Safe's contract signature before the proof: the row, the selector of a transaction's first leaf, the
-    /// ten SafeTx words and the proof's length. 416 bytes.
-    function envelopeHead(SafeTx memory t, uint256 size) internal pure returns (bytes memory) {
-        return bytes.concat(abi.encode(DEVICE, uint8(0)), SafeHarness.words(t), abi.encode(size));
+    /// Safe, the ten SafeTx words and the proof's length. 448 bytes.
+    function envelopeHead(SafeTx memory t, uint256 size) internal view returns (bytes memory) {
+        return bytes.concat(abi.encode(DEVICE, uint8(0), address(safe)), SafeHarness.words(t), abi.encode(size));
     }
 
-    function envelope(SafeTx memory t, bytes memory proof) internal pure returns (bytes memory) {
+    function envelope(SafeTx memory t, bytes memory proof) internal view returns (bytes memory) {
         return bytes.concat(envelopeHead(t, proof.length), proof);
     }
 

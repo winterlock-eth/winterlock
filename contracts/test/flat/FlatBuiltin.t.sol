@@ -15,9 +15,11 @@ import {FlatOwner} from "../../src/flat/FlatOwner.sol";
 import {FlatSafeOwner} from "../../src/flat/FlatSafeOwner.sol";
 import {FlatMember, FLAT_SAFE_OWNER_RUNTIME} from "../../src/flat/FlatMember.sol";
 import {FlatOwnerDeployment as Deployment} from "../../script/DeployFlatOwner.s.sol";
+import {LeanSphincs160Profile} from "../../src/flat/LeanSphincs160Profile.sol";
+import {LeanSphincs160Deployment} from "../../script/DeployLeanSphincs160.s.sol";
 import {DirectOwner} from "./DirectOwner.sol";
 
-/// The three built-in profiles are served from code, and a member's creation code
+/// The four built-in profiles are served from code, and a member's creation code
 /// names the implementation's runtime by its hash.
 contract FlatBuiltinTest is Test {
     using Profiles for Profile;
@@ -68,6 +70,13 @@ contract FlatBuiltinTest is Test {
         assertEq(keccak256(abi.encode(f)), keccak256(abi.encode(Deployment.initialProfile())));
         assertEq(keccak256(abi.encode(original)), keccak256(abi.encode(Deployment.originalProfile())));
         assertEq(keccak256(abi.encode(d6)), keccak256(abi.encode(Deployment.treeProfile())));
+        // The experimental type has a listing of its own (LeanSphincs160Deployment.t.sol checks it).
+        Profile memory l160 = Profiles.leanSphincs160();
+        string memory listing = vm.readFile("flat-leansphincs-160.json");
+        assertEq(l160.id(), Profiles.LEAN_SPHINCS_160);
+        assertEq(vm.parseJsonBytes32(listing, ".profile.id"), Profiles.LEAN_SPHINCS_160);
+        assertEq(keccak256(abi.encode(l160)), keccak256(abi.encode(LeanSphincs160Deployment.profile())));
+        assertEq(l160.runtime, keccak256(type(LeanSphincs160Profile).runtimeCode));
         assertEq(f.runtime, keccak256(type(LeanSphincsProfile).runtimeCode));
         assertEq(f.dependencyRuntime, keccak256(type(LeanSphincsFVerifier).runtimeCode));
         assertEq(original.runtime, keccak256(type(LeanSphincsOriginalProfile).runtimeCode));
@@ -79,8 +88,9 @@ contract FlatBuiltinTest is Test {
     }
 
     function test_builtin_codes_round_trip() public pure {
-        bytes32[3] memory ids = [Profiles.LEAN_SPHINCS_F, Profiles.LEAN_SPHINCS_ORIGINAL, Profiles.D6];
-        for (uint8 code = 1; code <= 3; ++code) {
+        bytes32[4] memory ids =
+            [Profiles.LEAN_SPHINCS_F, Profiles.LEAN_SPHINCS_ORIGINAL, Profiles.D6, Profiles.LEAN_SPHINCS_160];
+        for (uint8 code = 1; code <= 4; ++code) {
             bytes32 id = ids[code - 1];
             assertEq(Profiles.builtin(id), code);
             assertEq(Profiles.builtinId(code), id);

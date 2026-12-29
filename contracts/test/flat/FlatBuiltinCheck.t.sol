@@ -6,6 +6,7 @@ import {Profile, Profiles, D6Profile} from "../../src/flat/Profiles.sol";
 import {StatelessKey, StatelessSigner} from "../utils/StatelessSigner.sol";
 import {StatelessSignerF} from "../utils/StatelessSignerF.sol";
 import {WotsTree, WotsParams, WotsKey, WotsSigner} from "../utils/WotsSigner.sol";
+import {LeanSphincs160Deployment} from "../../script/DeployLeanSphincs160.s.sol";
 import {MemberFixture} from "./Members.sol";
 
 /// Both ways of checking a built-in profile: in place, as owners do, and through
@@ -36,6 +37,7 @@ contract FlatBuiltinCheckTest is MemberFixture {
 
     function setUp() public {
         deployShared();
+        LeanSphincs160Deployment.deploy();
         checks = new BuiltinChecks();
     }
 
@@ -97,6 +99,40 @@ contract FlatBuiltinCheckTest is MemberFixture {
         logGas(2, key, digest, 0, 0, proof);
     }
 
+    function test_lean_sphincs_160() public {
+        string memory json = vm.readFile("test/fixtures/leansphincs-160-adapter.json");
+        bytes memory pk = vm.parseJsonBytes(json, ".vectors[0].pk");
+        bytes32 digest = vm.parseJsonBytes32(json, ".vectors[0].digest");
+        bytes memory proof = bytes.concat(pk, vm.parseJsonBytes(json, ".vectors[0].sig"));
+        bytes32 key = keccak256(pk);
+        assertEq(proof.length, 6812);
+        assertTrue(both(4, key, digest, 0, 0, proof));
+        assertFalse(both(4, key, ~digest, 0, 0, proof));
+        assertFalse(both(4, ~key, digest, 0, 0, proof));
+        assertFalse(both(4, key, digest, 1, 0, proof));
+        assertFalse(both(4, key, digest, 0, 1, proof));
+        assertFalse(both(4, key, digest, 0, 0, flip(proof, 5)));
+        assertFalse(both(4, key, digest, 0, 0, flip(proof, 100)));
+        assertFalse(both(4, key, digest, 0, 0, flip(proof, 6811)));
+        assertFalse(both(4, key, digest, 0, 0, bytes.concat(proof, hex"00")));
+        assertFalse(both(4, key, digest, 0, 0, ""));
+        logGas(4, key, digest, 0, 0, proof);
+        // A verifier answer of other than exactly one word is refused.
+        vm.mockCall(Profiles.leanSphincs160().dependency, bytes(""), abi.encode(uint256(1), uint256(0)));
+        assertFalse(both(4, key, digest, 0, 0, proof));
+    }
+
+    function test_lean_sphincs_160_every_fixture_vector() public view {
+        string memory json = vm.readFile("test/fixtures/leansphincs-160-adapter.json");
+        for (uint256 i; i < 4; ++i) {
+            string memory item = string.concat(".vectors[", vm.toString(i), "]");
+            bytes memory pk = vm.parseJsonBytes(json, string.concat(item, ".pk"));
+            bytes32 digest = vm.parseJsonBytes32(json, string.concat(item, ".digest"));
+            bytes memory sig = vm.parseJsonBytes(json, string.concat(item, ".sig"));
+            assertTrue(both(4, keccak256(pk), digest, 0, 0, bytes.concat(pk, sig)));
+        }
+    }
+
     function d6Proof(WotsKey memory tree, uint256 index, bytes32 digest) internal pure returns (bytes memory) {
         bytes memory sig = WotsSigner.sign(tree.p, tree.seed, tree.skSeed, index, digest);
         return bytes.concat(abi.encode(tree.root, tree.seed), sig, WotsTree.path(tree, index));
@@ -149,9 +185,10 @@ contract FlatBuiltinCheckTest is MemberFixture {
         bytes32 fill,
         bool matchKey
     ) public view {
-        code = uint8(bound(code, 1, 3));
-        uint256 length = code == 1 ? 4660 : code == 2 ? 5684 : 1240 + 24 * uint256(bound(height, 0, 64));
-        if (uint256(fill) % 7 == 0) length = uint256(fill) % 6000;
+        code = uint8(bound(code, 1, 4));
+        uint256 length =
+            code == 1 ? 4660 : code == 2 ? 5684 : code == 4 ? 6812 : 1240 + 24 * uint256(bound(height, 0, 64));
+        if (uint256(fill) % 7 == 0) length = uint256(fill) % 7000;
         bytes memory proof = new bytes(length);
         for (uint256 i = 0; i < length; i += 32) {
             bytes32 word = keccak256(abi.encode(fill, i));
@@ -167,6 +204,11 @@ contract FlatBuiltinCheckTest is MemberFixture {
                 mstore(add(proof, 64), seed)
             }
             if (matchKey) key = Profiles.d6Key(root, seed);
+        }
+        if (code == 4 && length >= 40 && matchKey) {
+            assembly ("memory-safe") {
+                key := keccak256(add(proof, 32), 40)
+            }
         }
         both(code, key, digest, index, height, proof);
     }

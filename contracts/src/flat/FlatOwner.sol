@@ -122,6 +122,13 @@ abstract contract FlatOwner {
     event Configured(bytes32 indexed id, bool enabled);
     event GroupRetired(uint64 indexed group, uint64 epoch);
     event Reset(uint64 indexed era, bytes32 indexed planHash);
+    /// The two events of the draft EIP-8571 (Minimal Ethereum Keystore), for a wallet that has a key and looks
+    /// for its accounts: `account` is this owner, `id` the key's material, `authenticator` its profile's adapter
+    /// and `config` its rights. The rights are never zero, because in that draft zero means a key that may do
+    /// anything alone. They are search hints. A reset and a group retirement end rows without one, a key can sit
+    /// in several rows, and any contract can emit them. Check the owner's code and read rowAt.
+    event SignerAdded(address indexed account, bytes32 indexed id, address indexed authenticator, bytes12 config);
+    event SignerRemoved(address indexed account, bytes32 indexed id, address indexed authenticator, bytes12 config);
 
     error Inactive();
     error Forbidden();
@@ -150,8 +157,20 @@ abstract contract FlatOwner {
         (bytes32 hash,, bytes32 context, bytes32 stamp) = _genesis(material);
         emit Reset(1, hash);
         emit Configured(plan.profile, true);
+        if (id != Profiles.LEAN_SPHINCS_160) emit Configured(Profiles.LEAN_SPHINCS_160, true);
         emit Installed(stamp, 0, context, Registration.fact(Role.Bootstrap, plan.profile), 0, block.timestamp);
-        emit Written(0, stamp, _root(plan));
+        Key memory k = _root(plan);
+        emit Written(0, stamp, k);
+        emit SignerAdded(address(this), k.material, first.adapter, _config(k));
+    }
+
+    function _config(Key memory k) private pure returns (bytes12) {
+        return bytes12(uint96(k.rights));
+    }
+
+    function _adapter(bytes32 id) private view returns (address) {
+        uint8 code = Profiles.builtin(id);
+        return code != 0 ? Profiles.builtinProfile(code).adapter : profiles[id].adapter;
     }
 
     /// Era 1's plan hash, group 0's head after the bootstrap write, its
@@ -249,10 +268,10 @@ abstract contract FlatOwner {
         return status[id].retired;
     }
 
-    /// The genesis profile is admitted in era 1 without a stored word.
+    /// The genesis profile and leanSPHINCS:160-v1 are admitted in era 1 without a stored word.
     function _admitted(bytes32 id) private view returns (bool) {
         uint64 e = era();
-        return status[id].admitted == e || (e == 1 && id == _genesisProfile());
+        return status[id].admitted == e || (e == 1 && (id == Profiles.LEAN_SPHINCS_160 || id == _genesisProfile()));
     }
 
     function active(bytes32 id) public view returns (bool) {
@@ -397,7 +416,8 @@ abstract contract FlatOwner {
     ) external {
         _current(grant.deadline);
         Row memory issuer = rowAt(signer);
-        bool empty = rowAt(target).stamp == 0;
+        Row memory old = rowAt(target);
+        bool empty = old.stamp == 0;
         _allowed(signer, target, issuer.key, next, empty);
         _verify(issuer.key, editDigest(signer, target, next, false, grant.deadline), 0, grant.proof);
         if (next.profile == 0) {
@@ -410,6 +430,7 @@ abstract contract FlatOwner {
             delete dated[target];
             if (target == 0) _rootWritten = true;
             emit Written(target, 0, next);
+            _removed(old.key);
         } else {
             _valid(next);
             bytes32 extra = 0;
@@ -419,6 +440,7 @@ abstract contract FlatOwner {
             } else if (possession.length != 0) {
                 revert InvalidProof();
             }
+            if (!empty) _removed(old.key);
             _install(
                 target,
                 next,
@@ -429,6 +451,10 @@ abstract contract FlatOwner {
             );
         }
         _manager(survivor);
+    }
+
+    function _removed(Key memory k) private {
+        emit SignerRemoved(address(this), k.material, _adapter(k.profile), _config(k));
     }
 
     function retireDigest(uint128 signer, uint64 group, uint64 deadline) public view returns (bytes32) {
@@ -527,6 +553,7 @@ abstract contract FlatOwner {
         dated[target] = Registration.date(oldRoot, stamp, block.timestamp);
         emit Installed(stamp, prior, context, authority, acceptance, block.timestamp);
         emit Written(target, stamp, k);
+        emit SignerAdded(address(this), k.material, _adapter(k.profile), _config(k));
     }
 
     function approvalDigest(Vote memory v) public view returns (bytes32) {

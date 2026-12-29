@@ -133,7 +133,7 @@ contract FlatRetireTest is MemberFixture {
 
     /// Store a row with padding above its packed fields. The profile word always holds
     /// r.key.profile, which only counts when the built-in code is 0. Otherwise r.key.profile
-    /// becomes the built-in profile that the code names: 1, 2, any other.
+    /// becomes the built-in profile that the code names: 1, 2, 3, any other.
     function seedRow(uint128 signer, FlatOwner.Row memory r, uint8 code) private returns (bytes32 tags) {
         bytes32 slot = rowSlot(signer);
         vm.store(address(member), word(slot, MATERIAL), r.key.material);
@@ -146,7 +146,8 @@ contract FlatRetireTest is MemberFixture {
         vm.store(address(member), word(slot, PROFILE), r.key.profile);
         if (code == 1) r.key.profile = Profiles.LEAN_SPHINCS_F;
         else if (code == 2) r.key.profile = Profiles.LEAN_SPHINCS_ORIGINAL;
-        else if (code != 0) r.key.profile = Profiles.D6;
+        else if (code == 3) r.key.profile = Profiles.D6;
+        else if (code != 0) r.key.profile = Profiles.LEAN_SPHINCS_160;
     }
 
     function test_editDecodesBothProofOffsets() public {

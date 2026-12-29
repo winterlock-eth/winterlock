@@ -8,8 +8,8 @@ interface ISafeState {
     function getThreshold() external view returns (uint256);
 }
 
-/// The first two words identify the credential and signing purpose. The
-/// transaction carries all ten SafeTx words (data replaced by its hash).
+/// The first three words name the credential, the signing purpose and the Safe.
+/// The transaction carries all ten SafeTx words (data replaced by its hash).
 /// The last length counts only the cryptographic proof. The remaining bytes
 /// belong to the consumer and have no authority over the owner's verdict.
 library SafeEnvelope {
@@ -22,11 +22,11 @@ library SafeEnvelope {
     function split(bytes calldata envelope)
         internal
         pure
-        returns (uint128 row, uint8 kind, bytes calldata proof, bytes calldata evidence)
+        returns (uint128 row, uint8 kind, address account, bytes calldata proof, bytes calldata evidence)
     {
-        (row, kind) = abi.decode(envelope[:64], (uint128, uint8));
+        (row, kind, account) = abi.decode(envelope[:96], (uint128, uint8, address));
         require(kind <= 2);
-        uint256 start = kind == 2 ? 128 : 416;
+        uint256 start = kind == 2 ? 160 : 448;
         uint256 length = uint256(bytes32(envelope[start - 32:start]));
         require(length <= 32768);
         proof = envelope[start:start + length];
@@ -36,9 +36,13 @@ library SafeEnvelope {
     function digest(address account, bool message, bytes calldata envelope) internal view returns (bytes32) {
         bytes32 domain = keccak256(abi.encode(DOMAIN, block.chainid, account));
         bytes32 body = message
-            ? keccak256(abi.encode(MESSAGE_TYPE, bytes32(envelope[64:96])))
-            : keccak256(abi.encodePacked(TX_TYPE, envelope[64:384]));
+            ? keccak256(abi.encode(MESSAGE_TYPE, bytes32(envelope[96:128])))
+            : keccak256(abi.encodePacked(TX_TYPE, envelope[96:416]));
         return keccak256(abi.encodePacked(hex"1901", domain, body));
+    }
+
+    function nonce(bytes calldata envelope) internal pure returns (uint256) {
+        return uint256(bytes32(envelope[384:416]));
     }
 }
 
@@ -57,17 +61,21 @@ contract FlatSafeOwner is FlatOwner {
         }
     }
 
+    /// The Safe named in the envelope asks while it executes the transaction, and only for the nonce it is
+    /// executing. Any other caller learns whether a live key approved this Safe's transaction or message: Safe's
+    /// service asks that way before it stores a confirmation. The digest commits to the named Safe, so a Safe
+    /// that asks about its own transaction cannot be answered with an envelope that names another one.
     function _validate(bytes32 digest, bytes calldata envelope) private view {
-        (uint128 row, uint8 kind, bytes calldata proof,) = SafeEnvelope.split(envelope);
+        (uint128 row, uint8 kind, address account, bytes calldata proof,) = SafeEnvelope.split(envelope);
         bool message = kind == 2;
-        if (SafeEnvelope.digest(msg.sender, message, envelope) != digest) revert InvalidProof();
+        if (SafeEnvelope.digest(account, message, envelope) != digest) revert InvalidProof();
         uint256 nonce = 0;
         if (!message) {
-            nonce = uint256(bytes32(envelope[352:384]));
+            nonce = SafeEnvelope.nonce(envelope);
             // Both Safe releases advance nonce before checking owners.
-            if (ISafeState(msg.sender).nonce() != nonce + 1) revert InvalidProof();
+            if (msg.sender == account && ISafeState(account).nonce() != nonce + 1) revert InvalidProof();
         }
-        _vote(Vote(row, msg.sender, digest, message, nonce, message ? 0 : kind), proof);
+        _vote(Vote(row, account, digest, message, nonce, message ? 0 : kind), proof);
     }
 
     function isValidSignature(bytes32 digest, bytes calldata envelope) external view returns (bytes4) {
@@ -79,8 +87,9 @@ contract FlatSafeOwner is FlatOwner {
     /// handler, for messages. Earlier Safes use it too, but their message handler
     /// passes a message's raw bytes and they never check that the bytes hash to
     /// the digest, so a transaction approval would pass as a message signature.
+    /// A caller without code is a read from outside the chain, not a Safe.
     function isValidSignature(bytes calldata data, bytes calldata envelope) external view returns (bytes4) {
-        if (data.length != 66 || !_safeFrom14()) revert InvalidProof();
+        if (data.length != 66 || (msg.sender.code.length != 0 && !_safeFrom14())) revert InvalidProof();
         _validate(keccak256(data), envelope);
         return msg.sig;
     }
