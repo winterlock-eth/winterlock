@@ -1,7 +1,7 @@
 //! The parser against requests and digests that viem made (fixtures/signer_requests.mjs).
 use serde_json::Value;
 use winterlock_request::{
-    BLOCK_ROWS, DEVICE, DEVICES, GUARDIAN, MAX_BYTES, Profile, Request, device_row, pays_own_safe,
+    BLOCK_ROWS, By, DEVICE, DEVICES, GUARDIAN, MAX_BYTES, Profile, Request, WORDS, device_row, pays_own_safe,
     tokens::{TOKENS, Token, token},
 };
 use winterlock_core::hex;
@@ -38,22 +38,35 @@ fn accepted_requests_give_the_same_digests() {
         assert_eq!(hex::encode0x(&r.own_safe.unwrap()), text(&f, "safe").to_lowercase());
         if case["vote"].is_string() {
             assert_eq!(r.vote_digest().unwrap().1.as_slice(), bytes(case, "vote"), "{}", case["name"]);
-            assert!(r.statements(None).is_err());
+            assert!(r.statements(None, None).is_err() && !r.registers_words());
         } else {
-            let made = case["made"].is_string().then(|| bytes(case, "made").try_into().unwrap());
-            let got: Vec<_> = r.statements(made).unwrap().iter().map(|s| (s.op, s.digest.to_vec())).collect();
+            let given = |k: &str| case[k].is_string().then(|| bytes(case, k).try_into().unwrap());
+            let (made, words) = (given("made"), given("words"));
+            let by = |s: By| match s {
+                By::Signer => "signer",
+                By::Made => "made",
+                By::Words => "words",
+            };
+            let got: Vec<_> =
+                r.statements(made, words).unwrap().iter().map(|s| (by(s.by).to_owned(), s.op, s.digest.to_vec())).collect();
             let want: Vec<_> = case["statements"].as_array().unwrap().iter()
-                .map(|s| (s["op"].as_u64().unwrap() as u8, bytes(s, "digest"))).collect();
+                .map(|s| (text(s, "by").to_owned(), s["op"].as_u64().unwrap() as u8, bytes(s, "digest"))).collect();
             assert_eq!(got, want, "{}", case["name"]);
             if case["registration"].is_string() {
                 let material = made.unwrap_or_else(|| {
-                    let at = raw.len() - 8 - 1 - 20 - 32;
+                    let at = raw.len() - 8 - if words.is_some() { 48 } else { 0 } - 1 - 20 - 32;
                     raw[at..at + 32].try_into().unwrap()
                 });
                 assert_eq!(r.registration(material).unwrap().as_slice(), bytes(case, "registration"));
             }
             // A key the phone must make can't be left out, and one it doesn't make can't be added.
-            assert!(r.statements(if made.is_some() { None } else { Some([9; 32]) }).is_err());
+            assert!(r.statements(if made.is_some() { None } else { Some([9; 32]) }, words).is_err());
+            assert!(r.statements(made, if words.is_some() { None } else { Some([9; 32]) }).is_err());
+            assert_eq!(r.registers_words(), words.is_some());
+            if words.is_some() {
+                assert!(r.statements(made, Some(r.genesis)).is_err());
+                assert!(made.is_none() || r.statements(made, made).is_err());
+            }
         }
         // No cut or extended request passes.
         for n in 0..raw.len() {
@@ -141,7 +154,8 @@ fn each_device_has_a_block_of_rows() {
             assert_eq!(device_row(DEVICE + (device << 32) + outside), None);
         }
     }
-    for outside in [0, 1, DEVICE - 1, DEVICE + (DEVICES << 32), GUARDIAN - 1, GUARDIAN, GUARDIAN + DEVICE, u128::MAX] {
+    assert_eq!(WORDS, GUARDIAN + DEVICE);
+    for outside in [0, 1, DEVICE - 1, DEVICE + (DEVICES << 32), GUARDIAN - 1, GUARDIAN, WORDS, u128::MAX] {
         assert_eq!(device_row(outside), None);
         assert!(!pays_own_safe(outside));
     }

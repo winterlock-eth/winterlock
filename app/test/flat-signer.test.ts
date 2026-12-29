@@ -1,4 +1,4 @@
-import { bytesToBigInt, concatBytes, toBytes, toHex } from 'viem'
+import { bytesToBigInt, concatBytes, pad, toBytes, toHex } from 'viem'
 import { describe, expect, it } from 'vitest'
 import { encodeForCore, safeTx } from '../src/lib/safe'
 import { directCore, rand, randAddress, wasm } from './flat-helpers'
@@ -77,9 +77,10 @@ describe('flat original leanSphincs signer', () => {
     await expect(sign({ records: new Uint8Array() })).rejects.toThrow('record it first')
     await expect(sign({ safe: rand(20) })).rejects.toThrow('record it first')
     const envelope = await sign()
-    expect(envelope).toHaveLength((message ? 128 : 416) + proofSize)
+    expect(envelope).toHaveLength((message ? 160 : 448) + proofSize)
     expect(bytesToBigInt(envelope.slice(0, 32))).toBe(7n)
     expect(bytesToBigInt(envelope.slice(32, 64))).toBe(message ? 2n : 0n)
+    expect(toHex(envelope.slice(64, 96))).toBe(pad(toHex(vote.safe)))
     expect(bytesToBigInt(envelope.slice(-proofSize - 32, -proofSize))).toBe(BigInt(proofSize))
     expect(wasm.stateless_verify(publicKey, records, envelope.slice(-proofSize))).toBe(true)
   })

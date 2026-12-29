@@ -58,13 +58,13 @@ class FlatLabTest {
 
     // The 0x55 manager and fresh member of android/rust/src/flat_manager_tests.rs.
     private val manager = ByteArray(16) { 0x55 }
-    private val public = "4642e6158201ec0ec52e4df2b6ea5528d9d0390859f7dd6181aa5561543ba7f5"
+    private val public = "f62339ba6ce8ed5e122563fcbf43969397145e53f52f7c02d36840871b2e92b8"
     private fun word(hex: String) = hex.padStart(64, '0')
     private fun pairRequest(material: String = "cc".repeat(32), safe: String = "bb".repeat(20), cold: Boolean = false) =
         "WLF2:P:${if (cold) "C" else "H"}:$public:" +
-            word("7a69") + word("2ec70510731c1cb02457f410eae5cb96b96770a6") +
-            "39f51c9c3ca10a2cc3e4918c9ecfba08809d084cbb0f55edfaa630c997354666" + word("") +
-            "2c9b005c3b9578a97e2e34274bfa90bdd548a43f53a4f974cd515eb4e135049c:$safe:$material"
+            word("7a69") + word("79c0ae4ec23ded6069a995da5859f5949bd9832b") +
+            "f0d50caec74ffb63e0ce66410277de3ef2e61ce954232f51a4db0bccc8ba848e" + word("") +
+            "d9a2a9f0c2affff6a8c78dff418477c7784e973f791c844e2372540684a1700e:$safe:$material"
     private fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
     private fun ByteArray.deadline() = ByteBuffer.wrap(this, 9320, 8).long.toULong()
 

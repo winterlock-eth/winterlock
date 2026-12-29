@@ -38,9 +38,15 @@ function root(chain: number, owner: Address, plan: Hex, profile: Hex, material: 
   const domain = hash(tag('Winterlock.flat.v1'), chain, owner, plan)
   const key = { profile, material, scope: zeroAddress, start: 0n, height: 0, rights: 3 }
   const stamp = install(domain, 0n, head, key, prior, authority, acceptance)
-  const grantStamp = (row: bigint, head: typeof EMPTY_HEAD, next: Key) =>
+  return { plan, stamp, grantStamp: grantStamps(chain, owner, plan, stamp, profile), head: headAfter(0n, head, key), key }
+}
+
+/** The registration that a grant by the manager's key gives a key, whose own registration is `stamp`
+ * and whose type is `profile`: of any row, the manager's own included. */
+export function grantStamps(chain: number, owner: Address, plan: Hex, stamp: Hex, profile: Hex) {
+  const domain = hash(tag('Winterlock.flat.v1'), chain, owner, plan)
+  return (row: bigint, head: typeof EMPTY_HEAD, next: Key) =>
     install(domain, row, head, next, stamp, fact(1, profile), next.height ? zeroHash : fact(2, next.profile))
-  return { plan, stamp, grantStamp, head: headAfter(0n, head, key), key }
 }
 
 /** What clears a row. */

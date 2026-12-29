@@ -107,7 +107,7 @@ fn possession_and_acceptance_by_a_160_key() {
     assert!(C.sign_operation_160(&key, &Budget::new(3), 2, &edit(material)[..351]).is_err());
 }
 
-/// A vote's envelope, part by part: the row, the selector, the transaction's ten words or the
+/// A vote's envelope, part by part: the row, the selector, the Safe, the transaction's ten words or the
 /// message's hash, the proof's length and the proof.
 #[test]
 fn a_vote_envelope() {
@@ -121,13 +121,16 @@ fn a_vote_envelope() {
     ] {
         let digest = C.vote_digest(&SAFE, &vote, 0).unwrap();
         let envelope = C.sign_vote_160(&key, &recorded(3, &[digest]), &SAFE, &vote).unwrap();
-        assert_eq!(envelope.len(), 32 + 32 + payload.len() + 32 + l::PROOF_BYTES);
+        assert_eq!(envelope.len(), 32 + 32 + 32 + payload.len() + 32 + l::PROOF_BYTES);
         let (row, rest) = envelope.split_at(32);
         let (kind, rest) = rest.split_at(32);
+        let (account, rest) = rest.split_at(32);
         let (body, rest) = rest.split_at(payload.len());
         let (length, proof) = rest.split_at(32);
         assert_eq!(row, U256::from_u128(ROW).0);
         assert_eq!(kind, w(selector));
+        assert_eq!(account[..12], [0; 12]);
+        assert_eq!(account[12..], SAFE);
         assert_eq!(body, payload);
         assert_eq!(length, w(6812));
         assert_eq!(proof.len(), l::PROOF_BYTES);
@@ -233,7 +236,7 @@ fn the_statements_of_the_contracts_tests() {
                 records.extend_from_slice(&digest);
                 let envelope = c.sign_vote_160(key, &replay(limit, records).unwrap(), &account, &vote).unwrap();
                 let head = bytes(&s["head"]);
-                assert_eq!(head.len(), 416);
+                assert_eq!(head.len(), 448);
                 assert_eq!(envelope, [&head[..], &proof[..]].concat(), "{label}");
                 // the swap of the exit test carries calldata, the payments none
                 assert_eq!(tx.data.is_empty(), !label.contains("/swap-"), "{label}");

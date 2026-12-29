@@ -133,8 +133,9 @@ abstract contract FlatCutoffTest is MemberFixture {
         FlatOwner.Vote memory vote = FlatOwner.Vote(row, address(safe), safe.hash(t), false, t.nonce, 0);
         bytes memory proof = sign(owner.rowAt(row).key, owner.approvalDigest(vote));
         OwnerSignature[] memory sigs = new OwnerSignature[](1);
-        bytes memory envelope =
-            bytes.concat(abi.encode(row, uint8(0)), SafeHarness.words(t), abi.encode(proof.length), proof, evidence);
+        bytes memory envelope = bytes.concat(
+            abi.encode(row, uint8(0), address(safe)), SafeHarness.words(t), abi.encode(proof.length), proof, evidence
+        );
         sigs[0] = SafeHarness.contractSig(address(owner), envelope);
         return SafeHarness.pack(sigs);
     }

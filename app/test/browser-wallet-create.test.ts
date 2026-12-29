@@ -94,7 +94,7 @@ vi.mock('../src/screens/wallet-shell', async (orig) => ({
 const { WalletContext } = await import('../src/wallet-context')
 const { default: BrowserWallet } = await import('../src/screens/browser-wallet')
 const { submit, submitClock, submitSeen, submitStrip } = await import('../src/lib/submit-strip')
-const { PAYMENT_SAVED, RemovedKeyError } = await import('../src/lib/flat-owner')
+const { OldWalletError, PAYMENT_SAVED, RemovedKeyError } = await import('../src/lib/flat-owner')
 const { JOIN_REFUSED, inviteText } = await import('../src/lib/flat-device-join')
 const { JOIN_TEXTS } = await import('../src/screens/device-join')
 
@@ -385,6 +385,17 @@ describe('a browser that joins a wallet', () => {
     expect(F.readFlat).not.toHaveBeenCalled()
     await act(async () => { await vi.advanceTimersByTimeAsync(5_000) })
     await vi.waitFor(() => expect(q('wallet-shell')?.getAttribute('data-safe')).toBe(SAFE))
+  })
+
+  it('says that a wallet is of an earlier version, and offers no new one in its place', async () => {
+    await writeStrict(db, 'settings', [{ key: 'flat-owner.v1', value: { chain: CHAIN } }])
+    F.stored.mockRejectedValue(new OldWalletError())
+    await mount('/')
+    await until(() => q('old-wallet') !== null, 'the earlier wallet')
+    expect(root.textContent).toContain('earlier test version of Winterlock')
+    expect(root.textContent).toContain('deletes this wallet’s keys')
+    expect([q('error'), q('network-choice')]).toEqual([null, null])
+    expect(F.readFlat).not.toHaveBeenCalled()
   })
 
   it.each([[true, 'join-again'], [false, 'key-gone-devices']] as const)('says that its key was removed (joined: %s)', async (joined, way) => {

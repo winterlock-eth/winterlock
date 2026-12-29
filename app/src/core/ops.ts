@@ -7,7 +7,7 @@
 //   a flat manager      short-lived: a single flat manager key for configuration, grants and
 //                       retirement. The worker never returns the seed.
 
-import { derivation, type Derivation } from '../lib/derivation'
+import { type Derivation, type ManagerDerivation, derivation, managerDerivation } from '../lib/derivation'
 import type * as Wasm from '../wasm/core.js'
 
 export type Progress = (done: number, total: number) => void
@@ -157,10 +157,14 @@ export function deviceOps(w: typeof Wasm): Record<string, Op> {
  * derivation or saved public key is invalid. End the worker after the operation. */
 export function flatManagerOps(w: typeof Wasm): Record<string, Op> {
   let key: Wasm.FlatManagerKey | undefined
+  // the words' default key by ERC-8499, held for its one proof of possession
+  let words: Wasm.FlatWordsKey | undefined
 
   function forget() {
     key?.free()
     key = undefined
+    words?.free()
+    words = undefined
     return true
   }
 
@@ -171,9 +175,17 @@ export function flatManagerOps(w: typeof Wasm): Record<string, Op> {
 
   return {
     forget,
-    openFlatManager(a: { seed: Uint8Array; derivation?: Derivation; expected?: Uint8Array }) {
+    /** The recovery words of a manager seed: 12 for 16 bytes, 24 for 32. */
+    managerWords(a: { seed: Uint8Array }) {
+      return w.flat_manager_words(a.seed).split(' ')
+    },
+    /** The manager seed of 12 or 24 typed words; a refusal is a code that repeats none of them. */
+    managerSeed(a: { text: string }) {
+      return w.flat_manager_seed(a.text)
+    },
+    openFlatManager(a: { seed: Uint8Array; derivation?: ManagerDerivation; expected?: Uint8Array }) {
       forget()
-      const next = w.FlatManagerKey.from_seed_versioned(a.seed, derivation(a.derivation))
+      const next = w.FlatManagerKey.from_seed_versioned(a.seed, managerDerivation(a.derivation))
       const material = next.public_key()
       const expected = a.expected
       if (expected !== undefined &&
@@ -184,12 +196,30 @@ export function flatManagerOps(w: typeof Wasm): Record<string, Op> {
       key = next
       return material
     },
+    /** Makes the words' default key and gives its material. Only its possession can be signed here. */
+    openFlatWords(a: { seed: Uint8Array }) {
+      words?.free()
+      words = undefined
+      words = w.FlatWordsKey.from_seed(a.seed)
+      return words.material()
+    },
+    flatWordsPossession(a: FlatOperation & { records: Uint8Array }) {
+      if (a.op !== 2) throw new Error('Expected a possession request.')
+      if (!words) throw new Error('Open the words’ key first.')
+      return words.possession(a.ctx, a.body, a.records)
+    },
     flatSignConfigure(a: FlatOperation & { records: Uint8Array }) {
       if (a.op !== 0) throw new Error('Expected a verifier configuration request.')
       return current().flat_sign_operation(a.ctx, a.op, a.body, a.records)
     },
     flatSignGrant(a: FlatOperation & { records: Uint8Array }) {
       if (a.op !== 1) throw new Error('Expected a grant request.')
+      return current().flat_sign_operation(a.ctx, a.op, a.body, a.records)
+    },
+    /** The proof that this manager key holds itself, for the change that makes it the wallet's: an
+     * edit of the manager's own row, which the manager before it signs. */
+    flatManagerPossession(a: FlatOperation & { records: Uint8Array }) {
+      if (a.op !== 2) throw new Error('Expected a possession request.')
       return current().flat_sign_operation(a.ctx, a.op, a.body, a.records)
     },
     flatSignRetire(a: FlatOperation & { records: Uint8Array }) {

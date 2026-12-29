@@ -83,7 +83,8 @@ describe('a browser that joins', () => {
     // The code stays the same while it can be answered, and names the first empty block.
     const code = await inviteDevice(a.env, local)
     expect(await inviteDevice(a.env, local)).toBe(code)
-    expect(readInvite(code)).toMatchObject({ chain: 31337, block: 1, type })
+    // whatever type the first key has: a member allows leanSPHINCS:160-v1 from its creation
+    expect(readInvite(code)).toMatchObject({ chain: 31337, block: 1, type: 'leanSphincs160' })
 
     // The answer: a key, sealed, for the wallet the code names; not a wallet of its own yet.
     const joining = await joinWallet(b.env, local, code)
@@ -102,7 +103,7 @@ describe('a browser that joins', () => {
 
     // The review shows the words the new browser shows. Another text, or an answer that was changed, is refused.
     const read = await readAnswer(a.env, local, code, joining.answer)
-    expect(read).toMatchObject({ chain: 31337, safe: wallet.safe, type, code: joining.code, answer: joining.answer })
+    expect(read).toMatchObject({ chain: 31337, safe: wallet.safe, type: 'leanSphincs160', code: joining.code, answer: joining.answer })
     await expect(readAnswer(a.env, local, code, code)).rejects.toThrow(JOIN_REFUSED.answer)
     await expect(readAnswer(a.env, local, code, joining.answer.slice(0, -9))).rejects.toThrow(JOIN_REFUSED.answer)
 

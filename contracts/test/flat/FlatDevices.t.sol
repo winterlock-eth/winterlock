@@ -113,7 +113,8 @@ abstract contract FlatDevicesTest is FlatMigrationFixture {
     {
         FlatOwner.Vote memory v = FlatOwner.Vote(row, address(account), account.hash(t), false, t.nonce, 0);
         bytes memory sig = StatelessSignerF.sign(key(device), owner.approvalDigest(v));
-        return bytes.concat(abi.encode(row, uint8(0)), SafeHarness.words(t), abi.encode(sig.length), sig);
+        return
+            bytes.concat(abi.encode(row, uint8(0), address(account)), SafeHarness.words(t), abi.encode(sig.length), sig);
     }
 
     function pays(uint128 row, string memory device) private {
@@ -136,7 +137,7 @@ abstract contract FlatDevicesTest is FlatMigrationFixture {
         bytes32 message = SafeHarness.messageHash(keccak256("application message"));
         FlatOwner.Vote memory v = FlatOwner.Vote(row, address(safe), safe.safeMessageHash(message), true, 0, 0);
         bytes memory sig = StatelessSignerF.sign(key(device), owner.approvalDigest(v));
-        packed = pack(bytes.concat(abi.encode(row, uint8(2), message, sig.length), sig));
+        packed = pack(bytes.concat(abi.encode(row, uint8(2), address(safe), message, sig.length), sig));
     }
 
     function accepts(bytes memory packed) private view {

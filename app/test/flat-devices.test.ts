@@ -36,10 +36,14 @@ const SHARED = randAddress()
 
 type Row = { profile?: Hex; scope?: Address; height?: number; rights?: number }
 /** An owner with these live rows, and the rows asked of it. */
-function chain(rows: Map<bigint, Row>) {
+function chain(rows: Map<bigint, Row>, ended: Hex[] = []) {
   const asked: bigint[] = []
   const client = {
     getBlockNumber: async () => 7n,
+    readContract: async ({ address, functionName, args: [id], blockNumber }: { address: Address; functionName: string; args: readonly [Hex]; blockNumber: bigint }) => {
+      expect([address, functionName, blockNumber]).toEqual([OWNER, 'active', 7n])
+      return !ended.includes(id)
+    },
     multicall: async ({ contracts, blockNumber, allowFailure }: { contracts: { address: Address; functionName: string; args: readonly [bigint] }[]; blockNumber: bigint; allowFailure: boolean }) => {
       expect([blockNumber, allowFailure]).toEqual([7n, false])
       return contracts.map(({ address, functionName, args: [row] }) => {
@@ -104,6 +108,15 @@ describe('the devices of a wallet', () => {
     expect(paysFrom(device(SAFE, 16), SAFE)).toBe(false)
   })
 
+  it('a key whose type was ended pays nowhere; its row stays, so its block isn’t free', async () => {
+    const rows = new Map<bigint, Row>([[blockRow(0), {}], [blockRow(1), { profile: F }], [blockRow(2), { profile: F }], [blockRow(2) + 2n, {}]])
+    const devices = await chain(rows, [F]).read()
+    expect(brief(devices)).toEqual([[0, 0n], [1, 0n], [2, 0n, 2n]])
+    expect(devices.map(d => d.keys.map(k => k.ended ?? false))).toEqual([[false], [true], [true, false]])
+    expect(devices.map(d => paysFrom(d, SAFE))).toEqual([true, false, true])
+    expect(freeBlock(devices)).toBe(3)
+  })
+
   it('a new device takes the first free block, and none once all are taken', () => {
     const all = Array.from({ length: DEVICE_BLOCKS }, (_, block) => ({ block, keys: [] }))
     expect(freeBlock([])).toBe(0)
@@ -134,12 +147,12 @@ describe('a local chain', () => {
     const root = flatBootstrap(local.chain, owner, F, keys.manager)
     const ctx = context(local.chain, owner, root.plan, 0n, root.stamp)
     const member = { address: owner, abi: OWNER_ABI } as const
-    await manager.call('openFlatManager', { seed: hexToBytes(keys.managerSeed), derivation: keys.managerDerivation, expected: hexToBytes(keys.manager) })
+    await manager.call('openFlatManager', { seed: hexToBytes(keys.managerSeed!), derivation: keys.managerDerivation, expected: hexToBytes(keys.manager) })
     const blank = { profile: zeroHash, material: zeroHash, scope: zeroAddress, start: 0n, height: 0, rights: 0 }
     /** One edit by the manager: `made`'s key in the row, or none, which clears it. */
     const edit = async (row: bigint, made?: { entropy: Uint8Array; publicKey: Uint8Array; material: Uint8Array; keptNodes: Uint8Array }, scope = safe, rights = 24) => {
       const key = made ? { ...blank, profile: LEAN160_ID, material: toHex(made.material), scope, rights } : blank
-      const [head, deadline] = [await local.client.readContract({ ...member, functionName: 'head', args: [1n] }), await flatDeadline(local.client)]
+      const [head, deadline] = [await local.client.readContract({ ...member, functionName: 'head', args: [row >> 64n] }), await flatDeadline(local.client)]
       const intent = { ctx, body: hexToBytes(encodeAbiParameters(
         parseAbiParameters('uint128,bytes32,uint64,uint64,bytes32,bytes32,address,uint64,uint8,uint8,uint64'),
         [row, head.digest, head.epoch, head.writes, key.profile, key.material, key.scope, key.start, key.height, key.rights, deadline])) }
@@ -179,6 +192,14 @@ describe('a local chain', () => {
     expect(await walletDevices(env, local)).toEqual(list)
     expect(logs()).toBe(before)
 
+    // The contract counts a key that is in none of the places read, and one that is gone no more.
+    expect(list.others).toEqual({ guardian: false, unknown: 0 })
+    const elsewhere = (9n << 64n) + 5n
+    await edit(elsewhere, made)
+    expect((await walletDevices(env, local))).toEqual({ ...list, others: { guardian: false, unknown: 1 } })
+    await edit(elsewhere)
+    expect((await walletDevices(env, local)).others.unknown).toBe(0)
+
     await edit(own)
     const half = await readDevices(local, owner)
     expect(half).toEqual([mine, { block: 1, keys: [second.keys[1]] }])
@@ -190,7 +211,7 @@ describe('a local chain', () => {
     await createTestClient({ mode: 'anvil', transport: http(url) }).setCode({ address: MULTICALL3, bytecode: multicall3.code as Hex })
     seen.mockClear()
     expect(await readDevices({ client: local.client, testnet: true }, owner)).toEqual([mine])
-    expect(seen.mock.calls.filter(([, init]) => String(init?.body).includes('"eth_call"'))).toHaveLength(2)
+    expect(seen.mock.calls.filter(([, init]) => String(init?.body).includes('"eth_call"'))).toHaveLength(3)
     seen.mockRestore()
     // the same key in the same row again is another registration: what it signed before stays dead
     await edit(own, made)

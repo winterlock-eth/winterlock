@@ -1,10 +1,10 @@
 //! The wallet state from words to signatures. Requests are encoded here from the protocol
 //! document, and every proof is checked against the digest that the parser gives.
 use winterlock_admin::{
-    request::{DEVICE, GUARDIAN, Request, TEAM, pays_own_safe},
+    request::{By, DEVICE, GUARDIAN, Request, TEAM, WORDS, pays_own_safe},
     wallet::{
         Manager, NextWords, guardian_create, wallet_about, wallet_check, wallet_create, wallet_reserve, wallet_review,
-        wallet_setup_code, wallet_sign, wallet_unlocks,
+        wallet_setup_code, wallet_sign,
     },
 };
 use std::sync::{Arc, LazyLock};
@@ -35,15 +35,12 @@ const WRITTEN: [u8; 48] = {
     head
 };
 const SHARED: [u8; 20] = [0x5a; 20];
+/// The reply to a change of words: the next manager's key, the grant by the old one, the
+/// possession, and then the new words' payment key with the next manager's grant and its possession.
+const ROTATED: [usize; 6] = [32, PROOF, PROOF, 32, PROOF, PROOF_160];
 /// Where a grant keeps its flags, counted from its end: before the key, the Safe, the rights and
 /// the deadline. 1 retires the earlier payment keys first, 2 allows the key's type first.
 const FLAGS_FROM_END: usize = 1 + 32 + 20 + 1 + 8;
-/// Keccak-256 of the state that the app made at main 150049a6, before stored keys named their
-/// type, for the first pairing of the_format_before_key_types_is_still_read.
-const SECOND_FORMAT: Word = [
-    0x49, 0x23, 0x39, 0xb2, 0x7a, 0x9f, 0xf3, 0x14, 0x69, 0x2e, 0xe4, 0x16, 0x43, 0x5e, 0x66, 0x42,
-    0x8a, 0x0a, 0x0b, 0x6e, 0x2f, 0x36, 0xdc, 0xe1, 0x00, 0x64, 0x82, 0x90, 0x44, 0xb7, 0x75, 0xc8,
-];
 type Word = [u8; 32];
 
 struct Fixture {
@@ -67,6 +64,16 @@ fn phone(words: &Arc<Manager>) -> Fixture {
     let genesis = code_key(&state, b"WLS1");
     let owner = winterlock_admin::request::member(&genesis).unwrap();
     Fixture { state, genesis, safe: winterlock_admin::request::solo_safe(&owner), words: words.clone(), signer: genesis }
+}
+
+/// What the member stores for the own payment key of the words with this entropy: the ERC's
+/// default key, by the core's rule.
+fn words_key(entropy: &[u8]) -> Word {
+    let master = match entropy.try_into() {
+        Ok(long) => slip28::phrase_master(long),
+        Err(_) => slip28::phrase_master_12(entropy.try_into().unwrap()),
+    };
+    keccak256(&slip28::leansphincs160_key(&master.unwrap(), 0, 0).unwrap().public_key())
 }
 
 fn fixture() -> Fixture {
@@ -118,11 +125,7 @@ impl Fixture {
 
     /// Reserve and sign as the app does, and split the reply into its parts.
     fn approve(&mut self, request: &[u8], words: bool, fresh: u8) -> Vec<Vec<u8>> {
-        self.approve_with(request, words, fresh, None)
-    }
-
-    fn approve_with(&mut self, request: &[u8], words: bool, fresh: u8, next: Option<&Arc<Manager>>) -> Vec<Vec<u8>> {
-        parts(request, &self.reply(request, words, fresh, next))
+        parts(request, &self.reply(request, words, fresh, None))
     }
 
     fn reply(&mut self, request: &[u8], words: bool, fresh: u8, next: Option<&Arc<Manager>>) -> Vec<u8> {
@@ -136,7 +139,12 @@ impl Fixture {
 
     /// Approve, and cut the reply's body into parts of exactly these sizes.
     fn approve_cut(&mut self, request: &[u8], words: bool, fresh: u8, sizes: &[usize]) -> Vec<Vec<u8>> {
-        let reply = self.reply(request, words, fresh, None);
+        self.approve_cut_with(request, words, fresh, sizes, None)
+    }
+
+    fn approve_cut_with(&mut self, request: &[u8], words: bool, fresh: u8, sizes: &[usize], next: Option<&Arc<Manager>>) -> Vec<Vec<u8>> {
+        let reply = self.reply(request, words, fresh, next);
+        assert!(reply.len() <= winterlock_admin::request::MAX_BYTES, "the codes carry the reply");
         let mut body = &reply[37..];
         assert_eq!(body.len(), sizes.iter().sum::<usize>(), "the reply's size");
         sizes.iter().map(|n| { let (part, rest) = body.split_at(*n); body = rest; part.to_vec() }).collect()
@@ -151,7 +159,7 @@ impl Fixture {
         let sizes = [&[32, PROOF, PROOF_160][..], &[PROOF].repeat(flags.count_ones() as usize)].concat();
         let parts = self.approve_cut(request, true, fresh, &sizes);
         let material: Word = parts[0].as_slice().try_into().unwrap();
-        let statements = r.statements(Some(material)).unwrap();
+        let statements = r.statements(Some(material), None).unwrap();
         assert_eq!(statements.len(), parts.len() - 1);
         for (s, proof) in statements.iter().zip(&parts[1..]) {
             let good = if s.op == 2 { verify_proof(&material, &s.digest, proof) } else { verify(&self.signer, &s.digest, proof) };
@@ -178,7 +186,7 @@ impl Fixture {
         let parts = self.approve(request, true, fresh);
         let made: Word = parts[0].as_slice().try_into().unwrap();
         let r = Request::parse(request, Some(NOW)).unwrap();
-        let statements = r.statements(Some(made)).unwrap();
+        let statements = r.statements(Some(made), None).unwrap();
         assert_eq!(statements.len(), parts.len() - 1);
         for (s, proof) in statements.iter().zip(&parts[1..]) {
             let key = if s.op == 2 { made } else { self.signer };
@@ -269,14 +277,12 @@ fn a_shared_safe_and_a_replacement_get_their_own_keys() {
 #[test]
 fn refuses_other_words_wallets_and_damage() {
     let f = fixture();
-    assert!(wallet_unlocks(f.state.clone(), MANAGER.clone()).unwrap());
-    // 12 words made of the same bytes are another wallet.
-    assert!(!wallet_unlocks(f.state.clone(), OTHER.clone()).unwrap());
     assert!(Manager::new(vec![7; 24]).is_err());
     let grant = f.grant(DEVICE, f.safe, 0, false, NOW + 3600);
     let reserve = |state: &[u8], request: &[u8], words: &Arc<Manager>, fresh: Vec<u8>| {
         wallet_reserve(state.to_vec(), request.to_vec(), NOW, Some(words.clone()), fresh, None)
     };
+    // 12 words made of the same bytes are another wallet.
     assert!(reserve(&f.state, &grant, &OTHER, vec![1; 32]).is_err());
     assert!(reserve(&f.state, &grant, &MANAGER, vec![0; 32]).is_err());
     assert!(reserve(&f.state, &grant, &MANAGER, vec![]).is_err());
@@ -292,10 +298,76 @@ fn refuses_other_words_wallets_and_damage() {
         assert!(wallet_check(paired[..cut].to_vec()).is_err());
     }
     assert!(wallet_check([paired, vec![0]].concat()).is_err());
-    // The first format is still read: one manager, no guardian.
-    let first = [b"WLP1".as_slice(), &f.genesis, &[0; 16]].concat();
-    assert_eq!(code_key(&first, b"WLS1"), f.genesis);
-    assert!(wallet_unlocks(first, MANAGER.clone()).unwrap());
+    // A state of an earlier test version isn't damage. The phone says what it is.
+    for old in [b"WLP1", b"WLP2", b"WLP3"] {
+        let e = wallet_setup_code([old.as_slice(), &f.state[4..]].concat()).unwrap_err();
+        assert!(format!("{e:?}").contains("earlier test version"), "{e:?}");
+    }
+}
+
+/// The words make the manager by the path that the core records for new wallets, and it differs
+/// from the one of the earlier test versions.
+#[test]
+fn the_words_make_the_recorded_manager() {
+    use winterlock_core::derive::erc8499::Derivation;
+    for (words, long) in [(&*MANAGER, true), (&*OTHER, false)] {
+        let key = |d: Derivation| if long { d.phrase_key(&[7; 32]) } else { d.phrase_key_12(&[7; 16]) }.unwrap().public_key();
+        assert_eq!(phone(words).genesis, key(Derivation::Slip28));
+        assert_ne!(phone(words).genesis, key(Derivation::Evm));
+    }
+}
+
+/// The words' own payment key comes with the first key of this phone, in the same approval.
+#[test]
+fn the_words_get_a_payment_key() {
+    for (words, entropy) in [(&*MANAGER, vec![7; 32]), (&*OTHER, vec![7; 16])] {
+        let mut f = phone(words);
+        let plain = f.grant_of(L160, DEVICE, f.safe, 0, false, NOW + 3600);
+        let (body, deadline) = plain.split_at(plain.len() - 8);
+        let request = flagged([body, &[0; 48], deadline].concat(), 48, 4);
+        let shown = wallet_review(f.state.clone(), request.clone(), NOW).unwrap();
+        assert!(shown.needs_words && shown.own_payment_key && !shown.confirm_twice && shown.warnings.is_empty());
+        assert!(shown.lines.iter().any(|l| l.label == "Your recovery words"));
+
+        let once = f.reply(&request, true, 1, None);
+        let state = f.state.clone();
+        let parts = f.approve_cut(&request, true, 2, &[32, PROOF, PROOF_160, 32, PROOF, PROOF_160]);
+        assert_eq!(f.state, state, "a repeat makes no other key and records nothing");
+        assert_eq!(once[37..], parts.concat());
+        let (made, own): (Word, Word) = (parts[0].as_slice().try_into().unwrap(), parts[3].as_slice().try_into().unwrap());
+        assert_eq!(own, words_key(&entropy));
+        let r = Request::parse(&request, Some(NOW)).unwrap();
+        let statements = r.statements(Some(made), Some(own)).unwrap();
+        assert_eq!(statements.iter().map(|s| (s.by, s.op)).collect::<Vec<_>>(), [(By::Signer, 1), (By::Made, 2), (By::Signer, 1), (By::Words, 2)]);
+        for (s, proof) in statements.iter().zip([&parts[1], &parts[2], &parts[4], &parts[5]]) {
+            assert!(match s.by {
+                By::Signer => verify(&f.signer, &s.digest, proof),
+                By::Made => verify_proof(&made, &s.digest, proof),
+                By::Words => verify_proof(&own, &s.digest, proof),
+            });
+        }
+        // The phone's own key is the one that the request without the flag gives.
+        assert_eq!(f.pair_160(&plain, 3).0, made);
+
+        // By itself, for a network where it is missing: the same key, and the permission if asked.
+        for flags in [0, 2] {
+            let alone = f.manage(1, &[&[4, L160], &WORDS.to_be_bytes(), &[0; 48], &[flags], &[0; 32], &f.safe, &[8]], NOW + 3600);
+            let shown = wallet_review(f.state.clone(), alone.clone(), NOW).unwrap();
+            assert!(shown.needs_words && !shown.own_payment_key && shown.title.contains("recovery words' payment key"));
+            assert!(shown.lines.iter().all(|l| l.label != "Key" && l.label != "Check code"));
+            let sizes = [&[32, PROOF, PROOF_160][..], if flags == 2 { &[PROOF] } else { &[] }].concat();
+            let got = f.approve_cut(&alone, true, 0, &sizes);
+            assert_eq!(got[..3], parts[3..], "the same head and deadline give the same bytes");
+            let r = Request::parse(&alone, Some(NOW)).unwrap().statements(None, Some(own)).unwrap();
+            assert!(got.get(3).is_none_or(|proof| verify(&f.signer, &r[2].digest, proof)));
+            // Only this wallet's words make it.
+            assert!(wallet_reserve(f.state.clone(), alone.clone(), NOW, Some(THIRD.clone()), vec![], None).is_err());
+            assert!(wallet_sign(phone(words).state, alone, NOW, Some(words.clone()), None).is_err(), "nothing recorded");
+        }
+        // The phone never pays with it.
+        let vote = f.vote(0x10, WORDS, [2; 32], f.safe, &pay(1, 0));
+        assert!(wallet_review(f.state.clone(), vote, NOW).is_err());
+    }
 }
 
 #[test]
@@ -319,7 +391,7 @@ fn risky_management_is_confirmed_twice() {
         f.manage(1, &[&[1, 1], &DEVICE.to_be_bytes(), &head, &[0], &[6; 32], &f.safe, &[24]], NOW + 60),
         f.manage(4, &[&1u64.to_be_bytes(), &0u64.to_be_bytes()], NOW + 60),
         f.manage(2, &[&[3, 0]], NOW + 60),
-        f.manage(3, &[&WRITTEN, &[1]], NOW + 60),
+        f.manage(3, &[&WRITTEN, &[1], &WRITTEN, &f.safe], NOW + 60),
     ] {
         assert!(!review(other).own_payment_key);
     }
@@ -330,44 +402,51 @@ fn changes_the_words_one_network_at_a_time() {
     let mut f = fixture();
     let old = f.genesis;
     let new = phone(&OTHER).genesis;
-    let rotate = f.manage(3, &[&WRITTEN, &[1]], NOW + 3600);
+    let rotate = f.manage(3, &[&WRITTEN, &[1], &WRITTEN, &f.safe], NOW + 3600);
     let shown = wallet_review(f.state.clone(), rotate.clone(), NOW).unwrap();
     assert!(shown.needs_words && shown.confirm_twice && shown.words_note.is_empty());
-    assert_eq!(shown.next_words, NextWords::Make);
+    assert_eq!((shown.next_words, shown.chain), (NextWords::Make, CHAIN));
     let reserve = |state: &[u8], request: &[u8], words: &Arc<Manager>, next: Option<&Arc<Manager>>| {
         wallet_reserve(state.to_vec(), request.to_vec(), NOW, Some(words.clone()), vec![], next.cloned())
     };
     // New words are needed, and must be new. The phone can't make the original key type from words.
     assert!(reserve(&f.state, &rotate, &MANAGER, None).is_err());
     assert!(reserve(&f.state, &rotate, &MANAGER, Some(&MANAGER)).is_err());
-    assert!(wallet_review(f.state.clone(), f.manage(3, &[&WRITTEN, &[2]], NOW + 3600), NOW).is_err());
+    assert!(wallet_review(f.state.clone(), f.manage(3, &[&WRITTEN, &[2], &WRITTEN, &f.safe], NOW + 3600), NOW).is_err());
 
     let unchanged = f.state.clone();
-    let reply = f.approve_with(&rotate, true, 0, Some(&OTHER));
-    let statements = Request::parse(&rotate, Some(NOW)).unwrap().statements(Some(new)).unwrap();
-    assert_eq!((reply[0].as_slice(), statements[0].op, statements[1].op, reply.len()), (&new[..], 1, 2, 3));
+    let reply = f.approve_cut_with(&rotate, true, 0, &ROTATED, Some(&OTHER));
+    let words = words_key(&[7; 16]);
+    assert_eq!((reply[0].as_slice(), reply[3].as_slice()), (&new[..], &words[..]));
+    let r = Request::parse(&rotate, Some(NOW)).unwrap();
+    let statements = r.statements(Some(new), Some(words)).unwrap();
+    assert_eq!(statements.iter().map(|s| (s.by, s.op)).collect::<Vec<_>>(), [(By::Signer, 1), (By::Made, 2), (By::Made, 1), (By::Words, 2)]);
     assert!(verify(&old, &statements[0].digest, &reply[1]), "the old words grant");
     assert!(verify(&new, &statements[1].digest, &reply[2]), "the new words prove possession");
+    // The new words' own payment key replaces the old words' one. The new manager grants it.
+    assert!(verify(&new, &statements[2].digest, &reply[4]), "the new words grant their payment key");
+    assert!(verify_proof(&words, &statements[3].digest, &reply[5]), "it proves possession");
+    assert!(r.statements(Some(new), None).is_err() && r.statements(None, Some(words)).is_err());
     // The new key is stored before anything is signed with it.
     assert!(wallet_sign(unchanged, rotate.clone(), NOW, Some(MANAGER.clone()), Some(OTHER.clone())).is_err());
     assert!(wallet_sign(f.state.clone(), rotate.clone(), NOW, Some(MANAGER.clone()), Some(THIRD.clone())).is_err());
     // A lost reply: the same request again gives the same bytes and records nothing.
     let changed = f.state.clone();
-    assert_eq!(f.approve_with(&rotate, true, 0, Some(&OTHER)), reply);
+    assert_eq!(f.approve_cut_with(&rotate, true, 0, &ROTATED, Some(&OTHER)), reply);
     assert_eq!(f.state, changed);
 
     // The next network moves to the same new words. Other new words are refused.
-    let base = manage(3, BASE, &old, &old, &[&WRITTEN, &[1]], NOW + 3600);
+    let base = manage(3, BASE, &old, &old, &[&WRITTEN, &[1], &WRITTEN, &f.safe], NOW + 3600);
     let shown = wallet_review(f.state.clone(), base.clone(), NOW).unwrap();
     assert_eq!(shown.next_words, NextWords::Type);
     assert!(shown.words_note.contains("older words"), "{}", shown.words_note);
     assert!(reserve(&f.state, &base, &MANAGER, Some(&THIRD)).is_err());
     assert!(reserve(&f.state, &base, &OTHER, Some(&OTHER)).is_err(), "the request names the old words as signer");
-    assert_eq!(f.approve_with(&base, true, 0, Some(&OTHER))[0], new);
+    let on_base = f.approve_cut_with(&base, true, 0, &ROTATED, Some(&OTHER));
+    assert_eq!((&on_base[0][..], &on_base[3][..]), (&new[..], &words[..]), "the same keys on each network");
 
     // Both sets are this wallet's words, and each signs only where a request names its key.
-    assert!(wallet_unlocks(f.state.clone(), MANAGER.clone()).unwrap() && wallet_unlocks(f.state.clone(), OTHER.clone()).unwrap());
-    assert!(!wallet_unlocks(f.state.clone(), THIRD.clone()).unwrap());
+    assert!(MANAGER.signs(base.clone(), NOW) && !OTHER.signs(base.clone(), NOW) && !MANAGER.signs(vec![1; 9], NOW));
     assert_eq!(code_key(&f.state, b"WLS1"), old, "the wallet's address doesn't move");
     let by_old = f.grant(DEVICE, f.safe, 0, false, NOW + 3600);
     assert!(wallet_review(f.state.clone(), by_old.clone(), NOW).unwrap().words_note.contains("older words"));
@@ -378,10 +457,102 @@ fn changes_the_words_one_network_at_a_time() {
     assert!(reserve(&f.state, &by_new, &MANAGER, None).is_err());
     f.pair(&by_new, 1);
     // The newest words change again, to words the wallet never had.
-    let again = f.manage(3, &[&WRITTEN, &[1]], NOW + 3600);
+    let again = f.manage(3, &[&WRITTEN, &[1], &WRITTEN, &f.safe], NOW + 3600);
     assert_eq!(wallet_review(f.state.clone(), again.clone(), NOW).unwrap().next_words, NextWords::Make);
     assert!(reserve(&f.state, &again, &OTHER, Some(&MANAGER)).is_err());
-    assert_eq!(f.approve_with(&again, true, 0, Some(&THIRD))[0], phone(&THIRD).genesis);
+    assert_eq!(f.approve_cut_with(&again, true, 0, &ROTATED, Some(&THIRD))[0], phone(&THIRD).genesis);
+}
+
+/// A change of words signed on `chain` by the key of `words`, for the wallet whose first key is `genesis`.
+fn change(chain: u64, genesis: &Word, words: &Arc<Manager>) -> Vec<u8> {
+    let safe = winterlock_admin::request::solo_safe(&winterlock_admin::request::member(genesis).unwrap());
+    manage(3, chain, genesis, &phone(words).genesis, &[&WRITTEN, &[1], &WRITTEN, &safe], NOW + 3600)
+}
+
+/// Approve as the app does, and return the state afterwards and the next manager's key in the reply.
+fn changed(state: &[u8], request: &[u8], words: &Arc<Manager>, next: &Arc<Manager>) -> Result<(Vec<u8>, Word), String> {
+    let of = |e: winterlock_admin::InputError| e.to_string();
+    let state = wallet_reserve(state.to_vec(), request.to_vec(), NOW, Some(words.clone()), vec![], Some(next.clone())).map_err(of)?;
+    wallet_check(state.clone()).unwrap();
+    let reply = wallet_sign(state.clone(), request.to_vec(), NOW, Some(words.clone()), Some(next.clone())).map_err(of)?;
+    let signed = wallet_sign(state.clone(), request.to_vec(), NOW, Some(words.clone()), Some(next.clone())).unwrap();
+    assert_eq!(reply, signed);
+    let key: Word = reply[37..69].try_into().unwrap();
+    let r = Request::parse(request, Some(NOW)).unwrap();
+    let statements = r.statements(Some(key), Some(reply[37 + 32 + 2 * PROOF..][..32].try_into().unwrap())).unwrap();
+    assert!(verify(&phone(words).genesis, &statements[0].digest, &reply[69..69 + PROOF]), "the words that the network uses grant");
+    assert!(verify(&key, &statements[1].digest, &reply[69 + PROOF..69 + 2 * PROOF]), "the new words prove possession");
+    Ok((state, key))
+}
+
+/// The phone is lost after one network changed from MANAGER to OTHER. The others follow on a new
+/// phone, whichever of the two sets of words that one is set up with.
+#[test]
+fn a_new_phone_finishes_a_change_of_words() {
+    let (old, new) = (phone(&MANAGER).genesis, phone(&OTHER).genesis);
+    let request = change(BASE, &old, &MANAGER);
+    let review = |state: &[u8], request: &[u8]| wallet_review(state.to_vec(), request.to_vec(), NOW);
+
+    // With the newer words: the network's words are older, and the phone learns their key.
+    let fresh = phone(&OTHER).state;
+    let shown = review(&fresh, &request).unwrap();
+    assert_eq!(shown.next_words, NextWords::Type);
+    assert!(shown.words_note.contains("older words") && shown.confirm_twice && shown.warnings.len() == 2, "{:?}", shown.warnings);
+    assert!(wallet_sign(fresh.clone(), request.clone(), NOW, Some(MANAGER.clone()), Some(OTHER.clone())).is_err(), "nothing is signed unrecorded");
+    assert!(changed(&fresh, &request, &THIRD, &OTHER).is_err() && changed(&fresh, &request, &MANAGER, &THIRD).is_err());
+    let (state, key) = changed(&fresh, &request, &MANAGER, &OTHER).unwrap();
+    assert_eq!(key, new);
+    assert_eq!(changed(&state, &request, &MANAGER, &OTHER).unwrap(), (state.clone(), new), "a retry records nothing");
+    assert_eq!(code_key(&state, b"WLS1"), old, "it holds the wallet of the first words now");
+    assert_eq!(wallet_about(state.clone()).unwrap().key, wallet_about(phone(&OTHER).state).unwrap().key, "the newest words' key");
+    // The next change replaces the newer words.
+    assert_eq!(review(&state, &change(BASE, &old, &OTHER)).unwrap().next_words, NextWords::Make);
+
+    // With the older words: typed new words are taken instead of made ones.
+    let fresh = phone(&MANAGER).state;
+    assert_eq!(review(&fresh, &request).unwrap().next_words, NextWords::Make);
+    assert_eq!(changed(&fresh, &request, &MANAGER, &OTHER).unwrap().1, new);
+    // The network that already changed asks for a key by the newer words, which this phone doesn't
+    // know. It must not take those for older ones and bring the first words back.
+    for wrong in [change(CHAIN, &old, &OTHER), manage(4, CHAIN, &old, &new, &[&1u64.to_be_bytes(), &0u64.to_be_bytes()], NOW + 3600)] {
+        let error = review(&fresh, &wrong).err().unwrap().to_string();
+        assert!(error.contains("newer recovery words"), "{error}");
+        assert!(changed(&fresh, &wrong, &OTHER, &MANAGER).is_err());
+    }
+
+    // After two changes the phone can't tell which words are older, so it says what it relies on.
+    // Anything but the change has to wait for it.
+    let fresh = phone(&THIRD).state;
+    let second = change(BASE, &old, &OTHER);
+    let shown = review(&fresh, &second).unwrap();
+    let short = |state: Vec<u8>| {
+        let key = wallet_about(state).unwrap().key;
+        format!("{}...{}", &key[..10], &key[58..])
+    };
+    let (theirs, ours) = (short(phone(&OTHER).state), short(fresh.clone()));
+    let warned = |w: &String| w.contains(&format!("Base Sepolia uses the words with the key {theirs}. This phone was set up with the words with the key {ours}."));
+    assert!(shown.warnings.iter().any(warned), "{:?}", shown.warnings);
+    assert_eq!(changed(&fresh, &second, &OTHER, &THIRD).unwrap().1, phone(&THIRD).genesis);
+    let retire = manage(4, BASE, &old, &new, &[&1u64.to_be_bytes(), &0u64.to_be_bytes()], NOW + 3600);
+    assert!(review(&fresh, &retire).err().unwrap().to_string().contains("Finish the change"));
+}
+
+/// The paper with the new words is gone before every network has changed. Words that the app makes
+/// take their place. Typed words that the phone doesn't know are refused, as another wallet's.
+#[test]
+fn newer_words_take_the_place_of_lost_ones() {
+    let f = fixture();
+    let (state, _) = changed(&f.state, &change(CHAIN, &f.genesis, &MANAGER), &MANAGER, &OTHER).unwrap();
+    let request = change(BASE, &f.genesis, &MANAGER);
+    assert!(changed(&state, &request, &MANAGER, &THIRD).unwrap_err().contains("already made"));
+    let made = Manager::made(vec![8; 16]).unwrap();
+    let (state, key) = changed(&state, &request, &MANAGER, &made).unwrap();
+    assert_eq!(key, phone(&THIRD).genesis);
+    assert!(changed(&state, &request, &MANAGER, &Manager::made(vec![7; 16]).unwrap()).is_err(), "never back to older words");
+    // The network that has the lost words moves on to the newest too, if they are found.
+    let first = change(CHAIN, &f.genesis, &OTHER);
+    assert_eq!(wallet_review(state.clone(), first.clone(), NOW).unwrap().next_words, NextWords::Type);
+    assert_eq!(changed(&state, &first, &OTHER, &THIRD).unwrap().1, key);
 }
 
 #[test]
@@ -400,7 +571,7 @@ fn a_guardian_enrols_and_releases() {
         *state = wallet_reserve(state.clone(), request.to_vec(), NOW, None, vec![], None).unwrap();
         wallet_check(state.clone()).unwrap();
         let reply = parts(request, &wallet_sign(state.clone(), request.to_vec(), NOW, None, None).unwrap());
-        let statements = Request::parse(request, Some(NOW)).unwrap().statements(None).unwrap();
+        let statements = Request::parse(request, Some(NOW)).unwrap().statements(None, None).unwrap();
         assert_eq!((reply[0].len(), reply.len(), statements.len(), statements[0].op), (0, 2, 1, op));
         assert!(verify(&key, &statements[0].digest, &reply[1]));
         shown.warnings.len()
@@ -437,7 +608,6 @@ fn a_guardian_enrols_and_releases() {
     assert!(refused(&state, manage(7, CHAIN, &ward.genesis, &key, &[&WRITTEN, &2u64.to_be_bytes(), &[1], &key], NOW + 3600)));
     assert!(wallet_review(ward.state.clone(), enrol(CHAIN, &ward.genesis, &key), NOW).is_err());
     assert!(wallet_review(ward.state.clone(), release(CHAIN, &ward.genesis, &ward.genesis, &successor), NOW).is_err());
-    assert!(!wallet_unlocks(state, MANAGER.clone()).unwrap());
 }
 
 #[test]
@@ -455,7 +625,7 @@ fn an_unused_phone_takes_over_a_wallet() {
     assert!(wallet_reserve(new.state.clone(), request.clone(), NOW, Some(MANAGER.clone()), vec![], None).is_err());
     assert!(wallet_sign(new.state.clone(), request.clone(), NOW, Some(OTHER.clone()), None).is_err());
     let reply = new.approve(&request, true, 0);
-    let statements = Request::parse(&request, Some(NOW)).unwrap().statements(None).unwrap();
+    let statements = Request::parse(&request, Some(NOW)).unwrap().statements(None, None).unwrap();
     assert_eq!((reply[0].len(), reply.len(), statements[0].op), (0, 2, 5));
     assert!(verify(&key, &statements[0].digest, &reply[1]));
 
@@ -493,7 +663,7 @@ fn a_160_key_pairs_pays_and_counts() {
     let review = wallet_review(f.state.clone(), grant.clone(), NOW).unwrap();
     assert!(review.needs_words && review.own_payment_key && !review.confirm_twice);
     let (key, stamp) = f.pair_160(&grant, 1);
-    assert_eq!(&f.state[..4], b"WLP3");
+    assert_eq!(&f.state[..4], b"WLP4");
     // The key is the core's own key of a device for these 32 random bytes (slip28.rs): the bytes
     // are the entropy of 24 words of the key's own, and the key is their default key.
     assert_eq!(key, keccak256(&slip28::leansphincs160_device_key(&[1; 32]).unwrap().public_key()));
@@ -575,7 +745,7 @@ fn only_payment_keys_take_the_160_type() {
     let mut by = f.grant(DEVICE, f.safe, 0, false, NOW + 60);
     by[profile_at] = L160;
     refused(by, "only for payment keys");
-    refused(f.manage(3, &[&WRITTEN, &[L160]], NOW + 60), "only for payment keys");
+    refused(f.manage(3, &[&WRITTEN, &[L160], &WRITTEN, &f.safe], NOW + 60), "only for payment keys");
     refused(f.manage(1, &[&[2, L160], &GUARDIAN.to_be_bytes(), &head, &[0], &[6; 32], &[0; 20], &[32]], NOW + 60), "only for payment keys");
     assert!(review(f.manage(1, &[&[2, 1], &GUARDIAN.to_be_bytes(), &head, &[0], &[6; 32], &[0; 20], &[32]], NOW + 60)).is_ok());
     for kind in [5, 6, 7] {
@@ -642,7 +812,7 @@ fn a_payment_key_of_another_device() {
     // The key, the grant and the permission for its type. No possession: that is the other device's.
     let parts = f.approve_cut(&own, true, 0, &[32, PROOF, PROOF]);
     assert_eq!(parts[0], made);
-    let statements = Request::parse(&own, Some(NOW)).unwrap().statements(None).unwrap();
+    let statements = Request::parse(&own, Some(NOW)).unwrap().statements(None, None).unwrap();
     for (s, proof) in statements.iter().zip(&parts[1..]) {
         assert!(verify(&f.signer, &s.digest, proof), "op {}", s.op);
     }
@@ -654,11 +824,11 @@ fn a_payment_key_of_another_device() {
     // The other device's request names the statement that the grant signs, with the same deadline.
     let enrol = f.manage(9, &[&[L160], &DEVICE.to_be_bytes(), &[0; 48], &f.safe, &[24]], NOW + 3600);
     let r = Request::parse(&enrol, None).unwrap();
-    let possession = r.statements(Some(made)).unwrap();
+    let possession = r.statements(Some(made), None).unwrap();
     assert_eq!((possession.len(), possession[0].op), (1, 2));
     assert_eq!(possession[0].body, statements[0].body);
     assert_eq!(r.registration(made).unwrap(), Request::parse(&own, Some(NOW)).unwrap().registration(made).unwrap());
-    assert!(r.statements(None).is_err());
+    assert!(r.statements(None, None).is_err());
     // This phone has the words, and a guardian's has another role. Neither answers it.
     let refused = |state: &[u8], why: &str| {
         let before = wallet_review(state.to_vec(), enrol.clone(), NOW);
@@ -671,9 +841,9 @@ fn a_payment_key_of_another_device() {
     refused(&guardian_create(vec![5; 32]).unwrap(), "guardian");
 }
 
-/// The same grant with other flags.
-fn flagged(mut grant: Vec<u8>, flags: u8) -> Vec<u8> {
-    let at = grant.len() - FLAGS_FROM_END;
+/// The same grant with other flags. `more`: the bytes that follow the rights.
+fn flagged(mut grant: Vec<u8>, more: usize, flags: u8) -> Vec<u8> {
+    let at = grant.len() - FLAGS_FROM_END - more;
     grant[at] = flags;
     grant
 }
@@ -682,7 +852,7 @@ fn flagged(mut grant: Vec<u8>, flags: u8) -> Vec<u8> {
 fn one_request_allows_the_160_type_and_pairs_a_key() {
     let mut f = fixture();
     let plain = f.grant_of(L160, DEVICE, f.safe, 0, false, NOW + 3600);
-    let allowing = flagged(plain.clone(), 2);
+    let allowing = flagged(plain.clone(), 0, 2);
     let also = |f: &Fixture, request: &[u8]| {
         let review = wallet_review(f.state.clone(), request.to_vec(), NOW).unwrap();
         let line = review.lines.iter().find(|l| l.label == "Also allows").map(|l| l.value.clone());
@@ -697,14 +867,14 @@ fn one_request_allows_the_160_type_and_pairs_a_key() {
     // The reply ends with the manager's proof of what kind 02 signs to allow the type, under the
     // grant's deadline. pair_160 checks each proof against its statement.
     let ops = |request: &[u8], key: Option<Word>| -> Vec<u8> {
-        Request::parse(request, Some(NOW)).unwrap().statements(key).unwrap().iter().map(|s| s.op).collect()
+        Request::parse(request, Some(NOW)).unwrap().statements(key, None).unwrap().iter().map(|s| s.op).collect()
     };
     let (key, stamp) = f.pair_160(&allowing, 1);
     assert_eq!(ops(&allowing, Some(key)), [1, 2, 0]);
-    let last = Request::parse(&allowing, Some(NOW)).unwrap().statements(Some(key)).unwrap().pop().unwrap();
-    let alone = Request::parse(&f.manage(2, &[&[L160, 1]], NOW + 3600), Some(NOW)).unwrap().statements(None).unwrap();
+    let last = Request::parse(&allowing, Some(NOW)).unwrap().statements(Some(key), None).unwrap().pop().unwrap();
+    let alone = Request::parse(&f.manage(2, &[&[L160, 1]], NOW + 3600), Some(NOW)).unwrap().statements(None, None).unwrap();
     assert_eq!((last.op, last.digest, &last.body), (0, alone[0].digest, &alone[0].body));
-    let later = Request::parse(&f.manage(2, &[&[L160, 1]], NOW + 3599), Some(NOW)).unwrap().statements(None).unwrap();
+    let later = Request::parse(&f.manage(2, &[&[L160, 1]], NOW + 3599), Some(NOW)).unwrap().statements(None, None).unwrap();
     assert_ne!(last.digest, later[0].digest, "the grant's deadline is the permission's");
 
     // The key's place doesn't depend on the flag. Where the type is allowed already, the plain
@@ -716,13 +886,13 @@ fn one_request_allows_the_160_type_and_pairs_a_key() {
 
     // A replacement that retires the earlier keys and allows the type: grant, possession,
     // retirement, permission.
-    let replace = flagged(f.grant_of(L160, DEVICE, f.safe, 3, true, NOW + 3600), 3);
+    let replace = flagged(f.grant_of(L160, DEVICE, f.safe, 3, true, NOW + 3600), 0, 3);
     let (second, _) = f.pair_160(&replace, 4);
     assert_ne!(second, key);
     assert_eq!(ops(&replace, Some(second)), [1, 2, 3, 0]);
-    assert_eq!(f.pair_160(&flagged(replace.clone(), 1), 5).0, second);
+    assert_eq!(f.pair_160(&flagged(replace.clone(), 0, 1), 5).0, second);
     // A key for a shared Safe.
-    let shared = flagged(f.grant_of(L160, TEAM, SHARED, 0, false, NOW + 3600), 2);
+    let shared = flagged(f.grant_of(L160, TEAM, SHARED, 0, false, NOW + 3600), 0, 2);
     let (review, line) = also(&f, &shared);
     assert!(!review.own_payment_key && line.is_some());
     f.pair_160(&shared, 6);
@@ -733,7 +903,7 @@ fn one_request_allows_the_160_type_and_pairs_a_key() {
     assert!(review.confirm_twice && !review.own_payment_key && line.is_some());
     let parts = f.approve_cut(&computer, true, 0, &[32, PROOF, PROOF]);
     assert_eq!(parts[0], [6; 32]);
-    let statements = Request::parse(&computer, Some(NOW)).unwrap().statements(None).unwrap();
+    let statements = Request::parse(&computer, Some(NOW)).unwrap().statements(None, None).unwrap();
     assert_eq!(statements.iter().map(|s| s.op).collect::<Vec<_>>(), [1, 0]);
     for (s, proof) in statements.iter().zip(&parts[1..]) {
         assert!(verify(&f.signer, &s.digest, proof), "op {}", s.op);
@@ -744,43 +914,12 @@ fn one_request_allows_the_160_type_and_pairs_a_key() {
         let Err(e) = wallet_review(f.state.clone(), request, NOW) else { panic!("not refused: {why}") };
         assert!(format!("{e:?}").contains(why), "{e:?}");
     };
-    refused(flagged(f.grant(DEVICE, f.safe, 0, false, NOW + 3600), 2), "always allowed");
-    refused(flagged(f.grant(DEVICE, f.safe, 3, true, NOW + 3600), 3), "always allowed");
+    refused(flagged(f.grant(DEVICE, f.safe, 0, false, NOW + 3600), 0, 2), "always allowed");
+    refused(flagged(f.grant(DEVICE, f.safe, 3, true, NOW + 3600), 0, 3), "always allowed");
     refused(f.manage(1, &[&[2, 1], &GUARDIAN.to_be_bytes(), &[0; 48], &[2], &[6; 32], &[0; 20], &[32]], NOW + 3600), "guardian");
     for flags in [4, 5, 8, 0x82, 0xff] {
-        refused(flagged(plain.clone(), flags), "complete");
+        refused(flagged(plain.clone(), 0, flags), "complete");
     }
-}
-
-#[test]
-fn the_format_before_key_types_is_still_read() {
-    let mut f = fixture();
-    let (key, stamp) = f.pair(&f.grant(DEVICE, f.safe, 0, false, NOW + 3600), 1);
-    // As the app wrote it before a stored key named its type.
-    let at = f.state.windows(32).position(|w| w == key).unwrap() - 1;
-    assert_eq!(f.state[at], 1);
-    let old = [b"WLP2".as_slice(), &f.state[4..at], &f.state[at + 1..]].concat();
-    // The bytes that the version before made for this pairing, by their hash.
-    assert_eq!(keccak256(&old), SECOND_FORMAT);
-    wallet_check(old.clone()).unwrap();
-    assert!(wallet_unlocks(old.clone(), MANAGER.clone()).unwrap());
-    assert_eq!(code_key(&old, b"WLS1"), f.genesis);
-    // It pays with the key it holds, and what it writes next is today's format.
-    let payment = f.vote(0x10, DEVICE, stamp, f.safe, &pay(5, 7));
-    let next = wallet_reserve(old.clone(), payment.clone(), NOW, None, vec![], None).unwrap();
-    assert_eq!(next, wallet_reserve(f.state.clone(), payment.clone(), NOW, None, vec![], None).unwrap());
-    let digest = Request::parse(&payment, Some(NOW)).unwrap().vote_digest().unwrap().1;
-    assert!(verify(&key, &digest, &wallet_sign(next, payment, NOW, None, None).unwrap()[37..]));
-    // A new key of the 160 type joins the old one.
-    f.state = old;
-    let (new, _) = f.pair_160(&f.grant_of(L160, TEAM, SHARED, 0, false, NOW + 3600), 2);
-    assert_ne!(new, key);
-    // A type the phone doesn't store is damage, and so is the old mark on the new layout.
-    let mut other = f.state.clone();
-    let at = other.windows(32).position(|w| w == key).unwrap() - 1;
-    other[at] = 2;
-    assert!(wallet_check(other).is_err());
-    assert!(wallet_check([b"WLP2".as_slice(), &f.state[4..]].concat()).is_err());
 }
 
 /// Another device's key for the wallet's own Safe, at the first row of its own block.
@@ -834,7 +973,7 @@ fn one_device_is_removed() {
     assert_eq!(shown[1..], [1, 2, 3].map(|i| ("Key for a shared Safe", words(&keys[i].1))));
     // One proof by the words' key for each row, and nothing else. The reply isn't the largest one.
     let proofs = f.approve_cut(&request, true, 0, &[PROOF; 4]);
-    let statements = Request::parse(&request, Some(NOW)).unwrap().statements(None).unwrap();
+    let statements = Request::parse(&request, Some(NOW)).unwrap().statements(None, None).unwrap();
     assert_eq!(statements.len(), 4);
     for (s, proof) in statements.iter().zip(&proofs) {
         assert!(s.op == 1 && verify(&f.signer, &s.digest, proof));

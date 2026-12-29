@@ -39,8 +39,9 @@ export class PhoneAsk {
   private answer: AdminWasm.Answer
   private reply?: Uint8Array
 
-  /** `another`: a different transaction at this nonce was shown before, so the phone may warn. */
-  constructor(private wasm: Pick<typeof AdminWasm, 'RequestCode' | 'Answer'>, private core: Core, readonly request: SignerRequest, readonly another = false) {
+  /** `another`: a different transaction at this nonce was shown before, so the phone may warn.
+   * `note`: what else the phone may ask about, beside the code. */
+  constructor(private wasm: Pick<typeof AdminWasm, 'RequestCode' | 'Answer'>, private core: Core, readonly request: SignerRequest, readonly another = false, readonly note?: string) {
     this.code = new wasm.RequestCode(hexToBytes(request.bytes))
     this.answer = new wasm.Answer()
   }
@@ -87,14 +88,14 @@ export class PhoneAsk {
 }
 
 /** Ask the phone. The wallet must be unlocked before and after. `payment`: a transaction's Safe and
- * nonce, and whether it `cancels` one that was signed already. */
-export async function askPhone(env: { db: IDBDatabase; core: Core }, request: SignerRequest, payment?: { at: string; cancels: boolean }): Promise<SignerReply> {
+ * nonce, and whether it `cancels` one that was signed already. `note`: shown beside the code. */
+export async function askPhone(env: { db: IDBDatabase; core: Core }, request: SignerRequest, payment?: { at: string; cancels: boolean }, note?: string): Promise<SignerReply> {
   assertUnlocked(env.db)
   const exchange = exchanges.get(env.db)
   if (!exchange) throw new Refused('Open and unlock the wallet to scan the phone’s reply.')
   const seen = new Set(payment && shown.get(env.db)?.get(payment.at))
   const another = !!payment?.cancels || [...seen].some(hash => hash !== request.hash)
-  const ask = new PhoneAsk(await adminWasm(), env.core, request, another)
+  const ask = new PhoneAsk(await adminWasm(), env.core, request, another, note)
   try {
     assertUnlocked(env.db)
     const reply = await navigator.locks.request(ASKING, () => {

@@ -7,19 +7,19 @@ import {
 } from 'viem'
 import manifest from '../../../contracts/flat-owner.json'
 import { MULTICALL3 } from './chains'
-import { NO_KEY, flatBootstrap, headAfter } from './flat-bootstrap'
+import { type Key as RowKey, NO_KEY, headAfter } from './flat-bootstrap'
 import { FLAT_DEADLINE_WINDOW, blockTime } from './flat-deadline'
 import { LEAN160_ID } from './flat-lean160'
 import {
-  BLOCK_ROWS, DEVICE_BLOCKS, type Env, FLAT_VAULT_LOCK, type Local, NO_WORDS, NotShownError, OWNER_ABI, addresses, blockRow, checkedMember, context, editBody, readMember,
-  registrationBlocks, stored, whenShown,
+  type WordsPublic, BLOCK_ROWS, DEVICE_BLOCKS, type Env, FLAT_VAULT_LOCK, type Local, NO_WORDS, NotShownError, OWNER_ABI, RIGHTS, TEAM_RIGHTS, WORDS_ROW, addresses, blockRow, checkedMember, context, deviceRow, editBody, openManager,
+  readMember, registrationBlocks, stored, whenShown,
 } from './flat-owner'
 import { PHONE_STEP } from './flat-phone'
-import { flatRelayUrl, heldRefusal, removeFlat } from './flat-relay'
+import { ASKS_AGAIN, flatRelayUrl, heldRefusal, removeFlat } from './flat-relay'
 import { type Core, Refused, recordStatelessThen } from './keylog'
 import { assertUnlocked } from './sealed'
 import { askPhone } from './signer-exchange'
-import { MAX_REMOVED, type PaymentType, signerRequest, signerStatements } from './signer-request'
+import { GUARDIAN_ROW, MAX_REMOVED, type PaymentType, signerRequest, signerStatements } from './signer-request'
 
 export interface DeviceKey {
   row: bigint
@@ -28,9 +28,12 @@ export interface DeviceKey {
   material: Hex
   /** missing for a one-time tree, or a type this wallet doesn't know */
   type?: PaymentType
+  tree?: true
   /** the one Safe it signs for; the zero address: any */
   safe: Address
   rights: number
+  /** The manager ended its type for good, which leaves the row as it was: nothing accepts this key. */
+  ended?: true
 }
 
 export interface PayingDevice {
@@ -42,6 +45,21 @@ export interface PayingDevice {
 const TYPES: Record<string, PaymentType | undefined> = {
   [manifest.profiles.leanSphincsF.id]: 'leanSphincsF',
   [LEAN160_ID]: 'leanSphincs160',
+}
+
+/** The keys in these rows of `owner`, without the empty ones. A row says nothing about whether its
+ * key's type is still allowed, so that is read too, at the same block. */
+export async function keysAt({ client }: Pick<Local, 'client'>, owner: Address, blockNumber: bigint, rows: readonly { row: bigint; found: { key: RowKey; stamp: Hex } }[]): Promise<DeviceKey[]> {
+  const live = rows.filter(({ found }) => found.stamp !== zeroHash)
+  const profiles = [...new Set(live.map(({ found }) => found.key.profile))]
+  const active = await Promise.all(profiles.map(id => client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'active', args: [id], blockNumber })))
+  return live.map(({ row, found: { key, stamp } }) => {
+    const type = key.height === 0 ? TYPES[key.profile] : undefined
+    return {
+      row, stamp, material: key.material, ...(type ? { type } : {}), ...(key.profile === manifest.profiles.d6.id && key.height === 2 ? { tree: true as const } : {}), safe: key.scope, rights: key.rights,
+      ...(active[profiles.indexOf(key.profile)] ? {} : { ended: true as const }),
+    }
+  })
 }
 
 /** How one eth_call reads many rows: through Multicall3 on the test networks, 256 at a time (about
@@ -59,24 +77,81 @@ export async function readDevices({ client, testnet }: Pick<Local, 'client' | 't
     const block = Math.floor(n / BLOCK_ROWS)
     return { block, row: blockRow(block) + BigInt(n % BLOCK_ROWS) }
   })
+  const at = blockNumber ?? await client.getBlockNumber()
   const rows = await client.multicall({
     contracts: places.map(({ row }) => ({ address: owner, abi: OWNER_ABI, functionName: 'rowAt' as const, args: [row] as const })),
-    allowFailure: false, blockNumber: blockNumber ?? await client.getBlockNumber(), ...batchOf(testnet),
+    allowFailure: false, blockNumber: at, ...batchOf(testnet),
   })
   const devices: PayingDevice[] = []
-  rows.forEach(({ key, stamp }, n) => {
-    if (stamp === zeroHash) return
-    const { block, row } = places[n]
+  for (const key of await keysAt({ client }, owner, at, rows.map((found, n) => ({ row: places[n].row, found })))) {
+    const { block } = places.find(({ row }) => row === key.row)!
     if (devices.at(-1)?.block !== block) devices.push({ block, keys: [] })
-    const type = key.height === 0 ? TYPES[key.profile] : undefined
-    devices.at(-1)!.keys.push({ row, stamp, material: key.material, ...(type ? { type } : {}), safe: key.scope, rights: key.rights })
-  })
+    devices.at(-1)!.keys.push(key)
+  }
   return devices
+}
+
+/** What else has a key in a wallet, beside its words and its devices. */
+export interface OtherKeys {
+  /** someone who can reset it */
+  guardian: boolean
+  /** how many live keys this wallet didn't set up: in none of its places, or of another kind there */
+  unknown: number
+  /** The words that manage it are neither its first ones nor those this browser last knew. */
+  changed?: true
+}
+
+/** Whether a wallet with the Safe `own` sets up a key like this one in its row. Who has a manager's
+ * key can also put another there, for example one that may manage, and the count stays as it was. */
+export function setUpHere({ row, type, tree, safe, rights }: DeviceKey, own: Address): boolean {
+  const any = safe === zeroAddress
+  const mine = isAddressEqual(safe, own)
+  if (row === 0n) return type === 'leanSphincsF' && any && rights === 3
+  if (row === GUARDIAN_ROW) return any && rights === 32
+  if (row === WORDS_ROW) return type === 'leanSphincs160' && mine && rights === TEAM_RIGHTS
+  const at = deviceRow(row)?.at
+  if (at === 0) return !!type && mine && rights === RIGHTS
+  if (at === 1) return !!tree && mine && rights === TEAM_RIGHTS
+  return at !== undefined && !!type && !any && !mine && rights === TEAM_RIGHTS
+}
+
+/** How many live keys of `owner` this wallet didn't set up. `known`: every key in its places, read at
+ * the same block. The contract counts its live rows, but can't list them: a higher count means a key
+ * somewhere else. An equal one says only that there is none. */
+export async function unknownKeys({ client }: Pick<Local, 'client'>, owner: Address, safe: Address, blockNumber: bigint, known: DeviceKey[]): Promise<number> {
+  const count = Number(await client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'rowCount', blockNumber }))
+  return Math.max(0, count - known.length) + known.filter(key => !setUpHere(key, safe)).length
+}
+
+/** The places of the keys that aren't a device's: the manager's, a guardian's and the words' own. */
+export const SINGLE_ROWS = [0n, GUARDIAN_ROW, WORDS_ROW]
+export async function singleKeys(local: Pick<Local, 'client'>, owner: Address, blockNumber: bigint): Promise<DeviceKey[]> {
+  const rows = await Promise.all(SINGLE_ROWS.map(async row => ({
+    row, found: await local.client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'rowAt', args: [row], blockNumber }),
+  })))
+  return keysAt(local, owner, blockNumber, rows)
+}
+
+/** The other keys of `owner`, whose `devices` were read at the same block. `first`: its first
+ * manager's key; `words`: the keys of its words as this browser last knew them. */
+export async function otherKeys(local: Pick<Local, 'client'>, owner: Address, safe: Address, blockNumber: bigint, devices: PayingDevice[],
+  first?: Hex, words?: WordsPublic): Promise<OtherKeys> {
+  const single = await singleKeys(local, owner, blockNumber)
+  const at = (row: bigint) => single.find(k => k.row === row)
+  const manager = at(0n)?.material
+  const payment = at(WORDS_ROW)
+  // Both change together, so another payment key beside the same manager isn't the words'.
+  const swapped = !!words && manager === words.manager && !!payment && setUpHere(payment, safe) && !payment.ended && payment.material !== words.payment
+  return {
+    guardian: !!at(GUARDIAN_ROW),
+    unknown: await unknownKeys(local, owner, safe, blockNumber, [...single, ...devices.flatMap(d => d.keys)]) + Number(swapped),
+    ...(words && manager !== words.manager && manager !== first ? { changed: true as const } : {}),
+  }
 }
 
 /** Whether the device can pay from `safe`. */
 export const paysFrom = (device: PayingDevice, safe: Address) =>
-  device.keys.some(k => (k.rights & 8) !== 0 && (k.safe === zeroAddress || isAddressEqual(k.safe, safe)))
+  device.keys.some(k => !k.ended && (k.rights & 8) !== 0 && (k.safe === zeroAddress || isAddressEqual(k.safe, safe)))
 
 /** The block a new device takes: the first with no live row. A block that still has one belongs to a
  * device whose removal isn't finished. Undefined once all are taken. */
@@ -105,6 +180,7 @@ export interface WalletDevices {
   joined?: true
   /** this browser's or this phone's first */
   devices: ListedDevice[]
+  others: OtherKeys
 }
 
 /** The payment keys this record holds, or knows its phone holds. */
@@ -116,10 +192,11 @@ export async function walletDevices(env: Env, local: Local): Promise<WalletDevic
   if (k.enrolling) throw new Error('Confirm the wallet setup first.')
   if (k.chain !== local.chain) throw new Error('This test profile belongs to a different local chain.')
   const { owner, safe } = await addresses(local, k.manager)
-  const { devices, block } = await whenShown(local, async () => {
+  const { devices, others, block } = await whenShown(local, async () => {
     const block = await local.client.getBlockNumber()
     await checkedMember(local, owner, k.manager, block)
-    return { block, devices: await readDevices(local, owner, block) }
+    const devices = await readDevices(local, owner, block)
+    return { block, devices, others: await otherKeys(local, owner, safe, block, devices, k.manager, 'joined' in k ? undefined : k.words) }
   })
   const blocks = await registrationBlocks(env.db, local, k, owner, block)
   const own = ownKeys(k)
@@ -137,6 +214,7 @@ export async function walletDevices(env: Env, local: Local): Promise<WalletDevic
   return {
     chain: local.chain, safe, ...(k.holder ? { holder: k.holder } : {}), ...('joined' in k ? { joined: true as const } : {}),
     devices: listed.sort((a, b) => Number(b.mine) - Number(a.mine) || a.block - b.block),
+    others,
   }
 }
 
@@ -169,8 +247,10 @@ export function removeDevice(env: Env, manager: Core, local: Local, reviewed: Pa
     const known = new Set(reviewed.keys.map(key => key.stamp))
     // the block the last removal landed in: nothing is read below it
     let landed = 0n
+    // the manager key that is open: more than four keys take it once
+    let opened: Hex | undefined
     for (;;) {
-      const { block, member, plan, keys } = await whenShown(local, async () => {
+      const { block, member, root, keys } = await whenShown(local, async () => {
         const latest = await client.getBlockNumber()
         const block = latest > landed ? latest : landed
         const [read, devices] = await Promise.all([readMember(local, owner, k.manager, block), readDevices(local, owner, block)])
@@ -183,14 +263,13 @@ export function removeDevice(env: Env, manager: Core, local: Local, reviewed: Pa
       const [head, time] = await Promise.all([
         client.readContract({ ...member, functionName: 'head', args: [1n] }), blockTime(client, block),
       ])
-      const at = [chain, owner, head.digest, head.epoch, head.writes, ...part.map(key => key.row)].join(':')
+      const at = [chain, owner, root.stamp, head.digest, head.epoch, head.writes, ...part.map(key => key.row)].join(':')
       // A refusal whose Retry-After hasn't passed refuses again before any key signs.
       if (relayer && testnet) heldRefusal('/flat/remove', true, chain)
       let signed = signedRemovals.get(db)
       if (signed?.at !== at || signed.deadline < time + REMOVAL_LEFT) {
         const deadline = time + FLAT_DEADLINE_WINDOW
-        const profile = manifest.profiles.leanSphincsF.id as Hex
-        const { stamp } = flatBootstrap(chain, owner, profile, k.manager)
+        const { plan, stamp } = root
         const ctx = context(chain, owner, plan, 0n, stamp)
         let on = head
         const intents = part.map(({ row }) => {
@@ -204,7 +283,7 @@ export function removeDevice(env: Env, manager: Core, local: Local, reviewed: Pa
         const proofs: Hex[] = []
         if (k.holder === 'phone') {
           const request = signerRequest({
-            kind: 'remove', chain, genesis: k.manager, plan, stamp, signer: { profile: 'leanSphincsF', material: k.manager }, deadline, head,
+            kind: 'remove', chain, genesis: k.manager, plan, stamp, signer: { profile: 'leanSphincsF', material: root.manager }, deadline, head,
             keys: part.map(({ row, material }) => ({ row, material })),
           })
           const statements = await signerStatements(core, request)
@@ -214,11 +293,10 @@ export function removeDevice(env: Env, manager: Core, local: Local, reviewed: Pa
           proofs.push(...(await askPhone(env, request)).proofs.map(p => p.proof))
         } else {
           step('Signing the removal')
-          await manager.call('openFlatManager', {
-            seed: hexToBytes(k.managerSeed), derivation: k.managerDerivation, expected: hexToBytes(k.manager),
-          })
+          if (opened !== root.manager) await openManager(db, manager, k, root)
+          opened = root.manager
           for (const [i, intent] of intents.entries()) proofs.push(bytesToHex(await recordStatelessThen(
-            db, core, { kind: 'flat', signer: 'member', publicKey: k.manager }, digests[i],
+            db, core, { kind: 'flat', signer: 'member', publicKey: root.manager }, digests[i],
             { kind: 'flat-remove', chain, detail: safe },
             records => manager.call<Uint8Array>('flatSignGrant', { ...intent, records }),
           )))
@@ -232,7 +310,7 @@ export function removeDevice(env: Env, manager: Core, local: Local, reviewed: Pa
       if (relayer) {
         const hash = await removeFlat(relayer, {
           chainId: chain, owner, manager: k.manager, rows: part.map(key => String(key.row)), deadline: String(deadline), proofs,
-        })
+        }, () => step(ASKS_AGAIN))
         if (hash) {
           // A public RPC can trail the relayer's node by a block or two.
           const receipt = testnet

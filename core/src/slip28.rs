@@ -13,7 +13,15 @@
 //!
 //!   default key  m / "SLIP-0028" / "60" / account / "default" / "leanSPHINCS:160-v1" / key index / "seed"
 //!                32 bytes: the seed of a leanSPHINCS:160-v1 key of the standard profile
+//!
+//!   first key    m / "SLIP-0028" / "60" / account / "winterlock.eth/safe-v1"
+//!                  / "winterlock.eth/leanSPHINCS-f-keccak/b13" / key index / "seed"
+//!                32 bytes: the seed of the leanSPHINCS-f key that a member is created with
 //! ```
+//!
+//! A wallet's words give both. The first key fixes the addresses of the member and of its Safe, so
+//! its account type has a label of its own. The default key builds no address: the wallet registers
+//! it as a payment key, and any wallet that follows the ERC can derive it and look for it.
 //!
 //! This is another derivation than [`crate::hbkd`] and [`crate::derive::erc8499`]. Those follow
 //! the ERC's earlier drafts (HKDF-SHA512, "HBKD/v1"), and the phone and the extension use them.
@@ -59,7 +67,7 @@
 use hmac::{Hmac, Mac};
 use sha2::Sha512;
 
-use crate::{Error, hbkd, leansphincs160, phrase};
+use crate::{Error, derive::STATELESS_F_B, hbkd, leansphincs_f, leansphincs160, phrase};
 
 type HmacSha512 = Hmac<Sha512>;
 
@@ -76,8 +84,17 @@ pub const COIN_TYPE: u32 = 60;
 pub const DEFAULT: &str = "default";
 /// The scheme label of a leanSPHINCS:160-v1 key of the standard profile (b = 10).
 pub const LEANSPHINCS_160: &str = "leanSPHINCS:160-v1";
-/// The one input label of [`LEANSPHINCS_160`]: its value is the 32-byte seed of key generation.
+/// The one input label of [`LEANSPHINCS_160`] and of [`LEANSPHINCS_F`]: its value is the 32-byte
+/// seed of key generation.
 pub const SEED: &str = "seed";
+/// The account type of a Winterlock wallet: a FlatMember created with key 0 of [`LEANSPHINCS_F`],
+/// and the Safe whose one owner is that member. Both addresses follow from contracts/flat-owner.json
+/// and app/src/lib/solo.ts. The ERC asks for a new label if the same key ever gives another address
+/// on a chain, so a new member contract for real users needs one.
+pub const ACCOUNT_TYPE: &str = "winterlock.eth/safe-v1";
+/// The custom scheme label of a leanSPHINCS-f key over Keccak-256 with a kept subtree of height 13:
+/// the string of the earlier drafts' key type.
+pub const LEANSPHINCS_F: &str = crate::derive::erc8499::KEY_TYPE_F;
 
 /// A SLIP-0021 node. Its first 32 bytes derive its children and stay inside; its last 32 bytes
 /// are its key.
@@ -223,6 +240,22 @@ pub fn leansphincs160_seed(master: &Node, account: u32, key_index: u32) -> [u8; 
 pub fn leansphincs160_key(master: &Node, account: u32, key_index: u32) -> Result<leansphincs160::Key, Error> {
     let mut seed = leansphincs160_seed(master, account, key_index);
     let key = leansphincs160::Key::new(&seed, leansphincs160::Profile::Standard, leansphincs160::DEFAULT_KEPT_LEVEL);
+    seed.fill(0);
+    core::hint::black_box(&mut seed);
+    key
+}
+
+/// The seed of the leanSPHINCS-f key `key_index` of `account` under [`ACCOUNT_TYPE`]. A member is
+/// created with key 0. Its successors after a rotation or a reset take the next indices, or key 0
+/// of other words.
+pub fn manager_seed(master: &Node, account: u32, key_index: u32) -> [u8; 32] {
+    walk(master, account, ACCOUNT_TYPE, LEANSPHINCS_F, key_index).child(SEED.as_bytes()).key()
+}
+
+/// The key of [`manager_seed`], made on this core and stored from the default kept level.
+pub fn manager_key(master: &Node, account: u32, key_index: u32) -> Result<leansphincs_f::Key, Error> {
+    let mut seed = manager_seed(master, account, key_index);
+    let key = leansphincs_f::Key::new(&seed, STATELESS_F_B, leansphincs_f::DEFAULT_KEPT_LEVEL);
     seed.fill(0);
     core::hint::black_box(&mut seed);
     key

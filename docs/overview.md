@@ -2,7 +2,7 @@
 
 **Each Safe decides whose approvals count. You decide which devices can sign for you.** Your Safe holds the funds. Your Winterlock signer is a separate contract with its own address. You can use that signer in several Safes. Each counts it once toward its approval threshold.
 
-An existing Safe needs its usual approvals to add your signer or replace an old owner address. Once it lists your signer, you can change devices and rotate keys yourself. Each new device makes fresh keys. The Safe keeps its address, funds, owners and threshold throughout those key changes.
+An existing Safe needs its usual approvals to add your signer or replace an old owner address. **The Safe must be version 1.4.1 or later.** An older one, such as 1.3.0, accepts the new owner and can then no longer count its vote, so a Safe that depends on that vote is locked for good. Update the Safe first. Once it lists your signer, you can change devices and rotate keys yourself. Each new device makes fresh keys. The Safe keeps its address, funds, owners and threshold throughout those key changes.
 
 The [browser wallet](../app/README.md) can keep both keys in the browser. With the [Android companion](companion.md), the manager stays on your phone. You choose whether the phone or the browser signs payments. Each network keeps its own record of which keys are active. See [release availability](production.md) for each build.
 

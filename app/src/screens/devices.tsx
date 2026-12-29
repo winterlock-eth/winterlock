@@ -5,9 +5,10 @@
 // check code.
 
 import { useEffect, useRef, useState } from 'preact/hooks'
+import type { Address } from 'viem'
 import { flatManagerSession } from '../core/flat-manager-client'
 import { shownName } from '../lib/account-networks'
-import { type ListedDevice, type WalletDevices, paysFrom, removeDevice, walletDevices } from '../lib/flat-devices'
+import { type ListedDevice, type OtherKeys, type WalletDevices, paysFrom, removeDevice, setUpHere, walletDevices } from '../lib/flat-devices'
 import { flatTestnets } from '../lib/flat-networks'
 import { NO_WORDS, blockRow, connectFlat, selectFlatNetwork, stored } from '../lib/flat-owner'
 import { noManager } from '../lib/flat-phone'
@@ -33,6 +34,7 @@ export const SAMPLE_DEVICES: WalletDevices = {
     { block: 1, mine: false, added: 1_797_300_000, code: 'marble orbit velvet canyon ribbon stadium walnut zebra', keys: [sampleKey(blockRow(1)), sampleKey(blockRow(1) + 2n, SHARED)] },
     { block: 2, mine: false, code: 'anchor bridge copper dragon empty forest guitar hammer', keys: [sampleKey(blockRow(2) + 2n, SHARED)] },
   ],
+  others: { guardian: false, unknown: 0 },
 }
 
 /** Every sentence of these screens, in one place. */
@@ -46,8 +48,17 @@ export const DEVICE_TEXTS = {
   undated: 'The date it was added isn’t known here.',
   // a device whose removal isn't finished: its key for the wallet's own Safe is gone
   sharedOnly: 'Its removal isn’t finished: it can’t pay from your wallet, but still has keys for shared Safes.',
+  // every key it has is of a type the wallet's manager ended
+  nothing: 'Nothing',
+  ended: 'It can’t pay: your wallet no longer accepts its type of key.',
   gone: (network: string) => `This wallet’s key in this browser isn’t registered on ${network}. It can’t pay from your wallet there.`,
   none: (network: string) => `No device can pay from your wallet on ${network}.`,
+  // a key beside the words' and the devices'
+  guardian: (network: string) => `Your wallet on ${network} has a guardian, who can reset it. If you didn’t choose one, someone else may control your wallet: move your funds to a new one.`,
+  unknown: (n: number, network: string) => n === 1
+    ? `Your wallet on ${network} has a key that Winterlock didn’t set up. If you didn’t add it with another app, someone else may control your wallet: move your funds to a new one.`
+    : `Your wallet on ${network} has ${n} keys that Winterlock didn’t set up. If you didn’t add them with another app, someone else may control your wallet: move your funds to a new one.`,
+  changed: (network: string) => `The recovery words of your wallet on ${network} were changed since this browser last knew them. If that wasn’t you, someone else controls your wallet: move your funds to a new one.`,
   missing: 'This device isn’t in the list any more.',
   reading: 'Reading the devices',
   again: 'Try again',
@@ -58,7 +69,8 @@ export const DEVICE_TEXTS = {
   date: 'Added',
   type: 'Key type',
   types: { leanSphincsF: 'leanSphincs-f', leanSphincs160: 'leanSPHINCS:160-v1' },
-  unknown: 'Unknown',
+  untyped: 'Unknown',
+  strange: 'It has a key that Winterlock didn’t set up.',
   code: 'Check code',
   codeNote: 'Winterlock in another browser shows these words for that browser’s own key.',
   remove: 'Remove this device',
@@ -81,33 +93,46 @@ const dated = (seconds: number) => new Date(seconds * 1000).toLocaleDateString('
 export const deviceName = (d: Pick<ListedDevice, 'mine'>, holder?: 'phone') =>
   !d.mine ? DEVICE_TEXTS.other : holder === 'phone' ? DEVICE_TEXTS.phone : DEVICE_TEXTS.browser
 
+/** Why a device in the list can't pay from the wallet's own Safe `safe`, where it can't. */
+const cantPay = (d: ListedDevice, safe: Address) =>
+  paysFrom(d, safe) ? undefined : isEnded(d) ? DEVICE_TEXTS.ended : DEVICE_TEXTS.sharedOnly
+const strange = (d: ListedDevice, safe: Address) => d.keys.every(k => setUpHere(k, safe)) ? undefined : DEVICE_TEXTS.strange
+const isEnded = (d: ListedDevice) => d.keys.every(k => k.ended)
+
+/** Who else has a key in the wallet on `chain`, where someone has. */
+export const OtherKeysNote = ({ others: { guardian, unknown, changed }, chain }: { others: OtherKeys; chain: number }) => <>
+  {unknown > 0 && <p class="note note--danger" data-testid="keys-unknown">{DEVICE_TEXTS.unknown(unknown, shownName(chain))}</p>}
+  {changed && <p class="note note--danger" data-testid="keys-changed">{DEVICE_TEXTS.changed(shownName(chain))}</p>}
+  {guardian && <p class="note note--pending" data-testid="keys-guardian">{DEVICE_TEXTS.guardian(shownName(chain))}</p>}
+</>
+
 /** The list, or the device in `block` of it. */
 export function DevicesView({ read, block }: { read: WalletDevices; block?: string }) {
   const T = DEVICE_TEXTS
-  const { chain, safe, holder, joined, devices } = read
+  const { chain, safe, holder, joined, devices, others } = read
   const network = shownName(chain)
   if (block !== undefined) {
     const d = devices.find(d => String(d.block) === block)
     if (!d) return <Screen title={T.title} back={BASE} testid="device"><p data-testid="device-missing">{T.missing}</p></Screen>
     const own = paysFrom(d, safe)
-    const shared = d.keys.filter(k => k.safe !== safe).length
+    const shared = d.keys.filter(k => !k.ended && k.safe !== safe).length
     const { type } = d.keys[0]
     return (
       <Screen title={deviceName(d, holder)} back={BASE} testid="device" data={{ block }}>
         <div class="tx-facts">
           <dl class="tx-facts__group">
-            <Fact label={T.pays} testid="device-pays" note={own ? undefined : T.sharedOnly}>
-              {[...(own ? [T.own] : []), ...(shared ? [T.shared(shared)] : [])].join(' and ')}
+            <Fact label={T.pays} testid="device-pays" note={[cantPay(d, safe), strange(d, safe)].filter(Boolean).join(' ') || undefined}>
+              {[...(own ? [T.own] : []), ...(shared ? [T.shared(shared)] : [])].join(' and ') || T.nothing}
             </Fact>
             <Fact label={T.network}>{network}</Fact>
             <Fact label={T.date} testid="device-added">{d.added === undefined ? T.undated : dated(d.added)}</Fact>
-            <Fact label={T.type}>{type ? T.types[type] : T.unknown}</Fact>
+            <Fact label={T.type}>{type ? T.types[type] : T.untyped}</Fact>
             <Fact label={T.code} note={T.codeNote} testid="device-code">{d.code}</Fact>
           </dl>
         </div>
         {!d.mine && !joined && (
           <ScreenFoot>
-            <a class="btn btn--secondary" href={`#${BASE}/${block}/remove`} data-testid="device-remove">{own ? T.remove : T.finish}</a>
+            <a class="btn btn--secondary" href={`#${BASE}/${block}/remove`} data-testid="device-remove">{own || isEnded(d) ? T.remove : T.finish}</a>
           </ScreenFoot>
         )}
       </Screen>
@@ -116,12 +141,13 @@ export function DevicesView({ read, block }: { read: WalletDevices; block?: stri
   return (
     <Screen title={T.title} back="/security" testid="devices" data={{ chain: String(chain) }}>
       {!devices.some(d => d.mine && paysFrom(d, safe)) && <p class="note note--pending" data-testid="device-gone">{T.gone(network)}</p>}
+      <OtherKeysNote others={others} chain={chain} />
       <p>{devices.length ? T.lead(network) : T.none(network)}</p>
       <ul class="list" data-testid="device-list">
         {devices.map(d => (
           <Row key={d.block} row={{
             id: `device-${d.block}`, title: deviceName(d, holder), href: `${BASE}/${d.block}`,
-            meta: [d.added === undefined ? T.undated : T.added(dated(d.added)), ...(paysFrom(d, safe) ? [] : [T.sharedOnly])].join(' '),
+            meta: [d.added === undefined ? T.undated : T.added(dated(d.added)), cantPay(d, safe), strange(d, safe)].filter(Boolean).join(' '),
           }} />
         ))}
       </ul>
@@ -151,7 +177,7 @@ export function RemoveView({ read, block, act, done, onRemove }: {
     <Screen title={SECURITY_TEXTS.remove} back={act?.busy ? undefined : `${BASE}/${block}`} testid="device-removal" data={{ block }}>
       <div class="tx-facts">
         <dl class="tx-facts__group">
-          <Fact label={T.removes} note={T.after} testid="removal-keys">{T.keys(paysFrom(d, safe), d.keys.filter(k => k.safe !== safe).length)}</Fact>
+          <Fact label={T.removes} note={T.after} testid="removal-keys">{T.keys(paysFrom(d, safe) || isEnded(d), d.keys.filter(k => k.safe !== safe).length)}</Fact>
           <Fact label={T.network} testid="removal-network">{network}</Fact>
           <Fact label={T.date}>{d.added === undefined ? T.undated : dated(d.added)}</Fact>
           <Fact label={T.code}>{d.code}</Fact>

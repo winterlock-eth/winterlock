@@ -129,11 +129,12 @@ fn real_proofs_and_exact_envelope_lengths() {
     assert!(!leansphincs_f::verify(&pk, &C.operation_digest(1, &grant).unwrap(), &proof));
     assert!(C.sign_operation(&key, 2, &edit([4; 32])).is_err());
     let tx = transaction();
-    for (vote, kind, header) in [(Vote::Transaction(&tx), 0, 416), (Vote::Message(&[0x88; 32]), 2, 128)] {
+    for (vote, kind, header) in [(Vote::Transaction(&tx), 0, 448), (Vote::Message(&[0x88; 32]), 2, 160)] {
         let bytes = C.sign_vote(&key, &SAFE, &vote).unwrap();
         assert_eq!(bytes.len(), header + leansphincs_f::SIG_BYTES);
         assert_eq!(&bytes[..32], &U256::from_u128(ROW).0);
         assert_eq!(&bytes[32..64], &w(kind));
+        assert_eq!((&bytes[64..76], &bytes[76..96]), (&[0u8; 12][..], &SAFE[..]));
         assert_eq!(&bytes[header - 32..header], &w(leansphincs_f::SIG_BYTES as u64));
         assert!(leansphincs_f::verify(
             &pk,
@@ -200,16 +201,16 @@ fn tree_reserves_the_approval_and_retries_the_original_leaf() {
         onetime::read(&mut state, &u).unwrap();
         assert_eq!(C.tree_use(&SAFE, tx, &state).unwrap(), (u, true));
         let sig = C.sign_tree(&SAFE, tx, &tree, &sk, &record).unwrap();
-        assert_eq!(sig.len(), 416 + 64 + wots::SIG_BYTES + 48);
-        assert_eq!(&sig[416..440], &tree.root);
-        assert_eq!(&sig[464..480], &seed);
+        assert_eq!(sig.len(), 448 + 64 + wots::SIG_BYTES + 48);
+        assert_eq!(&sig[448..472], &tree.root);
+        assert_eq!(&sig[496..512], &seed);
         assert_eq!(
             wots::verify_root(
                 &seed,
                 u.index,
                 &u.digest,
-                &sig[480..480 + wots::SIG_BYTES],
-                &sig[480 + wots::SIG_BYTES..]
+                &sig[512..512 + wots::SIG_BYTES],
+                &sig[512 + wots::SIG_BYTES..]
             ),
             Some(tree.root)
         );

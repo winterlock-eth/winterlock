@@ -7,7 +7,7 @@ use winterlock_core::flat_owner::{self, Address, Context, Vote};
 use winterlock_core::leansphincs160::{self as l160, Profile};
 use winterlock_core::leansphincs160_budget::{DEVICE_LIMIT, replay};
 use winterlock_core::stateless::{Signer, budget};
-use winterlock_core::{derive::erc8499, keylog, leansphincs, leansphincs_f, slip28, wots};
+use winterlock_core::{derive::erc8499, keylog, leansphincs, leansphincs_f, phrase, slip28, wots};
 
 /// Context is abi.encode(chain, owner, planHash, signerRow, signerStamp).
 /// Body is the static ABI tuple in SOLIDITY.md. Op 0..5 never accepts a vote.
@@ -56,13 +56,73 @@ pub struct FlatManagerKey {
     key: leansphincs_f::Key,
 }
 
+/// A manager seed: the BIP-39 entropy of 12 or 24 recovery words. Its length selects the path.
+enum ManagerSeed {
+    Words12([u8; 16]),
+    Words24([u8; 32]),
+}
+
+impl ManagerSeed {
+    fn read(seed: &[u8]) -> Result<ManagerSeed, JsError> {
+        match seed.len() {
+            16 => Ok(ManagerSeed::Words12(arr(seed, "manager seed")?)),
+            32 => Ok(ManagerSeed::Words24(arr(seed, "manager seed")?)),
+            n => Err(JsError::new(&format!("manager seed: expected 16 or 32 bytes, got {n}"))),
+        }
+    }
+
+    fn wipe(&mut self) {
+        match self {
+            ManagerSeed::Words12(s) => wipe(s),
+            ManagerSeed::Words24(s) => wipe(s),
+        }
+    }
+}
+
+/// The recovery words of a manager seed, separated by single spaces: 12 for 16 bytes, 24 for 32.
+#[wasm_bindgen]
+pub fn flat_manager_words(seed: &[u8]) -> Result<String, JsError> {
+    let mut seed = ManagerSeed::read(seed)?;
+    let words = match &seed {
+        ManagerSeed::Words12(s) => phrase::to_phrase_12(s).join(" "),
+        ManagerSeed::Words24(s) => phrase::to_phrase(s).join(" "),
+    };
+    seed.wipe();
+    Ok(words)
+}
+
+/// The manager seed 12 or 24 recovery words encode, as typed (forgiving as phrase_to_seed is, and
+/// no hex form). A refusal is a code that never repeats a word: `count:<words>`, `word:<position>`
+/// or `checksum`.
+#[wasm_bindgen]
+pub fn flat_manager_seed(text: &str) -> Result<Vec<u8>, JsError> {
+    let seed = match phrase::parse(text) {
+        Ok(words) => phrase::from_words(&words).map(|s| s.to_vec()),
+        Err(phrase::PhraseError::WordCount(phrase::WORDS_12)) => {
+            phrase::parse_12(text).and_then(|words| phrase::from_words_12(&words)).map(|s| s.to_vec())
+        }
+        Err(e) => Err(e),
+    };
+    seed.map_err(|e| {
+        JsError::new(&match e {
+            phrase::PhraseError::WordCount(got) | phrase::PhraseError::WordCountOf { got, .. } => format!("count:{got}"),
+            phrase::PhraseError::UnknownWord { position, .. } => format!("word:{position}"),
+            phrase::PhraseError::Checksum => "checksum".into(),
+        })
+    })
+}
+
 #[wasm_bindgen]
 impl FlatManagerKey {
     pub fn from_seed_versioned(seed: &[u8], id: &str) -> Result<FlatManagerKey, JsError> {
         let derivation = Derivation::from_id(id).map_err(js)?;
-        let mut entropy = arr::<16>(seed, "manager seed")?;
-        let key = derivation.phrase_key_12(&entropy).map_err(js);
-        wipe(&mut entropy);
+        let mut entropy = ManagerSeed::read(seed)?;
+        let key = match &entropy {
+            ManagerSeed::Words12(s) => derivation.phrase_key_12(s),
+            ManagerSeed::Words24(s) => derivation.phrase_key(s),
+        }
+        .map_err(js);
+        entropy.wipe();
         Ok(FlatManagerKey { key: key? })
     }
 
@@ -72,6 +132,43 @@ impl FlatManagerKey {
 
     pub fn flat_sign_operation(&self, ctx: &[u8], op: u32, body: &[u8], records: &[u8]) -> Result<Vec<u8>, JsError> {
         sign_operation(&self.key, ctx, op, body, records)
+    }
+}
+
+/// The default key of a wallet's words by ERC-8499, of the leanSPHINCS:160-v1 type (experimental:
+/// tested, not proved). A wallet registers it at setup as a payment key for its own Safe, so that
+/// another wallet with the same words finds that Safe and can pay from it. This binding gives its
+/// public parts and the one signature the registration needs, its proof of possession. It signs no
+/// vote. Making it costs about 630,000 Keccak-f permutations.
+#[wasm_bindgen]
+pub struct FlatWordsKey {
+    key: l160::Key,
+}
+
+#[wasm_bindgen]
+impl FlatWordsKey {
+    pub fn from_seed(seed: &[u8]) -> Result<FlatWordsKey, JsError> {
+        let mut entropy = ManagerSeed::read(seed)?;
+        let master = match &entropy {
+            ManagerSeed::Words12(s) => slip28::phrase_master_12(s),
+            ManagerSeed::Words24(s) => slip28::phrase_master(s),
+        }
+        .map_err(js);
+        entropy.wipe();
+        Ok(FlatWordsKey { key: slip28::leansphincs160_key(&master?, 0, 0).map_err(js)? })
+    }
+
+    /// keccak256 of the public key, 32 bytes: the key material that a member stores.
+    pub fn material(&self) -> Vec<u8> {
+        l160::key_material(&self.key.public_key()).to_vec()
+    }
+
+    /// The proof of possession over a grant's body, 6,812 bytes. `records` as for
+    /// [`flat_l160_operation`].
+    pub fn possession(&self, ctx: &[u8], body: &[u8], records: &[u8]) -> Result<Vec<u8>, JsError> {
+        let c = Context::decode(ctx).map_err(js)?;
+        let budget = replay(DEVICE_LIMIT, records).map_err(js)?;
+        c.sign_operation_160(&self.key, &budget, 2, body).map_err(js)
     }
 }
 

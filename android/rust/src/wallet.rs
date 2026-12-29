@@ -1,19 +1,24 @@
-//! The phone's wallet as one sealed state: the public key and signing log of each manager key the
-//! wallet has had, and every payment key with its registration and log. A guardian's phone holds
+//! The phone's wallet as one sealed state: for each set of recovery words the wallet has had, the
+//! manager's public key and the signing logs of the words' two keys, and every payment key with its
+//! registration and log. A guardian's phone holds
 //! one guardian key instead, and no wallet. Kotlin seals each new state and reads it back before
 //! it asks for a signature. The recovery words never enter the state.
 //!
-//! A payment key has the type its grant names: leanSPHINCS-f, or leanSPHINCS:160-v1. The keys
-//! from words and a guardian's key are leanSPHINCS-f.
+//! The words make two keys by ERC-8499 (slip28.rs in the core): the manager, a leanSPHINCS-f key,
+//! and the ERC's default key, a leanSPHINCS:160-v1 key that the member registers for payments. The
+//! phone signs with the second only to prove its possession.
+//!
+//! A payment key that the phone makes has the type its grant names, one of these two. A guardian's
+//! key is leanSPHINCS-f.
 //!
 //! review() shows a request. reserve() records its digests and makes a payment key if the request
 //! needs one. sign() signs only digests that the state it is given already records.
 use crate::{
     InputError, checksummed,
     companion_transfer::{TransferReview, transfer},
-    request::{Body, Content, Grant, Holder, MAX_REMOVED, Management, Profile, Request, device_row, member, pays_own_safe, solo_safe},
+    request::{Authority, Body, By, Content, Grant, Holder, MAX_REMOVED, Management, NETWORKS, Profile, Request, device_row, member, pays_own_safe, solo_safe},
 };
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use winterlock_core::{
     derive::{STATELESS_F_B, erc8499::{self, Derivation}},
     flat_owner::{Address, Word},
@@ -30,11 +35,10 @@ use winterlock_core::{
     },
 };
 
-const MAGIC: &[u8; 4] = b"WLP3";
-/// The second format, still read: every stored key is a leanSPHINCS-f key, and none names its type.
-const SECOND: &[u8; 4] = b"WLP2";
-/// The first format, still read: one manager key and no guardian.
-const FIRST: &[u8; 4] = b"WLP1";
+const MAGIC: &[u8; 4] = b"WLP4";
+/// The formats of the test versions before. Their wallets are members of an earlier contract, and
+/// their words made another manager key, so nothing in them is of use here.
+const EARLIER: [&[u8; 4]; 3] = [b"WLP1", b"WLP2", b"WLP3"];
 const ZERO: Word = [0; 32];
 // 200 full keys take about 5 MB, within the sealed store's 8 MB.
 const MAX_KEYS: usize = 200;
@@ -138,6 +142,21 @@ struct PaymentKey {
     votes: Vec<(u64, Word)>,
 }
 
+/// One set of the wallet's recovery words. The words themselves are never here.
+struct Words {
+    /// The manager's public key.
+    manager: Word,
+    log: Log,
+    /// What the words' own payment key signed on this phone.
+    pays: Log,
+}
+
+impl Words {
+    fn new(manager: Word) -> Self {
+        Self { manager, log: Log::default(), pays: Log::default() }
+    }
+}
+
 struct Guardian {
     key: Stored,
     /// The chain, era and successor of each release it signed, newest last.
@@ -148,9 +167,9 @@ struct Wallet {
     /// The wallet's first manager key, which fixes its address on every chain. On a guardian's
     /// phone: the wallet it guards, zero until it enrols.
     genesis: Word,
-    /// Every manager key the wallet has had on this phone, oldest first. A request names the one
-    /// that signs it. Empty on a guardian's phone.
-    managers: Vec<(Word, Log)>,
+    /// Every set of words the wallet has had on this phone, oldest first. A request names the
+    /// manager key that signs it. Empty on a guardian's phone.
+    managers: Vec<Words>,
     keys: Vec<PaymentKey>,
     guardian: Option<Guardian>,
 }
@@ -200,13 +219,16 @@ impl Input<'_> {
         }
         Ok(Log { count, last })
     }
-    fn manager_log(&mut self) -> Result<Log> {
-        // The most that one request asks of the words' key: a removal of that many keys.
-        self.log(DEVICE_KEY_BUDGET, MAX_REMOVED.into())
+    fn words(&mut self) -> Result<Words> {
+        Ok(Words {
+            manager: self.take()?,
+            // The most that one request asks of the manager: a removal of that many keys.
+            log: self.log(DEVICE_KEY_BUDGET, MAX_REMOVED.into())?,
+            pays: self.log(LIMIT_160, 1)?,
+        })
     }
-    /// `typed`: the key names its type. Before the third format, every key was leanSPHINCS-f.
-    fn stored(&mut self, typed: bool) -> Result<Stored> {
-        let code = if typed { self.take::<1>()?[0] } else { Profile::LeanSphincsF.code() };
+    fn stored(&mut self) -> Result<Stored> {
+        let code = self.take::<1>()?[0];
         let (public, seed) = (self.take()?, self.take()?);
         // Whole from here on, so that its seed is wiped if the rest can't be read.
         let mut key = Stored { public, seed, kept: Kept::F(Vec::new()), log: Log::default() };
@@ -245,15 +267,14 @@ impl Wallet {
     fn decode(bytes: &[u8]) -> Result<Self> {
         let mut r = Input(bytes);
         let magic = r.take::<4>()?;
-        let genesis: Word = r.take()?;
-        let typed = magic == *MAGIC;
-        let managers = if magic == *FIRST {
-            vec![(genesis, r.manager_log()?)]
-        } else if typed || magic == *SECOND {
-            (0..r.count(MAX_MANAGERS)?).map(|_| Ok((r.take()?, r.manager_log()?))).collect::<Result<_>>()?
-        } else {
+        if EARLIER.contains(&&magic) {
+            return Err(refuse("This phone's wallet was made by an earlier test version of the app. This version uses new contracts and can't open it. To set up a new wallet here, clear the app's storage in Android's settings. That deletes the earlier wallet's keys from this phone."));
+        }
+        if magic != *MAGIC {
             return Err(damaged());
-        };
+        }
+        let genesis: Word = r.take()?;
+        let managers = (0..r.count(MAX_MANAGERS)?).map(|_| r.words()).collect::<Result<Vec<_>>>()?;
         let n = r.count(MAX_KEYS)?;
         let mut keys = Vec::with_capacity(n);
         for _ in 0..n {
@@ -264,7 +285,7 @@ impl Wallet {
                 plan: r.take()?,
                 stamp: r.take()?,
                 safe: r.take()?,
-                key: r.stored(typed)?,
+                key: r.stored()?,
                 votes: Vec::new(),
             };
             for _ in 0..r.count(MAX_VOTES)? {
@@ -272,10 +293,10 @@ impl Wallet {
             }
             keys.push(k);
         }
-        let guardian = match if magic == *FIRST { 0 } else { r.take::<1>()?[0] } {
+        let guardian = match r.take::<1>()?[0] {
             0 => None,
             1 => {
-                let mut g = Guardian { key: r.stored(typed)?, released: Vec::new() };
+                let mut g = Guardian { key: r.stored()?, released: Vec::new() };
                 if g.key.profile() != Profile::LeanSphincsF {
                     return Err(damaged());
                 }
@@ -286,11 +307,11 @@ impl Wallet {
             }
             _ => return Err(damaged()),
         };
-        let distinct = |i: usize, key: &Word| *key != ZERO && managers[..i].iter().all(|(other, _)| other != key);
+        let distinct = |i: usize| managers[i].manager != ZERO && managers[..i].iter().all(|w| w.manager != managers[i].manager);
         // A phone holds a wallet or a guardian's key, never both.
         let whole = match &guardian {
             Some(_) => managers.is_empty() && keys.is_empty(),
-            None => genesis != ZERO && !managers.is_empty() && managers.iter().enumerate().all(|(i, (key, _))| distinct(i, key)),
+            None => genesis != ZERO && !managers.is_empty() && (0..managers.len()).all(distinct),
         };
         if !whole || !r.0.is_empty() {
             return Err(damaged());
@@ -304,9 +325,10 @@ impl Wallet {
         out.extend(MAGIC);
         out.extend(self.genesis);
         out.extend((self.managers.len() as u32).to_be_bytes());
-        for (key, log) in &self.managers {
-            out.extend(key);
-            put_log(&mut out, log);
+        for words in &self.managers {
+            out.extend(words.manager);
+            put_log(&mut out, &words.log);
+            put_log(&mut out, &words.pays);
         }
         out.extend((self.keys.len() as u32).to_be_bytes());
         for k in &self.keys {
@@ -341,34 +363,35 @@ impl Wallet {
 
     /// The newest manager key: the one the current words make.
     fn newest(&self) -> Result<Word> {
-        self.managers.last().map(|(key, _)| *key).ok_or_else(damaged)
+        self.managers.last().map(|words| words.manager).ok_or_else(damaged)
     }
 
-    fn manager_log(&self, key: &Word) -> Result<&Log> {
-        self.managers.iter().find(|(k, _)| k == key).map(|(_, log)| log).ok_or_else(damaged)
+    /// The set of words that makes this manager key.
+    fn words(&self, manager: &Word) -> Option<&Words> {
+        self.managers.iter().find(|words| words.manager == *manager)
     }
 
-    fn record(&mut self, key: &Word, digests: &[Word]) -> Result<()> {
-        self.managers.iter_mut().find(|(k, _)| k == key).ok_or_else(damaged)?.1.record(digests, DEVICE_KEY_BUDGET)
+    fn words_mut(&mut self, manager: &Word) -> Result<&mut Words> {
+        self.managers.iter_mut().find(|words| words.manager == *manager).ok_or_else(damaged)
     }
 
     /// Made from words and never used. Such a phone takes over the wallet that the first request
     /// it approves names: after a guardian's release, or after the wallet's words changed.
     fn unused(&self) -> bool {
-        matches!(&self.managers[..], [(key, log)] if *key == self.genesis && log.count == 0) && self.keys.is_empty()
+        matches!(&self.managers[..], [words] if words.manager == self.genesis && words.log.count == 0) && self.keys.is_empty()
     }
 
     /// The typed words, as the manager key that the request names.
-    fn unlocked<'a>(&self, manager: &'a Option<Arc<Manager>>, key: &Word) -> Result<&'a Key> {
+    fn unlocked<'a>(&self, manager: &'a Option<Arc<Manager>>, key: &Word) -> Result<&'a Manager> {
         let manager = manager.as_ref().ok_or_else(|| refuse("This approval needs your recovery words."))?;
-        let typed = manager.0.public_key();
+        let typed = manager.public_key();
         if typed == *key {
-            return Ok(&manager.0);
+            return Ok(manager);
         }
-        Err(refuse(if self.managers.iter().any(|(k, _)| *k == typed) {
+        Err(refuse(if self.words(&typed).is_some() {
             "This network uses this wallet's other recovery words. Scan the request again and use those."
         } else {
-            "These words belong to a different wallet."
+            "These words belong to a different wallet. Check your paper and scan the request again."
         }))
     }
 
@@ -386,25 +409,85 @@ impl Wallet {
     }
 }
 
-/// The manager's key while its owner approves a request. Made once from the typed words, which
-/// can then be forgotten. The phone never stores it.
+/// The keys of one set of recovery words while their owner approves a request: the manager's, and
+/// the words' own payment key. Made once from the typed words, which can then be forgotten. The
+/// phone never stores them.
 #[derive(uniffi::Object)]
-pub struct Manager(Key);
+pub struct Manager {
+    key: Key,
+    /// The seed of the words' own payment key. Few requests need that key, so it is made on demand.
+    seed: [u8; 32],
+    pays: OnceLock<leansphincs160::Key>,
+    /// The app just made these words and checked the written copy. Nobody typed them as words that
+    /// the wallet has.
+    made: bool,
+}
+
+impl Drop for Manager {
+    fn drop(&mut self) {
+        wipe(&mut self.seed);
+    }
+}
 
 #[uniffi::export]
 impl Manager {
-    /// From the entropy of 24 or 12 words.
+    /// From the entropy of 24 or 12 words that someone typed or scanned.
     #[uniffi::constructor]
     pub fn new(words: Vec<u8>) -> Result<Arc<Self>> {
-        let words = Secret(words);
-        let made = if let Ok(seed) = words.0.as_slice().try_into() {
-            Derivation::Evm.phrase_key(seed)
+        Self::derive(Secret(words), false)
+    }
+
+    /// From words that the app just made, once their written copy is checked.
+    #[uniffi::constructor]
+    pub fn made(words: Vec<u8>) -> Result<Arc<Self>> {
+        Self::derive(Secret(words), true)
+    }
+
+    /// Whether a request names the key of these words as its signer.
+    pub fn signs(&self, request: Vec<u8>, now: u64) -> bool {
+        matches!(Request::parse(&request, Some(now)), Ok(Request { body: Body::Management { by, .. }, .. }) if by.key == self.public_key())
+    }
+}
+
+impl Manager {
+    fn derive(words: Secret, made: bool) -> Result<Arc<Self>> {
+        let failed = |e: winterlock_core::Error| refuse(&e.to_string());
+        let master = if let Ok(seed) = words.0.as_slice().try_into() {
+            slip28::phrase_master(seed)
         } else if let Ok(seed) = words.0.as_slice().try_into() {
-            Derivation::Evm.phrase_key_12(seed)
+            slip28::phrase_master_12(seed)
         } else {
             return Err(refuse("A recovery phrase has 24 or 12 words."));
-        };
-        Ok(Arc::new(Self(made.map_err(|e| refuse(&e.to_string()))?)))
+        }
+        .map_err(failed)?;
+        let key = slip28::manager_key(&master, 0, 0).map_err(failed)?;
+        Ok(Arc::new(Self { key, seed: slip28::leansphincs160_seed(&master, 0, 0), pays: OnceLock::new(), made }))
+    }
+
+    fn public_key(&self) -> Word {
+        self.key.public_key()
+    }
+
+    /// The words' own payment key.
+    fn pays(&self) -> Result<&leansphincs160::Key> {
+        if self.pays.get().is_none() {
+            let key = leansphincs160::Key::new(&self.seed, leansphincs160::Profile::Standard, leansphincs160::DEFAULT_KEPT_LEVEL);
+            let _ = self.pays.set(key.map_err(|e| refuse(&e.to_string()))?);
+        }
+        self.pays.get().ok_or_else(damaged)
+    }
+}
+
+/// The words whose own payment key a request registers: the ones that approve it, or the new ones.
+fn registered<'a>(r: &Request, manager: &'a Manager, next: &'a Option<Arc<Manager>>) -> Result<Option<&'a Manager>> {
+    if !r.registers_words() {
+        return Ok(None);
+    }
+    match &r.body {
+        Body::Management { action: Management::Rotate { .. }, .. } => {
+            next.as_deref().map(Some).ok_or_else(|| refuse(NEEDS_NEXT))
+        }
+        _ => Ok(Some(manager)),
     }
 }
 
@@ -537,11 +620,21 @@ fn open(state: Secret, request: &[u8], now: u64) -> Result<(Wallet, Request)> {
             return Err(refuse("This request is for a device without this wallet's recovery words."));
         }
         (None, Body::Management { by, action, .. }) => {
-            if by.profile != Profile::LeanSphincsF || !w.managers.iter().any(|(key, _)| *key == by.key) {
+            if by.profile != Profile::LeanSphincsF {
                 return Err(refuse("This request is for a different manager key."));
             }
             if r.genesis != w.genesis && !w.unused() {
                 return Err(refuse(OTHER_WALLET));
+            }
+            if w.words(&by.key).is_none() {
+                // A phone set up again during a change of words knows one set only. The words that
+                // it doesn't know are older, unless it was set up with the wallet's first ones.
+                if w.newest()? == r.genesis {
+                    return Err(refuse("This network uses newer recovery words than this phone. Set the phone up with the wallet's newest words."));
+                }
+                if !matches!(action, Management::Rotate { .. }) {
+                    return Err(refuse("This network uses recovery words that this phone doesn't know. Finish the change of words there first."));
+                }
             }
             if matches!(action, Management::Rotate { profile, .. } if *profile != Profile::LeanSphincsF) {
                 return Err(refuse("This phone can't make a key of that type."));
@@ -564,8 +657,8 @@ fn open(state: Secret, request: &[u8], now: u64) -> Result<(Wallet, Request)> {
 /// A new wallet. Keeps only the manager's public key.
 #[uniffi::export]
 pub fn wallet_create(manager: Arc<Manager>) -> Result<Vec<u8>> {
-    let genesis = manager.0.public_key();
-    Ok(Wallet { genesis, managers: vec![(genesis, Log::default())], keys: Vec::new(), guardian: None }.encode())
+    let genesis = manager.public_key();
+    Ok(Wallet { genesis, managers: vec![Words::new(genesis)], keys: Vec::new(), guardian: None }.encode())
 }
 
 /// A guardian's phone: one key from 32 new random bytes, and no wallet of its own.
@@ -584,13 +677,6 @@ pub fn guardian_create(fresh: Vec<u8>) -> Result<Vec<u8>> {
 #[uniffi::export]
 pub fn wallet_check(state: Vec<u8>) -> Result<()> {
     Wallet::decode(&Secret(state).0).map(|_| ())
-}
-
-/// Whether the typed words are this wallet's: the current ones, or ones it had before a change.
-#[uniffi::export]
-pub fn wallet_unlocks(state: Vec<u8>, manager: Arc<Manager>) -> Result<bool> {
-    let typed = manager.0.public_key();
-    Ok(Wallet::decode(&Secret(state).0)?.managers.iter().any(|(key, _)| *key == typed))
 }
 
 /// The public code that starts a pairing. It grants nothing. A wallet's names its first manager
@@ -656,7 +742,7 @@ pub fn wallet_reserve(
         return Ok(w.encode());
     };
     if let Some(g) = &mut w.guardian {
-        let digests: Vec<Word> = r.statements(None).map_err(refuse)?.iter().map(|s| s.digest).collect();
+        let digests: Vec<Word> = r.statements(None, None).map_err(refuse)?.iter().map(|s| s.digest).collect();
         g.key.record(&digests)?;
         if let Management::Release(s) = action {
             let released = (r.chain, s.era, s.material);
@@ -671,7 +757,7 @@ pub fn wallet_reserve(
         w.genesis = r.genesis;
         return Ok(w.encode());
     }
-    w.unlocked(&manager, &by.key)?;
+    let manager = w.unlocked(&manager, &by.key)?;
     // An unused phone takes over the wallet that the request names. open() refused any other.
     w.genesis = r.genesis;
     // The key that this request makes, which signs its own possession: a payment key by its
@@ -706,35 +792,48 @@ pub fn wallet_reserve(
             made = Some(w.keys[at].key.public);
         }
         Management::Rotate { .. } => {
-            let next = next.as_ref().ok_or_else(|| refuse(NEEDS_NEXT))?.0.public_key();
+            let next = next.as_ref().ok_or_else(|| refuse(NEEDS_NEXT))?;
+            let (next, next_words_made) = (next.public_key(), next.made);
             let newest = w.newest()?;
-            if by.key == newest {
-                // New words. Their key is stored before anything is signed.
-                if next == w.genesis || w.managers.iter().any(|(key, _)| *key == next) {
-                    return Err(refuse("The new words must differ from every set this wallet has had."));
-                }
-                if w.managers.len() == MAX_MANAGERS {
-                    return Err(refuse("This phone can't keep more sets of words for one wallet. Set it up again with the current words."));
-                }
-                w.managers.push((next, Log::default()));
-            } else if next != newest {
-                // Another network, or a retry: every network moves to the same newest words.
+            // Another network, or a retry, moves to the same newest words. Otherwise these are new
+            // ones, and their key is stored before anything is signed. Newer words than the ones
+            // that were made before take their place on every network, but only if the app just
+            // made them: typed ones may be another wallet's.
+            let new = by.key == newest || next != newest;
+            if new && by.key != newest && !next_words_made {
                 return Err(refuse("These aren't the new words you already made for this wallet."));
+            }
+            if new && (next == w.genesis || w.words(&next).is_some()) {
+                return Err(refuse("The new words must differ from every set this wallet has had."));
+            }
+            // The words that this network used until now, on a phone that was set up without them.
+            let missed = w.words(&by.key).is_none();
+            if w.managers.len() + usize::from(new) + usize::from(missed) > MAX_MANAGERS {
+                return Err(refuse("This phone can't keep more sets of words for one wallet. Set it up again with the current words."));
+            }
+            if missed {
+                w.managers.insert(w.managers.len() - 1, Words::new(by.key));
+            }
+            if new {
+                w.managers.push(Words::new(next));
             }
             made = Some(next);
         }
         _ => {}
     }
-    let statements = r.statements(made).map_err(refuse)?;
-    let of = |possession: bool| -> Vec<Word> {
-        statements.iter().filter(|s| (s.op == 2) == possession).map(|s| s.digest).collect()
-    };
+    let words = registered(&r, manager, &next)?;
+    let material = words.map(|m| m.pays().map(|key| key_material(&key.public_key()))).transpose()?;
+    let statements = r.statements(made, material).map_err(refuse)?;
+    let of = |by: By| -> Vec<Word> { statements.iter().filter(|s| s.by == by).map(|s| s.digest).collect() };
     match (payment, made) {
-        (Some(at), _) => w.keys[at].key.record(&of(true))?,
-        (None, Some(next)) => w.record(&next, &of(true))?,
+        (Some(at), _) => w.keys[at].key.record(&of(By::Made))?,
+        (None, Some(next)) => w.words_mut(&next)?.log.record(&of(By::Made), DEVICE_KEY_BUDGET)?,
         (None, None) => {}
     }
-    w.record(&by.key, &of(false))?;
+    if let Some(words) = words {
+        w.words_mut(&words.public_key())?.pays.record(&of(By::Words), LIMIT_160)?;
+    }
+    w.words_mut(&by.key)?.log.record(&of(By::Signer), DEVICE_KEY_BUDGET)?;
     Ok(w.encode())
 }
 
@@ -758,7 +857,7 @@ pub fn wallet_sign(
     };
     if let Some(g) = &w.guardian {
         let key = g.key.open()?;
-        let statements = r.statements(None).map_err(refuse)?;
+        let statements = r.statements(None, None).map_err(refuse)?;
         let proofs = statements.iter().map(|s| sign(key.signer(), &g.key.log, &s.digest)).collect::<Result<Vec<_>>>()?;
         return Ok(reply(&proofs));
     }
@@ -766,8 +865,7 @@ pub fn wallet_sign(
     if r.genesis != w.genesis {
         return Err(unrecorded());
     }
-    let manager = Signer::F(w.unlocked(&manager, &by.key)?);
-    let log = w.manager_log(&by.key)?;
+    let manager = w.unlocked(&manager, &by.key)?;
     let opened;
     let made: Option<(Word, Signer<'_>, &Log)> = match action {
         Management::Grant(Grant { holder: Holder::Phone, .. }) => {
@@ -777,24 +875,40 @@ pub fn wallet_sign(
             Some((k.key.public, opened.signer(), &k.key.log))
         }
         Management::Rotate { .. } => {
-            let next = &next.as_ref().ok_or_else(|| refuse(NEEDS_NEXT))?.0;
-            let public = next.public_key();
-            let (_, log) = w.managers.iter().find(|(key, _)| *key == public && *key != by.key).ok_or_else(unrecorded)?;
-            Some((public, Signer::F(next), log))
+            let next = next.as_ref().ok_or_else(|| refuse(NEEDS_NEXT))?;
+            let words = w.words(&next.public_key()).filter(|words| words.manager != by.key).ok_or_else(unrecorded)?;
+            Some((words.manager, Signer::F(&next.key), &words.log))
         }
         _ => None,
     };
+    let words = match registered(&r, manager, &next)? {
+        Some(m) => {
+            let key = m.pays()?;
+            let log = &w.words(&m.public_key()).ok_or_else(unrecorded)?.pays;
+            Some((key_material(&key.public_key()), Signer::L160(key), log))
+        }
+        None => None,
+    };
+    let signer = (Signer::F(&manager.key), &w.words(&by.key).ok_or_else(unrecorded)?.log);
     let mut parts = Vec::new();
     match (action, &made) {
         (_, Some((public, ..))) => parts.push(public.to_vec()),
-        (Management::Grant(g), None) => parts.push(g.material.to_vec()),
+        (Management::Grant(g), None) if g.holder != Holder::Words => parts.push(g.material.to_vec()),
         _ => {}
     }
-    for s in r.statements(made.map(|(public, ..)| public)).map_err(refuse)? {
-        parts.push(match (&made, s.op) {
-            (Some((_, key, log)), 2) => sign(*key, log, &s.digest)?,
-            _ => sign(manager, log, &s.digest)?,
-        });
+    let statements = r.statements(made.map(|(key, ..)| key), words.map(|(key, ..)| key)).map_err(refuse)?;
+    for (i, s) in statements.iter().enumerate() {
+        // What the member stores for the words' key goes before its two proofs.
+        if let (Some((material, ..)), Some(By::Words)) = (&words, statements.get(i + 1).map(|s| s.by)) {
+            parts.push(material.to_vec());
+        }
+        let (key, log) = match s.by {
+            By::Signer => Some(signer),
+            By::Made => made.map(|(_, key, log)| (key, log)),
+            By::Words => words.map(|(_, key, log)| (key, log)),
+        }
+        .ok_or_else(damaged)?;
+        parts.push(sign(key, log, &s.digest)?);
     }
     Ok(reply(&parts))
 }
@@ -810,6 +924,7 @@ pub struct ReviewLine {
 #[derive(Clone, uniffi::Record)]
 pub struct WalletReview {
     pub title: String,
+    pub chain: u64,
     /// A payment or call, shown by its own screen.
     pub transaction: Option<TransferReview>,
     pub lines: Vec<ReviewLine>,
@@ -834,6 +949,18 @@ pub enum NextWords {
     Make,
     /// The wallet already has newer words. Ask for them as well.
     Type,
+}
+
+/// The networks that a change of the recovery words has to reach.
+#[uniffi::export]
+pub fn wallet_networks() -> Vec<u64> {
+    NETWORKS.to_vec()
+}
+
+/// The start and the end of a manager's key, for a person to compare with another screen. Only to
+/// tell this wallet's own keys apart: another key with the same short form can be searched for.
+fn short(key: &Word) -> String {
+    format!("{}...{}", hex::encode0x(&key[..4]), &hex::encode0x(&key[28..])[2..])
 }
 
 fn network(chain: u64) -> String {
@@ -880,7 +1007,7 @@ impl Show {
     }
 }
 
-fn show_management(out: &mut Show, w: &Wallet, r: &Request, action: &Management) {
+fn show_management(out: &mut Show, w: &Wallet, r: &Request, by: &Authority, action: &Management) {
     let wallet = |out: &mut Show| match r.own_safe {
         Some(safe) => out.line("Wallet's Safe", checksummed(&safe)),
         None => out.line("Wallet's signer contract", checksummed(&r.owner)),
@@ -921,6 +1048,10 @@ fn show_management(out: &mut Show, w: &Wallet, r: &Request, action: &Management)
                     out.warn("Approve this only for your own device, with its screen in front of you. If someone asks you to do this, for example to help you, don't approve, even if the check code matches.");
                     out.warn("Compare the check code with the one on the other device's screen. If a word differs, don't approve.");
                 }
+                Holder::Words => {
+                    out.0.title = "Add your recovery words' payment key".into();
+                    out.line("What this does", "Another wallet that takes your recovery words can then find your Safe and pay from it.");
+                }
                 Holder::Guardian => {
                     out.0.title = "Add a guardian".into();
                     out.0.confirm_twice = true;
@@ -940,8 +1071,11 @@ fn show_management(out: &mut Show, w: &Wallet, r: &Request, action: &Management)
                 // The words its holder shows for the key. Unlike a recovery phrase, they are public.
                 out.line("Check code", check_code(&g.material).join(" "));
             }
-            if g.holder != Holder::Phone {
+            if !matches!(g.holder, Holder::Phone | Holder::Words) {
                 out.line("Key", hex::encode0x(&g.material));
+            }
+            if g.words.is_some() {
+                out.line("Your recovery words", "They get a payment key too. Another wallet that takes your words can then find your Safe and pay from it.");
             }
             if g.allow {
                 out.line("Also allows", format!("Keys of the type {} for this wallet on this network.", type_name(g.profile)));
@@ -1001,11 +1135,20 @@ fn show_management(out: &mut Show, w: &Wallet, r: &Request, action: &Management)
             out.0.title = "Change the recovery words".into();
             out.0.confirm_twice = true;
             if out.0.next_words == NextWords::Make {
-                out.line("What this does", "Makes new recovery words for this wallet. On this network, the old words stop working once the computer has sent the change.");
-                out.warn("Repeat this on each network you use. Until then, that network still needs the old words. Keep both papers until every network has changed.");
+                out.line("What this does", "Makes new recovery words for this wallet. The old words keep working on this network until the computer says that the change is complete.");
+                out.warn("Repeat this on each network. The computer says when every network has changed.");
             } else {
-                out.line("What this does", "Moves this network to the new recovery words you already made. The older words stop working here once the computer has sent the change.");
+                out.line("What this does", "Moves this network to the new recovery words you already made. The older words keep working here until the computer says that the change is complete.");
+                if w.words(&by.key).is_none() && by.key != r.genesis
+                    && let Ok(newest) = w.newest()
+                {
+                    out.warn(&format!(
+                        "This phone can't tell which words are newer. {} uses the words with the key {}. This phone was set up with the words with the key {}. Compare both with the extension, and go on only if this phone's words are the newer ones.",
+                        network(r.chain), short(&by.key), short(&newest)
+                    ));
+                }
             }
+            out.warn("Keep the papers with the older words. A network that hasn't changed still needs them, and one added later needs the wallet's first words.");
         }
         Management::Possess { .. } => {
             out.0.title = "Guard a wallet".into();
@@ -1047,6 +1190,7 @@ pub fn wallet_review(state: Vec<u8>, request: Vec<u8>, now: u64) -> Result<Walle
     let (w, r) = open(Secret(state), &request, now)?;
     let mut out = Show(WalletReview {
         title: String::new(),
+        chain: r.chain,
         transaction: None,
         lines: Vec::new(),
         warnings: Vec::new(),
@@ -1067,7 +1211,7 @@ pub fn wallet_review(state: Vec<u8>, request: Vec<u8>, now: u64) -> Result<Walle
             if matches!(action, Management::Rotate { .. }) {
                 out.0.next_words = if current { NextWords::Make } else { NextWords::Type };
             }
-            if w.managers.len() > 1 {
+            if !current || w.managers.len() > 1 {
                 out.0.words_note = if current {
                     "Use this wallet's current recovery words."
                 } else {
@@ -1075,7 +1219,7 @@ pub fn wallet_review(state: Vec<u8>, request: Vec<u8>, now: u64) -> Result<Walle
                 }
                 .into();
             }
-            show_management(&mut out, &w, &r, action);
+            show_management(&mut out, &w, &r, by, action);
         }
         Body::Vote { row, safe, site, content, .. } => {
             let k = &w.keys[w.voter(&r)?];

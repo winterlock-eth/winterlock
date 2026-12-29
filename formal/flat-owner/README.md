@@ -1,5 +1,7 @@
 # Flat owner candidate
 
+**The owner in `contracts/src/flat` changed on 29 December 2026 ([D18](../../docs/decisions.md)) and these proofs do not cover it yet.** They cover the sources kept in [proved/](proved/README.md), which the proof checks build. Adapting the proofs is a condition for mainnet.
+
 **The bytecode proofs cover the contracts of 15 December 2026.** FlatSafeOwner at contract commit `05870c16` has 19,629 runtime bytes (Keccak-256 `0xb521fdbe…546c`; [verify.py](implementation/verify.py) pins its SHA-256). A member's runtime is 77 bytes: the 45-byte proxy and the initial key. Management statements sign a deadline, dated history uses the block timestamp (`Winterlock.history.v3`), three profiles are served from code, rows are packed tighter, a member's genesis state is computed from the key in its code and FlatMember checks the implementation against a constant hash ([D17](../../docs/decisions.md)). [What is proved](#what-is-proved-for-runtime-05870c16) lists the proof folders, their result counts and the main premises. The transaction guard is not covered for this runtime.
 
 [The v1 permission model is frozen](FREEZE.md). Try the [local flat wallet](../../app/README.md#flat-owner-on-local-anvil) or review the [remaining work](FREEZE.md#replacement-checklist).

@@ -12,6 +12,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { namesOf, shownName } from '../lib/account-networks'
 import { short } from '../lib/chain'
 import { stored } from '../lib/flat-owner'
+import { unfinishedWords } from '../lib/flat-words'
 import { AUTO_LOCK_CHOICES, autoLockOf, changePassword, lock, setAutoLock, vaultView } from '../lib/vault'
 import { Chevron, ErrorLine, Glyph, HoldButton, NetworkMark, Panel, Progress, Qr, Screen, ScreenFoot, type StepSpec, Term, go, useAction } from '../ui'
 import { useWallet } from '../wallet-context'
@@ -87,6 +88,9 @@ export const SECURITY_TEXTS = {
   switch24: 'Switch to 24 words',
   switch24Meta: 'Only 24 words are ready for a stronger key type.',
   words24Meta: 'Your wallet uses 24 words.',
+  changeWords: 'Change your recovery words',
+  changeWordsMeta: 'If someone may have seen them, or to go from 12 to 24.',
+  changeWordsHalf: 'Not finished: your new words aren’t on every network yet.',
   key: 'This browser’s payment key',
   keyMeta: (nets: number[]) => `It pays for your wallet on ${namesOf(nets)}.`,
   move: 'Move payments to another device',
@@ -175,12 +179,15 @@ export function browserRows(p: { autoLock: number; lock: () => void; from?: stri
 }
 
 /** The Security list's groups and rows, in order. `live`: the wallet's, This browser and, once it has
- * a wallet (`wallet`), the devices that pay from it, as only they act here; else the catalog's for
+ * a wallet (`wallet`), the change of its words (`unfinished`: one isn't done) and the devices that pay
+ * from it, as only they act here; else the catalog's for
  * `sample`, every group. `autoLock`: the minutes chosen. */
-export function securityGroups(p: { live: boolean; wallet?: boolean; autoLock: number; sample: Sample; lock: () => void }): SecurityGroup[] {
+export function securityGroups(p: { live: boolean; wallet?: boolean; unfinished?: boolean; autoLock: number; sample: Sample; lock: () => void }): SecurityGroup[] {
   const T = SECURITY_TEXTS
   const browser: SecurityGroup = { id: 'browser', rows: browserRows(p) }
-  if (p.live) return [browser, ...(p.wallet ? [{ id: 'devices' as const, rows: [{ id: 'devices', title: T.devices, meta: T.devicesMeta, href: '/security/devices' }] }] : [])]
+  if (p.live) return [browser, ...(p.wallet ? [
+    { id: 'words' as const, rows: [{ id: 'change-words', title: T.changeWords, meta: p.unfinished ? T.changeWordsHalf : T.changeWordsMeta, href: '/security/change-words' }] },
+    { id: 'devices' as const, rows: [{ id: 'devices', title: T.devices, meta: T.devicesMeta, href: '/security/devices' }] }] : [])]
   const s = p.sample
   const g = s.guardian
   return [
@@ -263,10 +270,13 @@ function SecurityList(props: { live: boolean; sample: Sample }) {
   const db = useWallet().env.db
   // whether this browser has a wallet that was made: only its record is read
   const [wallet, setWallet] = useState(false)
+  const [unfinished, setUnfinished] = useState(false)
   useEffect(() => {
-    if (props.live) void stored(db).then((k) => setWallet(!k.enrolling), () => setWallet(false))
+    if (!props.live) return
+    void stored(db).then((k) => setWallet(!k.enrolling), () => setWallet(false))
+    void unfinishedWords(db).then((left) => setUnfinished(!!left?.length), () => setUnfinished(false))
   }, [db, props.live])
-  const groups = securityGroups({ live: props.live, wallet, autoLock: autoLockOf(db), sample: props.sample, lock: () => lock(db) })
+  const groups = securityGroups({ live: props.live, wallet, unfinished, autoLock: autoLockOf(db), sample: props.sample, lock: () => lock(db) })
   return (
     <Screen title={SECURITY_TEXTS.title} back="/" testid="security" data={{ words: props.live ? '' : String(props.sample.words) }}>
       {vaultView(db).status !== 'none' && (

@@ -1,10 +1,10 @@
 // The experimental leanSPHINCS:160-v1 profile (src/lib/flat-lean160.ts): its listing, its pins,
-// the device worker's calls for a key of it, and on a local chain its two contracts, a manager's
-// `configure` that admits it and a grant to a key of it that this browser's core made.
+// the device worker's calls for a key of it, and on a local chain its two contracts, the member that
+// allows it from its creation and a grant to a key of it that this browser's core made.
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
-  type Hex, createTestClient, encodeAbiParameters, encodeFunctionData, getAddress, hexToBytes, http, keccak256, pad, parseAbiParameters, parseEventLogs, stringToHex, toHex,
+  type Hex, createTestClient, encodeAbiParameters, encodeFunctionData, getAddress, hexToBytes, http, keccak256, pad, parseAbiParameters, stringToHex, toHex,
 } from 'viem'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import manifest from '../../contracts/flat-owner.json'
@@ -12,15 +12,15 @@ import listing from '../../contracts/flat-leansphincs-160.json'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
 import { flatManagerOps } from '../src/core/ops'
 import { flatBootstrap } from '../src/lib/flat-bootstrap'
-import { D6_ABI } from '../src/lib/flat-d6'
 import { flatDeadline } from '../src/lib/flat-deadline'
 import {
-  LEAN160_ID, LEAN160_PINS, LEAN160_PROFILE, LEAN160_PROOF_BYTES, LEAN160_PUBLIC_KEY_BYTES, TESTNET_PINS_160,
+  LEAN160_ID, LEAN160_PINS, LEAN160_PROFILE, LEAN160_PROOF_BYTES, LEAN160_PUBLIC_KEY_BYTES,
 } from '../src/lib/flat-lean160'
-import { TESTNET_PINS, checkTestnetCode, codeHashProbe } from '../src/lib/flat-networks'
+import { TESTNET_PINS, checkTestnetCode } from '../src/lib/flat-networks'
 import { OWNER_ABI, TEAM_ROW, browserKeys, checkedCode, connectFlat, context, readFlat, setupFlat, stored } from '../src/lib/flat-owner'
 import { type Core, recordStatelessThen } from '../src/lib/keylog'
-import { directCore, freshDb, rand, randAddress, wasm } from './flat-helpers'
+import { type StatelessRecord, all } from '../src/lib/db'
+import { NEW_WALLET_PROFILES, directCore, freshDb, rand, randAddress, wasm } from './flat-helpers'
 
 // The local browser wallet's build: Safe's code pinned from the local artifacts (scripts/wallet-local.ts).
 await vi.hoisted(async () => {
@@ -57,24 +57,15 @@ describe('the listing', () => {
 })
 
 describe('pinned code', () => {
-  it('leaves the built-in wallet’s pins as they are, and adds the two for a wallet with the profile', async () => {
+  it('has the profile’s two contracts among every wallet’s, and names the one a network lacks', async () => {
     expect(LEAN160_PINS.map(p => p.name)).toEqual(['LeanSphincs', 'LeanSphincs160Profile'])
-    for (const p of LEAN160_PINS) expect(TESTNET_PINS.some(x => x.address === p.address)).toBe(false)
-    expect(TESTNET_PINS).toHaveLength(12)
-    expect(TESTNET_PINS_160).toEqual([...TESTNET_PINS, ...LEAN160_PINS])
-
+    expect(TESTNET_PINS).toEqual(expect.arrayContaining([...LEAN160_PINS]))
     const answer = (hashes: readonly Hex[]) => `0x${[pad(toHex(84532)), ...hashes].map(h => h.slice(2)).join('')}` as Hex
-    const asked: Hex[] = []
-    const node = (hashes: readonly Hex[]) => ({ call: async ({ data }: { data: Hex }) => (asked.push(data), { data: answer(hashes) }) })
-    const good = TESTNET_PINS_160.map(p => p.codeHash)
-    await checkTestnetCode(node(good), 84532, TESTNET_PINS_160)
-    await checkTestnetCode(node(good.slice(0, 12)), 84532)
-    expect(asked).toEqual([codeHashProbe(TESTNET_PINS_160.map(p => p.address)), codeHashProbe(TESTNET_PINS.map(p => p.address))])
-    // a network without the adapter: the built-in wallet goes on, a wallet with the profile doesn't
-    const without = [...good.slice(0, 13), keccak256('0x')]
-    await expect(checkTestnetCode(node(without), 84532, TESTNET_PINS_160)).rejects.toThrow(
+    const node = (hashes: readonly Hex[]) => ({ call: async () => ({ data: answer(hashes) }) })
+    await checkTestnetCode(node(TESTNET_PINS.map(p => p.codeHash)), 84532)
+    const without = TESTNET_PINS.map(p => p.name === 'LeanSphincs160Profile' ? keccak256('0x') : p.codeHash)
+    await expect(checkTestnetCode(node(without), 84532)).rejects.toThrow(
       `Base Sepolia doesn’t have the expected LeanSphincs160Profile at ${LEAN160_PINS[1].address}. The wallet won’t sign or send there.`)
-    await expect(checkTestnetCode(node(good.slice(0, 12)), 84532, TESTNET_PINS_160)).rejects.toThrow('answered the code check wrongly')
   })
 })
 
@@ -149,7 +140,7 @@ describe('the device worker’s key', () => {
 })
 
 describe('a local chain', () => {
-  localTest('holds the verifier and the adapter, and the wallet’s manager admits the profile', async () => {
+  localTest('holds the verifier and the adapter, and a member allows the profile from its creation', async () => {
     const { proc, url } = await startFlatLocal()
     onTestFinished(() => { proc.kill() })
     const { db } = await freshDb()
@@ -165,48 +156,26 @@ describe('a local chain', () => {
     const local = await connectFlat(url)
     for (const p of LEAN160_PINS) await checkedCode(local, p.address, p.codeHash)
 
-    // A wallet with a leanSPHINCS-f payment key: its member allows the profile only when asked.
+    // A wallet with a leanSPHINCS-f payment key: its member allows the profile too, and nobody signed for that.
     const wallet = await setupFlat(env, manager, local, undefined, 'leanSphincsF')
     expect((await readFlat(env, local)).verifiedQuorum).toBe(true)
     const { owner } = wallet
     const { chain, client } = local
-    const active = () => client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'active', args: [LEAN160_ID] })
-    expect(await active()).toBe(false)
-
-    // The manager signs `configure` for the profile, as it does for the one-time tree's (flat-d6.ts).
+    expect(await client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'active', args: [LEAN160_ID] })).toBe(true)
+    const configured = await client.getContractEvents({ address: owner, abi: CONFIGURED_ABI, eventName: 'Configured', fromBlock: 0n })
+    expect(configured.map(l => l.args)).toEqual(NEW_WALLET_PROFILES.map(id => ({ id, enabled: true })))
+    expect((await all<StatelessRecord>(db, 'stateless')).map(r => r.kind)).not.toContain('flat-configure')
     const keys = browserKeys(await stored(db))
     const root = flatBootstrap(chain, owner, manifest.profiles.leanSphincsF.id as Hex, keys.manager)
-    const deadline = await flatDeadline(client)
-    const intent = {
-      ctx: context(chain, owner, root.plan, 0n, root.stamp), op: 0,
-      body: hexToBytes(encodeAbiParameters(parseAbiParameters('bytes32,bool,uint64'), [LEAN160_ID, true, deadline])),
-    }
-    const digest = await env.core.call<Uint8Array>('flatOperationDigest', intent)
-    expect(toHex(digest)).toBe(await client.readContract({ address: owner, abi: D6_ABI, functionName: 'configureDigest', args: [0n, LEAN160_ID, true, deadline] }))
-    await manager.call('openFlatManager', { seed: hexToBytes(keys.managerSeed), derivation: keys.managerDerivation, expected: hexToBytes(keys.manager) })
-    const proof = toHex(await recordStatelessThen(db, env.core, { kind: 'flat', signer: 'member', publicKey: keys.manager }, digest,
-      { kind: 'flat-configure', chain, detail: wallet.safe }, records => manager.call<Uint8Array>('flatSignConfigure', { ...intent, records })))
-    const configure = (profile: typeof LEAN160_PROFILE) => encodeFunctionData({
-      abi: D6_ABI, functionName: 'configure', args: [0n, profile, true, { deadline, proof }, 0n],
-    })
+    const ctx = context(chain, owner, root.plan, 0n, root.stamp)
+    await manager.call('openFlatManager', { seed: hexToBytes(keys.managerSeed!), derivation: keys.managerDerivation, expected: hexToBytes(keys.manager) })
 
-    // A profile that isn't the listed one has another id: the manager's proof doesn't admit it.
-    await expect(local.send(owner, configure({ ...LEAN160_PROFILE, parameters: pad('0x01') }))).rejects.toThrow()
-    expect(await active()).toBe(false)
-
-    const receipt = await local.send(owner, configure(LEAN160_PROFILE))
-    expect(parseEventLogs({ abi: CONFIGURED_ABI, logs: receipt.logs }).map(l => l.args)).toEqual([{ id: LEAN160_ID, enabled: true }])
-    expect(await active()).toBe(true)
-    // The wallet's own key and Safe are as before. Its payment key is a leanSPHINCS-f one. The one
-    // profile more is what another device's key needs, so the wallet stays verified, while that
-    // profile's contracts have the pinned code.
-    const after = await readFlat(env, local)
-    expect(after).toMatchObject({ owner, safe: wallet.safe, registration: wallet.registration, verifiedQuorum: true })
+    // The wallet needs the profile's contracts for the key of its words, whatever its payment key's type.
     const [{ address }] = LEAN160_PINS
     const code = (await client.getCode({ address }))!
     const setCode = (bytecode: Hex) => createTestClient({ mode: 'anvil', transport: http(url) }).setCode({ address, bytecode })
     await setCode('0x00')
-    expect((await readFlat(env, local)).verifiedQuorum).toBeUndefined()
+    await expect(readFlat(env, local)).rejects.toThrow('Unexpected flat contract code')
     await setCode(code)
     expect((await readFlat(env, local)).verifiedQuorum).toBe(true)
 
@@ -219,7 +188,7 @@ describe('a local chain', () => {
     const head = await client.readContract({ ...member, functionName: 'head', args: [1n] })
     const until = await flatDeadline(client)
     const edit = {
-      ctx: intent.ctx,
+      ctx,
       body: hexToBytes(encodeAbiParameters(
         parseAbiParameters('uint128,bytes32,uint64,uint64,bytes32,bytes32,address,uint64,uint8,uint8,uint64'),
         [TEAM_ROW, head.digest, head.epoch, head.writes, key.profile, key.material, key.scope, key.start, key.height, key.rights, until],

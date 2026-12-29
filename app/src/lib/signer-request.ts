@@ -12,12 +12,12 @@ import manifest from '../../../contracts/flat-owner.json'
 import { checkTypedAccounts, personalBytes } from './dapp-message'
 import type { TypedData } from './erc7730'
 import { flatMember, flatWallet } from './flat-address'
-import { type EMPTY_HEAD, type Key as RowKey, NO_KEY, headAfter } from './flat-bootstrap'
+import { type EMPTY_HEAD, type Key as RowKey, NO_KEY, grantStamps, headAfter } from './flat-bootstrap'
 import { FLAT_DEADLINE_WINDOW } from './flat-deadline'
 import { checkedIntent } from './flat-intent'
 import { LEAN160_ID, LEAN160_PROOF_BYTES, LEAN160_PUBLIC_KEY_BYTES } from './flat-lean160'
 import { isFlatTestnet } from './flat-networks'
-import { DEVICE, context, deviceRow, paysOwnSafe } from './flat-owner'
+import { DEVICE, TEAM_RIGHTS, WORDS_ROW, context, deviceRow, paysOwnSafe } from './flat-owner'
 import { flatSiteMessage } from './flat-site-message'
 import type { Core } from './keylog'
 import { type SafeTx, encodeForCore } from './safe'
@@ -57,8 +57,9 @@ const PAYMENT_TYPES: readonly Profile[] = ['leanSphincsF', 'leanSphincs160']
 export interface GrantAsk extends Key<Signing> {
   kind: 'grant'
   /** Who holds the key. The phone makes its own, so its `material` is zero here. A `device` is
-   * another one that signs, without the wallet's words: it made its key for an EnrolAsk before. */
-  holder: 'phone' | 'computer' | 'guardian' | 'device'
+   * another one that signs, without the wallet's words: it made its key for an EnrolAsk before.
+   * `words`: the recovery words' own payment key, by itself, whose material the phone answers with. */
+  holder: 'phone' | 'computer' | 'guardian' | 'device' | 'words'
   row: bigint
   head: Head
   /** retire the row's group first; `head` is then the group's head before that */
@@ -67,6 +68,9 @@ export interface GrantAsk extends Key<Signing> {
    * under this request's deadline, and that proof comes last in the reply. For a member that
    * doesn't allow the type yet: a new one, or one after a recovery. */
   allow?: boolean
+  /** Register the recovery words' own payment key too (WORDS_ROW), on this head of its group: with a
+   * key for the wallet's own Safe, and with neither `retire` nor `allow`. */
+  words?: Head
   scope: Address
   rights: number
 }
@@ -98,7 +102,9 @@ export type ManagementAsk = { chain: number; genesis: Hex; plan: Hex; stamp: Hex
   | EnrolAsk
   | RemoveAsk
   | { kind: 'configure'; profile: Profile; enable: boolean }
-  | { kind: 'rotate'; head: Head; profile: Reusable }
+  /** New words. Their own payment key replaces the old words' one, on the head `words` of its group, in
+   * the same transaction and after the manager's: the old words would pay on otherwise. */
+  | { kind: 'rotate'; head: Head; profile: Reusable; words: Head; safe: Address }
   | { kind: 'retire'; group: bigint; epoch: bigint }
   | ({ kind: 'possess'; head: Head } & Key)
   | ({ kind: 'release' | 'accept'; head: Head; era: bigint } & Key)
@@ -137,20 +143,28 @@ export interface Statement { op: number; digest: Hex }
 export interface SignerReply {
   /** a granted key, or the next manager's */
   material?: Hex
+  /** the recovery words' own payment key, where the request registers it */
+  words?: Hex
   /** in the order of the reply */
   proofs: (Statement & { proof: Hex })[]
 }
 
+/** The keys a reply names: the one the phone made, and the recovery words' own payment key. */
+interface Named { made?: Hex; words?: Hex }
 interface Expected {
   op: number
-  /** no material: the key the phone made */
-  by: { profile: Signing; material?: Hex }
-  digest(core: Core, made: Hex | undefined): Promise<Uint8Array>
+  /** the key that signs, or which of the keys the reply names */
+  by: { profile: Signing; material: Hex | keyof Named }
+  /** the reply names the words' key just before this proof */
+  names?: true
+  digest(core: Core, keys: Named): Promise<Uint8Array>
 }
 interface Plan {
   expected: Expected[]
   /** the reply starts with a key: this one, or a new one that isn't any of `not` */
   material?: { is: Hex } | { not: Hex[] }
+  /** the manager's keys, none of which is the words' payment key */
+  managers?: Hex[]
 }
 const plans = new WeakMap<SignerRequest, Plan>()
 
@@ -199,6 +213,12 @@ function checkScope({ owner, own }: Place, row: bigint, safe: Address) {
   else if (own && isAddressEqual(safe, own)) refuse('This wallet’s own Safe has a different payment key.')
 }
 
+/** The own Safe, where a request names it apart from a payment key's row. */
+function checkOwn({ owner, own }: Place, safe: Address) {
+  if (!isAddress(safe, { strict: false }) || isAddressEqual(safe, zeroAddress) || isAddressEqual(safe, owner)) refuse('Invalid Safe address.')
+  if (own && !isAddressEqual(safe, own)) refuse('That address isn’t this wallet’s own Safe.')
+}
+
 /** Encode what the phone is to sign, or say why it wouldn't. `now` is in Unix seconds. */
 export function signerRequest(ask: SignerAsk, now = BigInt(Math.floor(Date.now() / 1000))): SignerRequest {
   const { chain } = ask
@@ -220,7 +240,7 @@ interface Encoded { kind: number; body: Hex; plan: Plan }
 // --- management ---
 
 const KINDS = { grant: 1, configure: 2, rotate: 3, retire: 4, possess: 5, release: 6, accept: 7, enrol: 9, remove: 10 } as const
-const HOLDERS = { phone: 0, computer: 1, guardian: 2, device: 3 } as const
+const HOLDERS = { phone: 0, computer: 1, guardian: 2, device: 3, words: 4 } as const
 
 /** The place, type and rights of a payment key. */
 function checkPayment(k: Pick<GrantAsk, 'profile' | 'row' | 'scope' | 'rights'>, place: Place) {
@@ -230,13 +250,18 @@ function checkPayment(k: Pick<GrantAsk, 'profile' | 'row' | 'scope' | 'rights'>,
 }
 
 function checkGrant(g: GrantAsk, signer: { profile: Profile; material: Hex }, place: Place) {
-  if ((g.holder === 'phone') !== (g.material === zeroHash) || g.material.toLowerCase() === signer.material) refuse('The key in this request doesn’t match who should hold it.')
+  if ((g.holder === 'phone' || g.holder === 'words') !== (g.material === zeroHash) || g.material.toLowerCase() === signer.material) refuse('The key in this request doesn’t match who should hold it.')
   if (g.holder === 'guardian') {
-    if (g.row !== GUARDIAN_ROW || g.rights !== 32 || g.scope !== zeroAddress || g.retire || g.allow) refuse('A guardian can only get the right to recover.')
+    if (g.row !== GUARDIAN_ROW || g.rights !== 32 || g.scope !== zeroAddress || g.retire || g.allow || g.words) refuse('A guardian can only get the right to recover.')
     reusable(g.profile)
     return
   }
+  if (g.holder === 'words') {
+    if (g.row !== WORDS_ROW || g.profile !== 'leanSphincs160' || g.rights !== TEAM_RIGHTS || g.retire || g.words) refuse('The recovery words’ payment key can only pay from this wallet’s own Safe.')
+    return checkOwn(place, g.scope)
+  }
   checkPayment(g, place)
+  if (g.words && (!paysOwnSafe(g.row) || g.retire || g.allow)) refuse('The recovery words’ payment key comes only with a key for this wallet’s own Safe, and nothing else.')
   if (g.allow && g.profile === signer.profile) refuse('The wallet’s own key type is always allowed.')
   // it would end the keys of every device, so never where one is added beside them
   if (g.retire && g.row !== DEVICE) refuse('Only a new key for this wallet’s own Safe can replace the old ones.')
@@ -249,15 +274,22 @@ function management(ask: ManagementAsk, place: Place, genesis: Hex, now: bigint)
   const { deadline } = ask
   if (deadline <= now) refuse('This request has expired. Start again, or check this computer’s clock.')
   if (deadline > now + FLAT_DEADLINE_WINDOW + CLOCK_ALLOWANCE) refuse('The deadline is too far ahead. Check this computer’s clock.')
-  const statement = (op: number, by: Expected['by'], body: (made: Hex | undefined) => Hex, row = 0n): Expected => ({
+  const statement = (op: number, by: Expected['by'], body: (keys: Named) => Hex, row = 0n, at: (keys: Named) => Hex = () => stamp): Expected => ({
     op, by,
-    digest: (core, made) => core.call('flatOperationDigest', { ctx: context(place.chain, place.owner, plan, row, stamp), op, body: hexToBytes(body(made)) }),
+    digest: (core, keys) => core.call('flatOperationDigest', { ctx: context(place.chain, place.owner, plan, row, at(keys)), op, body: hexToBytes(body(keys)) }),
   })
   const write = (row: bigint, head: Head, k: RowKey) =>
     encodeAbiParameters(parseAbiParameters('uint128,bytes32,uint64,uint64,bytes32,bytes32,address,uint64,uint8,uint8,uint64'),
       [row, head.digest, head.epoch, head.writes, k.profile, k.material, k.scope, k.start, k.height, k.rights, deadline])
-  const edit = (row: bigint, head: Head, profile: Signing, material: Hex, scope: Address, rights: number) =>
-    write(row, head, { profile: profileId(profile), material, scope, start: 0n, height: 0, rights })
+  const reusableKey = (profile: Signing, material: Hex, scope: Address, rights: number): RowKey =>
+    ({ profile: profileId(profile), material, scope, start: 0n, height: 0, rights })
+  const edit = (row: bigint, head: Head, ...key: Parameters<typeof reusableKey>) => write(row, head, reusableKey(...key))
+  /** The words' own payment key, on `head` of its group: the grant by the manager `by`, whose
+   * registration is `at`, and the key's possession. */
+  const wordsKey = (head: Head, safe: Address, by: Expected['by'] = signer, at?: (keys: Named) => Hex): Expected[] => {
+    const body = ({ words }: Named) => edit(WORDS_ROW, head, 'leanSphincs160', words!, safe, TEAM_RIGHTS)
+    return [{ ...statement(1, by, body, 0n, at), names: true }, statement(2, { profile: 'leanSphincs160', material: 'words' }, body, 0n, at)]
+  }
   const retirement = (group: bigint, epoch: bigint) =>
     encodeAbiParameters(parseAbiParameters('uint64,uint64,uint64'), [group, epoch, deadline])
   const configuration = (profile: Profile, enable: boolean) =>
@@ -266,21 +298,25 @@ function management(ask: ManagementAsk, place: Place, genesis: Hex, now: bigint)
     switch (ask.kind) {
       case 'grant': {
         checkGrant(ask, signer, place)
-        const { head, row, retire, allow, profile, scope, rights } = ask
-        // one byte of flags: 1 retires first, 2 allows the key's type first
-        const flags = (retire ? 1 : 0) + (allow ? 2 : 0)
-        const parts = [uint(HOLDERS[ask.holder], 1), uint(PROFILES[profile], 1), uint(row, 16), headHex(head), uint(flags, 1), ask.material, scope, uint(rights, 1)]
+        const { head, row, retire, allow, words, profile, scope, rights } = ask
+        // one byte of flags: 1 retires first, 2 allows the key's type first, 4 registers the words' key too
+        const flags = (retire ? 1 : 0) + (allow ? 2 : 0) + (words ? 4 : 0)
+        const parts = [uint(HOLDERS[ask.holder], 1), uint(PROFILES[profile], 1), uint(row, 16), headHex(head), uint(flags, 1), ask.material, scope, uint(rights, 1),
+          ...(words ? [headHex(words)] : [])]
+        const allowance = allow ? [statement(0, signer, () => configuration(profile, true))] : []
+        if (ask.holder === 'words') return { parts, expected: [...wordsKey(head, scope), ...allowance] }
         const phone = ask.holder === 'phone'
         const on = retire ? { digest: zeroHash, epoch: head.epoch + 1n, writes: 0n } : head
         uint(on.epoch, 8)
-        const body = (made?: Hex) => edit(row, on, profile, phone ? made! : ask.material, scope, rights)
+        const body = ({ made }: Named) => edit(row, on, profile, phone ? made! : ask.material, scope, rights)
         return {
           parts, material: phone ? { not: [signer.material, genesis] } : { is: word(ask.material) },
           expected: [
             statement(1, signer, body),
-            ...(phone ? [statement(2, { profile }, body)] : []),
+            ...(phone ? [statement(2, { profile, material: 'made' }, body)] : []),
             ...(retire ? [statement(3, signer, () => retirement(row >> 64n, head.epoch))] : []),
-            ...(allow ? [statement(0, signer, () => configuration(profile, true))] : []),
+            ...allowance,
+            ...(words ? wordsKey(words, scope) : []),
           ],
         }
       }
@@ -290,7 +326,7 @@ function management(ask: ManagementAsk, place: Place, genesis: Hex, now: bigint)
         return {
           parts: [uint(PROFILES[profile], 1), uint(row, 16), headHex(head), scope, uint(rights, 1)],
           material: { not: [signer.material, genesis] },
-          expected: [statement(2, { profile }, made => edit(row, head, profile, made!, scope, rights))],
+          expected: [statement(2, { profile, material: 'made' }, ({ made }) => edit(row, head, profile, made!, scope, rights))],
         }
       }
       case 'remove': {
@@ -318,11 +354,16 @@ function management(ask: ManagementAsk, place: Place, genesis: Hex, now: bigint)
         }
       }
       case 'rotate': {
-        const { head, profile } = ask
-        const body = (made?: Hex) => edit(0n, head, profile, made!, zeroAddress, 3)
+        const { head, profile, words, safe } = ask
+        checkOwn(place, safe)
+        const next = { profile, material: 'made' } as const
+        const key = ({ made }: Named) => reusableKey(profile, made!, zeroAddress, 3)
+        const body = (keys: Named) => write(0n, head, key(keys))
+        // The next manager grants its words' key, under the registration this change gives it.
+        const at = (keys: Named) => grantStamps(place.chain, place.owner, plan, stamp, profileId(signer.profile))(0n, head, key(keys))
         return {
-          parts: [headHex(head), reusable(profile)], material: { not: [signer.material, genesis] },
-          expected: [statement(1, signer, body), statement(2, { profile }, body)],
+          parts: [headHex(head), reusable(profile), headHex(words), safe], material: { not: [signer.material, genesis] },
+          expected: [statement(1, signer, body), statement(2, next, body), ...wordsKey(words, safe, next, at)],
         }
       }
       case 'retire':
@@ -356,7 +397,7 @@ function management(ask: ManagementAsk, place: Place, genesis: Hex, now: bigint)
   }
   const { parts, expected, material } = fields()
   return {
-    kind: KINDS[ask.kind], plan: { expected, material },
+    kind: KINDS[ask.kind], plan: { expected, material, managers: [signer.material, genesis] },
     body: concatHex([plan, stamp, reusable(signer.profile), signer.material, ...parts, uint(deadline, 8)]),
   }
 }
@@ -531,25 +572,32 @@ export function readSetupCode(bytes: Uint8Array): Hex {
 
 const planOf = (request: SignerRequest): Plan => plans.get(request) ?? refuse('This request wasn’t made here.')
 
-/** What the reply must sign. `made` is the key the phone made for the request, if it makes one. */
-export function signerStatements(core: Core, request: SignerRequest, made?: Hex): Promise<Statement[]> {
+/** What the reply must sign. `made` is the key the phone made for the request, if it makes one, and
+ * `words` the recovery words' own payment key, if it registers that. */
+export function signerStatements(core: Core, request: SignerRequest, made?: Hex, words?: Hex): Promise<Statement[]> {
   const { expected, material } = planOf(request)
   if ((!!material && 'not' in material) !== !!made) refuse('The phone’s new key is missing.')
-  return Promise.all(expected.map(async e => ({ op: e.op, digest: bytesToHex(await e.digest(core, made)) })))
+  if (expected.some(e => e.names) !== !!words) refuse('The recovery words’ payment key is missing.')
+  return Promise.all(expected.map(async e => ({ op: e.op, digest: bytesToHex(await e.digest(core, { made, words })) })))
 }
 
 /** A reply cut into its key and proofs, before any proof is checked. */
-export function readReply(request: SignerRequest, bytes: Uint8Array): { material?: Hex; proofs: Uint8Array[] } {
-  const { expected, material } = planOf(request)
+export function readReply(request: SignerRequest, bytes: Uint8Array): { material?: Hex; words?: Hex; proofs: Uint8Array[] } {
+  const { expected, material, managers = [] } = planOf(request)
   if (bytesToHex(bytes.subarray(0, 4)) !== stringToHex('WLA1')) refuse('This isn’t the signer app’s reply.')
   if (bytes[4] !== request.kind || bytesToHex(bytes.subarray(5, 37)) !== request.hash) refuse('This reply answers a different request.')
   let at = 37
   const take = (n: number) => bytes.slice(at, (at += n))
   const key = material && bytesToHex(take(32))
-  const proofs = expected.map(e => take(PROOF_BYTES[e.by.profile]))
+  let words: Hex | undefined
+  const proofs = expected.map(e => {
+    if (e.names) words = bytesToHex(take(32))
+    return take(PROOF_BYTES[e.by.profile])
+  })
   if (at !== bytes.length) refuse('This reply isn’t complete.')
   if (material && ('is' in material ? key !== material.is : key === zeroHash || material.not.includes(key!))) refuse('The phone answered with an unexpected key.')
-  return { ...(key && { material: key }), proofs }
+  if (words && [zeroHash, key, ...managers].includes(words)) refuse('The phone answered with an unexpected key.')
+  return { ...(key && { material: key }), ...(words && { words }), proofs }
 }
 
 /** Whether `proof` is the proof of `digest` by the key that a member's row names with `material`,
@@ -565,11 +613,12 @@ export async function proofHolds(core: Core, profile: Profile, material: Hex, di
 /** The reply's proofs, each checked against the digest computed here. */
 export async function checkReply(core: Core, request: SignerRequest, bytes: Uint8Array): Promise<SignerReply> {
   const { expected, material: rule } = planOf(request)
-  const { material, proofs } = readReply(request, bytes)
-  const statements = await signerStatements(core, request, rule && 'not' in rule ? material : undefined)
+  const { material, words, proofs } = readReply(request, bytes)
+  const statements = await signerStatements(core, request, rule && 'not' in rule ? material : undefined, words)
   for (const [i, { by }] of expected.entries()) {
-    if (!await proofHolds(core, by.profile, by.material ?? material!, hexToBytes(statements[i].digest), proofs[i]))
+    const key = by.material === 'made' ? material! : by.material === 'words' ? words! : by.material
+    if (!await proofHolds(core, by.profile, key, hexToBytes(statements[i].digest), proofs[i]))
       refuse('A signature in this reply doesn’t hold. Nothing was submitted.')
   }
-  return { ...(material && { material }), proofs: statements.map((s, i) => ({ ...s, proof: bytesToHex(proofs[i]) })) }
+  return { ...(material && { material }), ...(words && { words }), proofs: statements.map((s, i) => ({ ...s, proof: bytesToHex(proofs[i]) })) }
 }

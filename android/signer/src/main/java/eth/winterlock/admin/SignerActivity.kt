@@ -4,7 +4,10 @@ import android.Manifest
 import android.app.KeyguardManager
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.Process
+import android.os.SystemClock
 import android.security.keystore.UserNotAuthenticatedException
 import android.system.Os
 import android.system.OsConstants
@@ -21,6 +24,7 @@ import eth.winterlock.admin.core.WalletAbout
 import eth.winterlock.admin.core.seedOfCompactSeedQr
 import eth.winterlock.admin.core.seedOfSeedQr
 import eth.winterlock.admin.core.seedOfWords
+import eth.winterlock.admin.core.walletNetworks
 import eth.winterlock.admin.core.wordMatches
 import eth.winterlock.admin.core.wordsOfSeed
 import java.io.File
@@ -44,11 +48,26 @@ class SignerActivity : ComponentActivity() {
 
     /** The key of the words that just set this phone up, kept only until the app is left, so that
      * the computer's first request needs no second typing. Never stored. */
-    private var held: Manager? = null
+    private var held: WordKeys? = null
+
+    /** A change of words that other networks still have to follow. */
+    private var changing: WordChange? = null
+    private val timer = Handler(Looper.getMainLooper())
 
     private fun drop() {
         held?.close()
         held = null
+        keep(null)
+    }
+
+    /** Takes the place of the change kept so far, and is gone when its time is over. */
+    private fun keep(change: WordChange?) {
+        timer.removeCallbacksAndMessages(null)
+        if (changing !== change) changing?.close()
+        val left = change?.left ?: 0
+        if (left == 0L) change?.close()
+        changing = change.takeIf { left > 0 }
+        if (left > 0) timer.postDelayed({ keep(null) }, left)
     }
 
     private fun forget() {
@@ -262,13 +281,14 @@ class SignerActivity : ComponentActivity() {
         val p = Page(this)
         p.title("Use your words on this phone")
         p.text("The words give back the key that manages your wallet. They don't give back payment keys, so the computer will ask you to approve a new one. If you changed the wallet's words, use the newest ones.")
-        askWords(p, ::create)
+        askWords(p, then = ::create)
         show(p)
     }
 
-    private fun askWords(p: Page, then: (ByteArray) -> Unit) {
+    private fun askWords(p: Page, more: (Page) -> Unit = {}, then: (ByteArray) -> Unit) {
         p.button("Type my words") { typeWords(24, then) }.filterTouchesWhenObscured = true
         p.button("Scan a SeedQR", primary = false) { withCamera { scanSeed(then) } }.filterTouchesWhenObscured = true
+        more(p)
         leave(p)
     }
 
@@ -346,7 +366,7 @@ class SignerActivity : ComponentActivity() {
         }
     }, { (manager, _) -> manager.close() }) { (manager, phone) ->
         drop()
-        held = manager
+        held = WordKeys(manager)
         connect(phone)
     }
 
@@ -436,17 +456,50 @@ class SignerActivity : ComponentActivity() {
         // Straight after setup the words' key is still here, for this phone's own payment key only.
         val manager = held
         if (manager != null && d.ownPaymentKey) {
-            return runTask("Signing", { session.approve(request, manager) }) { signed(it, single = false) }
+            return runTask("Signing", { manager.use { (key) -> session.approve(request, key) } }) { signed(it, single = false) }
         }
         when (d.nextWords) {
             // The new words first, while the paper is at hand. Nothing is stored until both are in.
-            NextWords.MAKE -> newWords(24, NEW_WORDS) { next -> currentWords(request, next) }
+            NextWords.MAKE -> makeNext { next -> currentWords(request, next) }
+            NextWords.TYPE -> {
+                val kept = changing
+                if (kept != null && kept.serves(session, request)) {
+                    return runTask("Signing", { kept.approve(session, request) }) { changed(it, kept) }
+                }
+                currentWords(request, null)
+            }
             else -> currentWords(request, null)
         }
     }
 
-    /** Asks for the words whose key the request names. [next]: new words that were just made. */
-    private fun currentWords(request: WalletSession.Review, next: ByteArray?) {
+    /** New words, and whether this app just made them. */
+    private class Next(val seed: ByteArray, val made: Boolean)
+
+    /** Makes the new words, or takes the ones that another phone made in an earlier change. */
+    private fun makeNext(then: (Next) -> Unit) {
+        val p = Page(this)
+        p.title("New recovery words")
+        p.text("The phone makes new words, and you write them down on a new paper.")
+        p.button("Make new words") { newWords(24, NEW_WORDS) { then(Next(it, made = true)) } }.filterTouchesWhenObscured = true
+        p.text("If another network already changed to new words, use those here. Every network must have the same ones.")
+        p.button("I already have the new words", primary = false) {
+            typeNext("Enter the new words that the other network already uses.", then)
+        }.filterTouchesWhenObscured = true
+        leave(p)
+        show(p)
+    }
+
+    private fun typeNext(text: String, then: (Next) -> Unit, more: (Page) -> Unit = {}) {
+        val p = Page(this)
+        p.title("Enter your new words")
+        p.text(text)
+        askWords(p, more) { then(Next(it, made = false)) }
+        val onBack: () -> Unit = if (sensitive) ::forget else ::home
+        show(p, onBack)
+    }
+
+    /** Asks for the words whose key the request names. [next]: the new words, if they are known already. */
+    private fun currentWords(request: WalletSession.Review, next: Next?) {
         val d = request.display
         val p = Page(this)
         p.title(if (next == null) "Enter your recovery words" else "Now enter the words you used until now")
@@ -454,9 +507,9 @@ class SignerActivity : ComponentActivity() {
         if (d.wordsNote.isNotEmpty()) p.warn(d.wordsNote)
         askWords(p) { seed ->
             when {
-                next != null -> sign(request, seed, next)
+                next != null -> change(request, seed, next)
                 d.nextWords == NextWords.TYPE -> newerWords(request, seed)
-                else -> sign(request, seed, null)
+                else -> sign(request, seed)
             }
         }
         val onBack: () -> Unit = if (sensitive) ::forget else ::home
@@ -465,24 +518,69 @@ class SignerActivity : ComponentActivity() {
 
     /** Another network moves to the words that were made for an earlier one. */
     private fun newerWords(request: WalletSession.Review, current: ByteArray) {
+        typeNext("This network moves to the new words you made before. Enter them as well.", { change(request, current, it) }) { p ->
+            p.button("I don't have them any more", primary = false) { lostNext(request, current) }.filterTouchesWhenObscured = true
+        }
+    }
+
+    private fun lostNext(request: WalletSession.Review, current: ByteArray) {
         val p = Page(this)
-        p.title("Now enter your new words")
-        p.text("This network moves to the new words you made before. Enter them as well.")
-        askWords(p) { next -> sign(request, current, next) }
+        p.title("Make other new words?")
+        p.warn("A network that already changed to the words you lost stays on them. Nobody can change its keys without those words.")
+        p.text("If no network has changed yet, or you accept that, make new words again. Every other network then moves to these.")
+        p.button("Make new words") { newWords(24, NEW_WORDS) { change(request, current, Next(it, made = true)) } }.filterTouchesWhenObscured = true
+        leave(p)
         show(p, ::forget)
     }
 
-    private fun sign(request: WalletSession.Review, words: ByteArray, next: ByteArray?) = runTask("Signing", {
-        withManager(words) { manager ->
-            if (next == null) session.approve(request, manager) else withManager(next) { session.approve(request, manager, it) }
-        }
+    private fun sign(request: WalletSession.Review, words: ByteArray) = runTask("Signing", {
+        withManager(words) { session.approve(request, it) }
     }) { signed(it, single = false) }
 
-    private fun signed(bytes: ByteArray, single: Boolean) {
+    /** Signs a change of words. Its keys then stay for the other networks, as long as WordChange allows. */
+    private fun change(request: WalletSession.Review, words: ByteArray, next: Next) = runTask("Signing", {
+        val change = try {
+            val old = Manager(words)
+            val new = try {
+                if (next.made) Manager.made(next.seed) else Manager(next.seed)
+            } catch (e: Throwable) {
+                old.close()
+                throw e
+            }
+            WordChange(old, new, walletNetworks().toSet(), SystemClock::elapsedRealtime)
+        } finally {
+            words.fill(0)
+            next.seed.fill(0)
+        }
+        try {
+            change.approve(session, request) to change
+        } catch (e: Throwable) {
+            change.close()
+            throw e
+        }
+    }, { (_, change) -> change.close() }) { (reply, change) ->
+        drop()
+        changed(reply, change)
+    }
+
+    private fun changed(reply: ByteArray, change: WordChange) {
+        keep(change)
+        val more = changing != null
+        signed(reply, single = false) { p ->
+            if (more) {
+                p.text("When the computer shows the request for the next network, scan it here. The phone doesn't ask for your words again until ten minutes after the first approval. Leaving the app or locking the phone ends that sooner.")
+                p.button("Scan the next network's request") { withCamera(::scanRequest) }.filterTouchesWhenObscured = true
+            } else {
+                p.text("The computer says when the change is complete.")
+            }
+        }
+    }
+
+    private fun signed(bytes: ByteArray, single: Boolean, more: (Page) -> Unit = {}) {
         val p = Page(this)
         p.title("Show this to the computer")
         p.text("Hold the phone in front of the computer's camera until the computer says it has everything.")
-        reply(p, bytes, audio = single)
+        reply(p, bytes, audio = single) { more(p) }
     }
 
     private fun reply(p: Page, bytes: ByteArray, audio: Boolean, more: () -> Unit = {}) {
@@ -525,7 +623,6 @@ class SignerActivity : ComponentActivity() {
                 }
                 result.fold(done) { error ->
                     problem(when (error) {
-                        is WalletSession.WrongWords -> "These words belong to a different wallet. Check your paper and scan the request again."
                         is WalletSession.StaleReview -> "This phone signed something else during the review. Scan the request again."
                         is UserNotAuthenticatedException -> "Lock the phone, unlock it with your PIN or password, and try again."
                         is InputException -> error.message ?: "The phone refused this request."
@@ -543,7 +640,7 @@ class SignerActivity : ComponentActivity() {
         )
         val NEW_WORDS = Paper(
             "Your new recovery words",
-            "Use a new paper, and keep the old one until every network has changed to the new words.",
+            "Use a new paper, and keep the old one.",
         )
     }
 

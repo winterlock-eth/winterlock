@@ -179,7 +179,7 @@ describe.skipIf(!RELAYER_DIR || !built).each(relayerKeyTypes())('what waits in a
 
   it('a forged vote isn’t taken, and listed by a queue it would count nowhere', async () => {
     const forged = hexToBytes(vote)
-    forged[97 + 416 + 100] ^= 1
+    forged[97 + 448 + 100] ^= 1
     await expect(postConfirmation(await queuesFor(b.env.db, CHAIN), team, pay, hash, b.owner, bytesToHex(forged), () => {})).rejects.toThrow(/doesn’t count/)
     const c = await collect(a.env, CHAIN, team, hash)
     expect(c.sigs.map((s) => s.owner)).toEqual([b.owner])

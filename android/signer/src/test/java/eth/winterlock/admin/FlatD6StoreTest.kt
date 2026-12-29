@@ -103,7 +103,7 @@ class FlatD6StoreTest {
         assertEquals(2, TestFileRing(dir).aliases().size)
         assertThrows(Refused::class.java) { open(dir).vote("pay-b") }
         val first = open(dir).vote("pay-a")
-        assertEquals(1704, first.size)
+        assertEquals(1736, first.size)
         assertEquals(0, first[63].toInt())
         assertArrayEquals(first, open(dir).vote("pay-a"))
         val cancel = open(dir).vote("cancel")
@@ -134,7 +134,7 @@ class FlatD6StoreTest {
         assertThrows(Refused::class.java) { open(fresh).vote("pay-a", "original") }
         val next = open(fresh).vote("pay-a", "replacement")
         // D6 opening includes the root and public seed.
-        assertFalse(original.copyOfRange(416, 480).contentEquals(next.copyOfRange(416, 480)))
+        assertFalse(original.copyOfRange(448, 512).contentEquals(next.copyOfRange(448, 512)))
     }
 
     private fun startChild(mode: String): Process {

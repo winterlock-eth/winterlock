@@ -10,7 +10,7 @@ export type FinalityTag = 'safe' | 'finalized'
 export interface FlatChainParams {
   /** The most blocks one eth_getLogs request spans, both ends counted. Unknown: UNKNOWN_LOG_BLOCKS. */
   logBlocks?: bigint
-  /** The block where the shared flat contracts (contracts/flat-owner.json) were deployed on this
+  /** The block where the owner contract (contracts/flat-owner.json) was deployed on this
    * chain: no owner, member or wallet Safe of this wallet can be older. Unknown: a read that needs
    * it refuses (historyFloor). */
   deployBlock?: bigint
@@ -25,16 +25,14 @@ export interface FlatChainParams {
  * blocks, some lower. A range error halves it (log-range.ts). */
 export const UNKNOWN_LOG_BLOCKS = 1_000n
 
-/** The first block of the shared contracts' deployment on a test network, from the record in
- * contracts/flat-testnets.json. A contract that was there before (no block) is left out: this
- * wallet's owner, member and Safe all come after the deployment, which placed the rest. */
+/** The block on a test network where this version's owner contract was deployed, from the record in
+ * contracts/flat-testnets.json. The contracts it shares with earlier versions were there before, but
+ * a wallet's signer can only be made once this one is, and its Safe with it. */
 export function recordedDeployBlock(chain: number): bigint {
   const record = (testnets.chains as Record<string, { status: string, contracts: Record<string, { block: number | string }> }>)[String(chain)]
-  const blocks = record?.status === 'deployed'
-    ? Object.values(record.contracts).flatMap(c => (typeof c.block === 'number' ? [BigInt(c.block)] : []))
-    : []
-  if (!blocks.length) throw new Error(`No recorded deployment on chain ${chain}.`)
-  return blocks.reduce((a, b) => (a < b ? a : b))
+  const block = record?.status === 'deployed' ? record.contracts.FlatSafeOwner?.block : undefined
+  if (typeof block !== 'number') throw new Error(`No recorded deployment on chain ${chain}.`)
+  return BigInt(block)
 }
 
 /** Exported mutable, so that tests can change a local chain's values. */

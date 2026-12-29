@@ -72,7 +72,7 @@ export async function reviewTeamTransfer(env: Env, local: Local, safe: Address, 
   const team = await teamState(env, local, safe)
   if (!team.registration) throw new Error(TEAM_TEXTS.noKey)
   const nonce = BigInt(await nextNonce(env, local.chain, team.safe, Number(team.nonce)))
-  const wallet = { owner: team.owner, safe: team.safe, nonce, balance: team.balance, registration: team.registration }
+  const wallet = { owner: team.owner, safe: team.safe, nonce, balance: team.balance, registration: team.registration, row: team.row }
   const { intent, tx: base } = transferIntent(wallet, to, amount, token)
   await checkIntentTarget(env.db, local, wallet, intent)
   await checkIntentLive(local, wallet, intent)

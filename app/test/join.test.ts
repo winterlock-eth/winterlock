@@ -642,6 +642,19 @@ describe('the wallet’s port (screens/wallet-team.tsx)', () => {
     expect(find(s, testid('join-ask'))).toHaveLength(1)
   })
 
+  it('the ask, opened directly, gives no address before its read, for a Safe the wallet doesn’t sign for, or after a failed read', () => {
+    const ask = () => walletScreen(joinRoute(CHAIN, SAFE, 'ask'))
+    const address = (s: Node) => [...find(s, (n) => n.props.testid === 'join-your-address'), ...find(s, testid('join-copy'))].length
+    expect(address(ask())).toBe(0)
+    now.own = { signer: false, kinds: {}, refused: 'version' }
+    expect(find(ask(), testid('join-refused'))[0].props['data-why']).toBe('version')
+    expect(address(ask())).toBe(0)
+    now.own = { failed: 'No answer.' }
+    expect([address(ask()), text(ask())]).toEqual([0, expect.stringContaining('No answer.')])
+    now.own = { signer: false, kinds: {} }
+    expect([address(ask()), find(ask(), testid('join-refused')).length]).toEqual([2, 0])
+  })
+
   it('a read that failed says why, with no way on', () => {
     now.own = { failed: 'There’s no Safe at this address on this network.' }
     const s = walletScreen(joinRoute(CHAIN, SAFE))

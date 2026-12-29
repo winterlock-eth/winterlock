@@ -80,6 +80,7 @@ function PhoneScan({ scan }: { scan: Scan }) {
           <p>Scan this code with the offline phone. Check the request there, then scan its reply here.</p>
           {scan.ask.another && <p data-testid="signer-another">{ANOTHER}</p>}
           <RequestCode ask={scan.ask} />
+          {scan.ask.note && <p data-testid="signer-note">{scan.ask.note}</p>}
         </Panel>
         <CodeReader what="the phone’s reply" onText={take} progress={progress} testid="signer-reader" />
         <ErrorLine error={error} />

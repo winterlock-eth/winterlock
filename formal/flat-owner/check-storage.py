@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import tempfile
 
-from forge_inputs import CONTRACTS, stage_deployment
+from forge_inputs import source, stage_deployment
 
 ROOT = Path(__file__).resolve().parent
 LEAN = ROOT / "storage" / "Layout.lean"
@@ -171,7 +171,7 @@ def check():
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         expected, builtins, genesis = proof(work)
-        manifest = json.loads((CONTRACTS / "flat-owner.json").read_text())
+        manifest = json.loads(source("flat-owner.json").read_text())
         compare_builtins(manifest, builtins, genesis)
         for code, name in BUILTINS.items():
             bad = deepcopy(builtins)
