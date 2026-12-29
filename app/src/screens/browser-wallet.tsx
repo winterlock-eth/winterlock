@@ -23,6 +23,7 @@ import { mayHoldKeys } from '../lib/platform'
 import { onSubmitSettled, submitClock, submitSeen, submitStrip } from '../lib/submit-strip'
 import { Addr, BAR_TEXTS, ErrorLine, HeaderAlerts, HeaderSheet, HeaderStrip, HoldButton, Progress, Screen, ScreenFoot, go, useAction } from '../ui'
 import { JoinWallet, KeyGone } from './device-join'
+import ChangeWords, { CHANGE_WORDS, WordsStrip } from './change-words'
 import Devices from './devices'
 import { ExtensionVersion } from './extension-version'
 import { FlatActivity, FlatHome, FlatToken } from './flat-home'
@@ -290,7 +291,7 @@ export default function BrowserWallet({ path }: { path: string }) {
   const { sheet, alerts } = useFlatSiteAsk(sites, shown?.wallet)
   const withAlerts = (screen: VNode) => (
     <HeaderAlerts.Provider value={alerts}>
-      <HeaderStrip.Provider value={<SubmitStrip />}>
+      <HeaderStrip.Provider value={<><SubmitStrip /><WordsStrip /></>}>
         <HeaderSheet.Provider value={sheet}>{screen}</HeaderSheet.Provider>
       </HeaderStrip.Provider>
     </HeaderAlerts.Provider>
@@ -298,6 +299,7 @@ export default function BrowserWallet({ path }: { path: string }) {
 
   if (path === '/install') return <Install />
   if (intro) return <Intro kind={intro} />
+  if (path === CHANGE_WORDS) return withAlerts(<ChangeWords />)
   if (/^\/security\/devices(\/|$)/.test(path)) return withAlerts(<Devices path={path} />)
   if (security) return withAlerts(<Security path={path} />)
   // on the test networks, our Settings (screens/wallet-shell.tsx); a shell of its own, so the

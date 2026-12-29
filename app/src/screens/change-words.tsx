@@ -1,0 +1,331 @@
+// New recovery words, from Security (lib/flat-words.ts): the words in use typed in, the new ones shown
+// and checked, a review, then one transaction per network. A wallet on a phone does the same there,
+// one request per network. What isn't finished shows on every screen and is finished here, where the
+// networks are read again each time it opens. Neither set of words outlives this screen.
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { flatManagerSession } from '../core/flat-manager-client'
+import { flatNetworkName } from '../lib/flat-networks'
+import {
+  type WordsNetwork, type WordsRead, askPhoneWords, connectAll, makeWords, needsOld, readWords, sendWords, signWords, takeNewWords, takeOldWords,
+  unfinishedWords, watchWords,
+} from '../lib/flat-words'
+import type { Core } from '../lib/keylog'
+import { type WordQuestion, wordCheck } from '../lib/word-check'
+import { Chevron, ErrorLine, Glyph, HoldButton, Progress, Screen, ScreenFoot, type StepSpec, useAction } from '../ui'
+import { useWallet } from '../wallet-context'
+import { WORD_TEXTS, WordCheckView, WordsView } from './recovery-words'
+import { Fact, SECURITY_TEXTS } from './security'
+import { TypedWords } from './words-ask'
+
+export const CHANGE_WORDS = '/security/change-words'
+
+const names = (chains: number[]) => chains.map(flatNetworkName).join(' and ')
+
+/** Every sentence of these screens, in one place. */
+export const CHANGE_WORDS_TEXTS = {
+  title: 'Change your recovery words',
+  half: 'Finish changing your words',
+  lead: 'Your wallet gets 24 new words. After this, the old ones can’t manage it or pay from it.',
+  stays: 'Its address, its devices and its guardian stay as they are.',
+  phone: 'Your phone makes the new words and shows them only there. Then it approves each network, one code after another.',
+  // a change that isn't finished
+  halfLead: (left: string) => `Your new words don’t work on ${left} yet. Your old words still manage your wallet there, so keep both.`,
+  halfSecond: (left: string) => `On ${left}, your new words manage your wallet, but your old ones can still pay from it.`,
+  networks: 'Networks',
+  states: { absent: 'Not set up yet', old: 'Old words', half: 'Half done', new: 'New words' },
+  created: 'This sets your wallet up there too, with the new words.',
+  unread: 'Not read',
+  start: 'Start',
+  goOn: 'Go on',
+  again: 'Try again',
+  anew: 'Make other new words instead',
+  reading: 'Reading your networks',
+  steps: { old: 'Old words', new: 'New words', check: 'Check', review: 'Review' },
+  oldTitle: 'The words you replace',
+  oldLead: 'Type the 12 or 24 words that manage your wallet now, in order.',
+  oldFirst: (left: string) => `Type your wallet’s first 12 or 24 words, in order. Only they can set it up on ${left}.`,
+  newTitle: 'Your new words',
+  newLead: 'Type the 24 new words you wrote down, in order.',
+  next: 'Next',
+  making: 'Making your new words',
+  review: 'Review',
+  replaces: 'Replaces',
+  oldKeys: 'The keys of your old words',
+  oldKeysNote: 'They can’t manage your wallet or pay from it on these networks after this',
+  newKeys: 'New keys',
+  newKeysNote: 'Made from your 24 new words: one manages your wallet, one pays from it',
+  both: 'Your old words and your new words',
+  newOnly: 'Your new words',
+  hold: 'Hold to change your words',
+  done: 'Your words are changed',
+  doneLead: 'Your new words manage your wallet on every network. This browser kept neither the old ones nor the new.',
+  // the first words still make the wallet's signer at this address where it doesn't exist
+  keepOld: 'Keep your old words too, marked as old. On a network that Winterlock adds later, they can still open your wallet’s address.',
+  keepFirst: 'Keep your wallet’s first words too. On a network that Winterlock adds later, they can still open your wallet’s address.',
+  back: 'Back to Security',
+  later: 'Finish later',
+  strip: 'Your new words aren’t on every network yet',
+  open: 'Finish',
+}
+const T = CHANGE_WORDS_TEXTS
+
+function Network({ n, created }: { n: WordsNetwork; created: boolean }) {
+  const done = n.state === 'new'
+  return (
+    <li class="list-row" data-testid="words-network" data-chain={n.chain} data-state={n.state ?? 'unread'}>
+      <span class="list-row__main">
+        <span class="list-row__title">{flatNetworkName(n.chain)}</span>
+        {(n.error || (created && n.state === 'absent')) && <span class="list-row__meta">{n.error ?? T.created}</span>}
+      </span>
+      <span class="list-row__side">
+        <span class={`state-mark state-mark--${done ? 'protected' : 'pending'}`}>
+          <Glyph id={done ? 'state-yes' : 'state-part'} />
+          {n.state ? T.states[n.state] : T.unread}
+        </span>
+      </span>
+    </li>
+  )
+}
+
+/** The networks, each with its words; `created`: says what the change does where the wallet isn't. */
+const Networks = ({ of, created = false }: { of: WordsNetwork[]; created?: boolean }) => (
+  <ul class="list" aria-label={T.networks}>{of.map(n => <Network key={n.chain} n={n} created={created} />)}</ul>
+)
+
+type Act = Pick<ReturnType<typeof useAction>, 'step' | 'started' | 'busy' | 'error'>
+
+/** Where it starts, or goes on: every network as it is now. `onGo` types words or asks the phone;
+ * where signed requests wait for every network that is left, it sends them. */
+export function ChangeStart({ read, act, onGo, onAnew }: { read: WordsRead; act: Act; onGo: () => void; onAnew: () => void }) {
+  const left = read.networks.filter(n => n.state !== 'new')
+  const half = read.to !== undefined
+  const second = left.length > 0 && left.every(n => n.state === 'half')
+  return (
+    <Screen title={half ? T.half : T.title} back={act.busy ? undefined : '/security'} testid="change-words" data={{ half: String(half) }}>
+      {half ? <p class="note note--pending" data-testid="words-left">{(second ? T.halfSecond : T.halfLead)(names(left.map(n => n.chain)))}</p> : <p>{T.lead}</p>}
+      <p>{T.stays}</p>
+      {read.holder === 'phone' && <p>{T.phone}</p>}
+      <Networks of={read.networks} created />
+      <ErrorLine error={act.error} />
+      {act.busy ? <Progress step={act.step} started={act.started} /> : (
+        <ScreenFoot>
+          <button type="button" class="btn btn--primary" data-testid="change-words-go" onClick={onGo}>{half ? T.goOn : T.start}</button>
+          {/* the phone makes its new words with its first approval, so only here */}
+          {half && read.holder !== 'phone' && <button type="button" class="btn btn--secondary" data-testid="change-words-anew" onClick={onAnew}>{T.anew}</button>}
+        </ScreenFoot>
+      )}
+    </Screen>
+  )
+}
+
+export function ChangeReview({ networks, old, steps, act, onBack, onHold }: {
+  networks: WordsNetwork[]; old: boolean; steps?: StepSpec; act: Act; onBack: () => void; onHold: () => void
+}) {
+  return (
+    <Screen title={T.review} onBack={act.busy ? undefined : onBack} steps={steps} testid="change-words-review">
+      <div class="tx-facts">
+        <dl class="tx-facts__group">
+          <Fact label={T.newKeys} note={T.newKeysNote}>{T.newOnly}</Fact>
+          <Fact label={T.replaces} note={T.oldKeysNote}>{T.oldKeys}</Fact>
+        </dl>
+        <dl class="tx-facts__group">
+          <Fact label={SECURITY_TEXTS.feeLabel}>{SECURITY_TEXTS.feeRelayer}</Fact>
+          <Fact label={SECURITY_TEXTS.signed} note={SECURITY_TEXTS.signedNote}>{old ? T.both : T.newOnly}</Fact>
+        </dl>
+      </div>
+      <p>{T.stays}</p>
+      <Networks of={networks} created />
+      <ErrorLine error={act.error} />
+      {act.busy ? <Progress step={act.step} started={act.started} />
+        : <ScreenFoot><HoldButton label={T.hold} testid="change-words-hold" onDone={onHold} /></ScreenFoot>}
+    </Screen>
+  )
+}
+
+/** Every network has the new words. `first`: the ones replaced were the wallet's first. */
+export function ChangeDone({ networks, first }: { networks: WordsNetwork[]; first: boolean }) {
+  return (
+    <Screen title={T.done} back="/security" testid="change-words-done">
+      <p>{T.doneLead}</p>
+      <Networks of={networks} />
+      <p class="note note--pending" data-testid="words-keep">{first ? T.keepOld : T.keepFirst}</p>
+      <ScreenFoot><a class="btn btn--primary" href="#/security">{T.back}</a></ScreenFoot>
+    </Screen>
+  )
+}
+
+/** One use of the manager's worker, which ends with it. */
+async function withManager<R>(use: (manager: Core) => Promise<R>): Promise<R> {
+  const manager = flatManagerSession()
+  try {
+    return await use(manager)
+  } finally {
+    manager.end()
+  }
+}
+
+type At = 'start' | 'old' | 'new' | 'check' | 'review' | 'done'
+
+/** The wallet's (browser-wallet.tsx). */
+export default function ChangeWords() {
+  const { env } = useWallet()
+  const act = useAction()
+  const [read, setRead] = useState<WordsRead | null>(null)
+  const [at, setAt] = useState<At>('start')
+  const [shown, setShown] = useState<{ words: string[]; questions: WordQuestion[] } | null>(null)
+  const [first, setFirst] = useState(true)
+  const seeds = useRef<{ old?: Uint8Array; next?: Uint8Array }>({})
+  const forget = () => {
+    seeds.current.old?.fill(0)
+    seeds.current.next?.fill(0)
+    seeds.current = {}
+  }
+  useEffect(() => forget, [])
+  const load = async (step: (label: string) => void, anew = false) => {
+    step(T.reading)
+    const now = await readWords(env, await connectAll(env.db), anew)
+    setRead(now)
+    return now
+  }
+  useEffect(() => { void act.run(step => load(step)) }, [env])
+
+  /** What is signed goes out. Each result is what the network's chain shows; the change itself is
+   * forgotten with the last one, so only one that isn't finished is read again. */
+  const send = async (step: (label: string) => void) => {
+    const sent = await sendWords(env, await connectAll(env.db), step)
+    if (sent.length && sent.every(n => n.state === 'new')) {
+      setRead(r => r && { ...r, networks: sent })
+      return setAt('done')
+    }
+    const now = await load(step)
+    setRead({ ...now, networks: now.networks.map(n => ({ ...n, error: n.state === 'new' ? undefined : n.error ?? sent.find(s => s.chain === n.chain)?.error })) })
+    setAt('start')
+  }
+  const old = !!read && needsOld(read)
+  const known = read?.to !== undefined
+  const steps = (now: 'old' | 'new' | 'check' | 'review'): StepSpec => {
+    const all = (['old', 'new', 'check', 'review'] as const).filter(s => (s !== 'old' || old) && (s !== 'check' || !known))
+    return { label: T.title, steps: all.map(s => T.steps[s]), at: all.indexOf(now) }
+  }
+  const go = () => {
+    if (!read) return
+    const left = read.networks.filter(n => n.state !== undefined && n.state !== 'new')
+    setFirst(left.every(n => n.first))
+    if (left.length && left.every(n => n.ready)) return void act.run(send)
+    if (read.holder === 'phone') return void act.run(async step => {
+      let r = read
+      for (const n of left) if (!n.ready) {
+        step(`Approve ${flatNetworkName(n.chain)} on your phone`)
+        r = await askPhoneWords(env, r, n.chain)
+      }
+      await send(step)
+    })
+    act.setError(null)
+    if (old) setAt('old')
+    else void toNew()
+  }
+  /** The new words: made here, or typed again for a change that isn't finished. */
+  const toNew = async () => {
+    if (known) return setAt('new')
+    await act.run(async step => {
+      step(T.making)
+      const { seed, words } = await withManager(makeWords)
+      seeds.current.next = seed
+      setShown({ words, questions: wordCheck(words) })
+      setAt('new')
+    })
+  }
+  const takeOld = async (text: string) => {
+    const seed = await act.run(() => withManager(m => takeOldWords(m, read!, text)))
+    if (!seed) return false
+    seeds.current.old = seed
+    await toNew()
+    return true
+  }
+  const takeNew = async (text: string) => {
+    const seed = await act.run(() => withManager(m => takeNewWords(m, read!, text)))
+    if (!seed) return false
+    seeds.current.next = seed
+    setAt('review')
+    return true
+  }
+  const change = () => act.run(async step => {
+    const { old, next } = seeds.current
+    await withManager(m => signWords(env, m, read!, { old, next: next! }, step))
+    forget()
+    setShown(null)
+    await send(step)
+  })
+  const restart = () => {
+    forget()
+    setShown(null)
+    act.setError(null)
+    setAt('start')
+  }
+
+  if (!read) return (
+    <Screen title={T.title} back="/security" testid="change-words">
+      <Progress step={act.step} started={act.started} />
+      <ErrorLine error={act.error} />
+      {act.error && <button type="button" class="btn btn--secondary" onClick={() => void act.run(step => load(step))}>{T.again}</button>}
+    </Screen>
+  )
+  if (at === 'done') return <ChangeDone networks={read.networks} first={first} />
+  if (at === 'old') {
+    const absent = read.networks.filter(n => n.state === 'absent').map(n => n.chain)
+    const only = read.networks.every(n => n.state !== 'old')
+    return (
+      <Screen title={T.oldTitle} onBack={act.busy ? undefined : restart} steps={steps('old')} testid="change-words-old">
+        <p>{only ? T.oldFirst(names(absent)) : T.oldLead}</p>
+        <TypedWords testid="old-words" go={T.next} busy={act.busy} onTake={takeOld} />
+        <Progress step={act.step} started={act.started} />
+        <ErrorLine error={act.error} />
+      </Screen>
+    )
+  }
+  if (at === 'new' && known) return (
+    <Screen title={T.newTitle} onBack={act.busy ? undefined : restart} steps={steps('new')} testid="change-words-new">
+      <p>{T.newLead}</p>
+      <TypedWords testid="new-words" go={T.next} busy={act.busy} onTake={takeNew} />
+      <Progress step={act.step} started={act.started} />
+      <ErrorLine error={act.error} />
+    </Screen>
+  )
+  if (at === 'new' && shown) return (
+    <WordsView words={shown.words} steps={steps('new')} foot={
+      <button type="button" class="btn btn--primary" data-testid="words-written" onClick={() => setAt('check')}>{WORD_TEXTS.written}</button>
+    } />
+  )
+  if (at === 'check' && shown) return (
+    <WordCheckView count={24} questions={shown.questions} onBack={() => setAt('new')} steps={() => steps('check')}
+      again={<button type="button" class="btn btn--primary" data-testid="check-show-again" onClick={() => setAt('new')}>{WORD_TEXTS.again}</button>}
+      next={<button type="button" class="btn btn--primary" data-testid="words-next" onClick={() => setAt('review')}>{T.next}</button>} />
+  )
+  if (at === 'review') return (
+    <ChangeReview networks={read.networks.filter(n => n.state !== 'new')} old={old} steps={steps('review')} act={act} onBack={restart} onHold={() => void change()} />
+  )
+  return <ChangeStart read={read} act={act} onGo={go} onAnew={() => void act.run(step => load(step, true))} />
+}
+
+/** Under the bar of every screen while a change isn't finished; opens it. */
+export function WordsStrip() {
+  const { env: { db } } = useWallet()
+  const [left, setLeft] = useState<number[]>()
+  useEffect(() => {
+    const look = () => void unfinishedWords(db).then(setLeft, () => setLeft(undefined))
+    look()
+    return watchWords(look)
+  }, [db])
+  if (!left?.length || location.hash.startsWith(`#${CHANGE_WORDS}`)) return null
+  return (
+    <div class="submit-strip stratum--night stratum--grain" role="status" data-testid="words-strip">
+      <a class="submit-strip__row" href={`#${CHANGE_WORDS}`} data-testid="words-strip-row">
+        <span class="submit-strip__words">
+          {T.strip}
+          <span aria-hidden="true"> · </span>
+          <span class="submit-strip__open">{T.open}<Chevron /></span>
+        </span>
+      </a>
+    </div>
+  )
+}

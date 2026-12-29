@@ -114,7 +114,17 @@ async function journal(db: IDBDatabase): Promise<Journal | undefined> {
   const raw = await get<{ key: string; sealed?: Sealed; value?: Journal }>(db, 'settings', WORDS_SETTING)
   return raw && (await openRecord(db, 'settings', raw)).value
 }
-const save = (db: IDBDatabase, value: Journal) => writeStrict(db, 'settings', [{ key: WORDS_SETTING, value }])
+const save = async (db: IDBDatabase, value: Journal) => {
+  await writeStrict(db, 'settings', [{ key: WORDS_SETTING, value }])
+  watchers.forEach(f => f())
+}
+
+const watchers = new Set<() => void>()
+/** Calls `f` each time this window's unfinished change starts, goes on or ends. */
+export function watchWords(f: () => void) {
+  watchers.add(f)
+  return () => { watchers.delete(f) }
+}
 
 /** The networks a change isn't finished on, as this browser last saw them; none is asked. */
 export const unfinishedWords = async (db: IDBDatabase) => (await journal(db))?.left
@@ -385,6 +395,9 @@ async function settle(db: IDBDatabase, j: Journal, { chain, state }: WordsNetwor
     if (now?.to !== j.to) return
     const left = now.left.filter(c => c !== chain)
     if (left.length) await save(db, { ...now, left, parts: now.parts.filter(p => p.chain !== chain) })
-    else await remove(db, 'settings', WORDS_SETTING)
+    else {
+      await remove(db, 'settings', WORDS_SETTING)
+      watchers.forEach(f => f())
+    }
   })
 }

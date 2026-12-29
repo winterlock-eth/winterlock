@@ -40,6 +40,7 @@ import { TeamSend, teamActions } from './team-send'
 import { type Routes, route, txScreen } from './router'
 import { type OwnWaiting, OwnWaitingContext, ReadAgainContext, TxPagesContext } from './safe-home'
 import { SafeSwitch, WaitsForYouContext } from './switcher'
+import { WordsStrip } from './change-words'
 import { SubmitStrip } from './submit-strip'
 import { TokenScreen, routeToken } from './token'
 import { type PendingTransfer, useWaitingChecks } from './wallet-send'
@@ -233,7 +234,7 @@ export function WalletShell(props: { path: string; wallet: ShellWallet | null; r
   return (
     <ReadAgainContext.Provider value={(w?.ended ?? 0) + recorded}>
       {/* under the site bar, or the screen bar where there is none: a transaction going out (submit-strip.tsx) */}
-      <HeaderStrip.Provider value={<SubmitStrip />}>
+      <HeaderStrip.Provider value={<><SubmitStrip /><WordsStrip /></>}>
         <ShellView app={app} path={props.path} wallet={w} asks={props.asks} sheet={props.sheet} />
       </HeaderStrip.Provider>
     </ReadAgainContext.Provider>

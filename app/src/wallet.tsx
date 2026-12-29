@@ -23,6 +23,8 @@ import '../../design/visuals/intro.js'
 const BrowserWallet = lazy(() => import('./screens/browser-wallet'))
 // the offline phone's request over the wallet's screens; another route cancels it, as does a lock
 const PhoneExchange = lazy(() => import('./screens/signer-exchange').then(m => ({ default: m.SignerExchange })))
+// the recovery words, typed for a request over the wallet's screens; ends as the phone's does
+const WordsPrompt = lazy(() => import('./screens/words-ask').then(m => ({ default: m.WordsPrompt })))
 const FlatWallet = lazy(() => import('./screens/flat-wallet'))
 const FlatChains = lazy(() => import('./screens/flat-chains'))
 const FlatGuardian = lazy(() => import('./screens/flat-guardian'))
@@ -77,6 +79,7 @@ function Opened({ mode, path }: { mode: WalletRoute; path: string }) {
           <VaultGate path={path}>
             <Suspense fallback={<p>Opening wallet…</p>}>{page(mode, path)}</Suspense>
             {mode === 'ordinary' && <Suspense fallback={null}><PhoneExchange key={path} db={env.db} /></Suspense>}
+            {mode === 'ordinary' && <Suspense fallback={null}><WordsPrompt key={path} db={env.db} /></Suspense>}
           </VaultGate>
         </div>
       </ScreenDb.Provider>

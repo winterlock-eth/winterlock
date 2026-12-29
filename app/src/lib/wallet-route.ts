@@ -27,6 +27,9 @@ function relayerOrigin(raw: string | undefined) {
  * and wallet to join. */
 const DOORS = /^\/setup\/(start\/(join|(wallet|safe)(\/next)?)|device\/phone)$/
 
+/** Security: This browser, the change of the recovery words, and the devices that pay. */
+const SECURITY = /^\/security(\/(lock|password|change-words|devices(\/(add|(\d|1[0-5])(\/remove)?))?))?$/
+
 /** A fragment can select a screen but never configure a signer or endpoint. */
 export function walletRoute(path: string, env: Partial<ImportMetaEnv>, ordinary: boolean): WalletRoute | null {
   if (!env.DEV) return null
@@ -43,8 +46,7 @@ export function walletRoute(path: string, env: Partial<ImportMetaEnv>, ordinary:
     // an encoded ":"); the welcome's doors: the intros and the setups they and More options start
     // (screens/side-doors.tsx); Add a Safe at an address alone, on the wallet's network
     // (screens/join.tsx)
-    return ['/', '/settings', '/install', '/setup/start/create', '/security', '/security/lock', '/security/password', '/security/devices'].includes(path) ||
-      /^\/security\/devices\/(add|(\d|1[0-5])(\/remove)?)$/.test(path) || /^\/settings\/[a-z-]+$/.test(path) || DOORS.test(path) ||
+    return ['/', '/settings', '/install', '/setup/start/create'].includes(path) || SECURITY.test(path) || /^\/settings\/[a-z-]+$/.test(path) || DOORS.test(path) ||
       /^\/safe\/(84532|421614|11155111)\/0x[\da-fA-F]{40}(\/(send(\/waiting|\/(pick|token)\/(native|0x[\da-fA-F]{40}))?|receive|activity(\/(back|native|0x[\da-fA-F]{40}|tx\/0x[\da-fA-F]{64}(%3A\d+)?))?|details|waiting|owners|sites|tx\/0x[\da-fA-F]{64}|token\/(native|0x[\da-fA-F]{40})))?$/.test(path) ||
       /^\/join(\/(84532|421614|11155111)\/0x[\da-fA-F]{40}(\/(key|review|sending|done|ask))?|\/0x[\da-fA-F]{40})?$/.test(path) ? 'ordinary' : null
   }
@@ -52,7 +54,7 @@ export function walletRoute(path: string, env: Partial<ImportMetaEnv>, ordinary:
   if (!loopback(env.VITE_FLAT_RPC) || (env.VITE_FLAT_RELAYER && !loopback(env.VITE_FLAT_RELAYER))) return null
   if (ordinary) {
     if (path === '/setup/start/phone' && !env.VITE_FLAT_RELAYER) return 'ordinary'
-    return ['/', '/settings', '/install', '/setup/start/create'].includes(path) || DOORS.test(path) ||
+    return ['/', '/settings', '/install', '/setup/start/create'].includes(path) || SECURITY.test(path) || DOORS.test(path) ||
       /^\/safe\/31337\/0x[\da-fA-F]{40}\/(send|receive|activity|sites|token\/(native|0x[\da-fA-F]{40}))$/.test(path) ? 'ordinary' : null
   }
   if (env.VITE_FLAT_SECOND_RPC) return path === '/flat/chains' && loopback(env.VITE_FLAT_SECOND_RPC) ? 'chains' : null
