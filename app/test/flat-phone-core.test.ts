@@ -23,13 +23,16 @@ import { NO_KEY } from '../src/lib/flat-bootstrap'
 import { flatDeadline } from '../src/lib/flat-deadline'
 import { freeBlock, readDevices } from '../src/lib/flat-devices'
 import { LEAN160_ID, LEAN160_PROFILE, LEAN160_PROOF_BYTES } from '../src/lib/flat-lean160'
-import { DEVICE, FACTORY_ABI, OWNER_ABI, TEAM_ROW, WORDS_ROW, addresses, blockRow, connectFlat, context, sendFlatBatch } from '../src/lib/flat-owner'
-import { voteEnvelope } from '../src/lib/flat-phone'
+import { DEVICE, FACTORY_ABI, OWNER_ABI, TEAM_ROW, WORDS_ROW, addresses, blockRow, confirmEnrollment, connectFlat, context, flatPayment, preparePhoneEnrollment, readFlat, sendFlatBatch } from '../src/lib/flat-owner'
+import { noManager, voteEnvelope } from '../src/lib/flat-phone'
+import { askPhoneWords, readWords, sendWords } from '../src/lib/flat-words'
 import { SAFE_ABI, contractSignature, encodeForCore, execCalldata, safeTx } from '../src/lib/safe'
+import { exchanges } from '../src/lib/signer-exchange'
 import { GUARDIAN_ROW, type ManagementAsk, type SignerRequest, checkReply, readReply, signerRequest } from '../src/lib/signer-request'
 import { SAFE_141, initializer } from '../src/lib/solo'
 import * as admin from '../src/wasm/admin.js'
-import { directCore, wasm } from './flat-helpers'
+import { directCore, freshDb, wasm } from './flat-helpers'
+import { another } from './second-chain'
 import { type TestKey, key160, paymentKey160, phoneReply } from './signer-phone'
 
 const core = directCore()
@@ -504,6 +507,45 @@ anvil('removing every device leaves the words’ key, and a change that landed i
     proc.kill()
   }
 }, 180_000)
+
+// The app's own way (flat-words.ts): one approval per network, the second one with the words that the
+// first made, and on the second network the member is created with them.
+anvil('the phone changes its words in the app, on a second network too', async () => {
+  vi.stubEnv('VITE_FLAT_RELAYER', '')
+  const { proc, url } = await startFlatLocal()
+  try {
+    vi.stubEnv('VITE_FLAT_RPC', url)
+    const [here, there] = [await connectFlat(url), await another()]
+    const networks = [here, there].map(local => ({ chain: local.chain, local }))
+    const wallet = phone('setup')
+    const { db } = await freshDb()
+    const env = { db, core }
+    exchanges.set(db, ({ request }) => wallet.answer(request))
+    const { owner, safe } = await confirmEnrollment(env, noManager, here, await preparePhoneEnrollment(env, here, wallet.key), undefined, L)
+    await here.send(safe, '0x', 10n ** 18n)
+    const rows = (local: typeof here) => Promise.all([0n, WORDS_ROW].map(async row =>
+      (await local.client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'rowAt', args: [row] })).key.material))
+    const change = async () => {
+      let read = await readWords(env, networks)
+      for (const { chain } of networks) read = await askPhoneWords(env, read, chain)
+      return sendWords(env, networks, () => {})
+    }
+    for (const n of [2, 3]) {
+      expect(await change()).toEqual([{ chain: 31337, state: 'new' }, { chain: 31338, state: 'new' }])
+      const [first, second] = [await rows(here), await rows(there)]
+      expect(second).toEqual(first)
+      expect(first[1]).toBe(wallet.words(n).public)
+      expect(first[0]).not.toBe(wallet.key)
+    }
+    // the phone's own payment key is as it was, and pays
+    const { nonce } = await readFlat(env, here)
+    await flatPayment(env, here, { kind: 'eth', nonce, to, value: 7n })
+    expect(await here.client.getBalance({ address: to })).toBe(7n)
+    db.close()
+  } finally {
+    proc.kill()
+  }
+}, 240_000)
 
 anvil('a device without the words makes a key, and the phone with the words grants it, on chain', async () => {
   const { proc, local, client, chain, wallet, genesis, owner, safe, head, row, plan, deadline, by, key, edit } = await launch()

@@ -61,6 +61,7 @@ describe('the bar’s menu', () => {
     const wallet = readFileSync(new URL('../src/screens/browser-wallet.tsx', import.meta.url), 'utf8')
     expect(wallet).toContain("const security = path === '/security' || path.startsWith('/security/')")
     expect(wallet).toContain(`  if (intro) return <Intro kind={intro} />
+  if (path === CHANGE_WORDS) return withAlerts(<ChangeWords />)
   if (/^\\/security\\/devices(\\/|$)/.test(path)) return withAlerts(<Devices path={path} />)
   if (security) return withAlerts(<Security path={path} />)
 `)
@@ -71,7 +72,7 @@ describe('the Security list', () => {
   const lock = () => {}
   const ids = (live: boolean, sample = SAMPLES.a) => securityGroups({ live, autoLock: 10, sample, lock }).map((g) => [g.id, g.rows.map((r) => r.id)])
 
-  it('in the wallet: This browser alone, Lock now, Lock automatically, Change your password', () => {
+  it('in the wallet: This browser alone, then with a wallet its words and its devices', () => {
     expect(ids(true)).toEqual([['browser', ['lock', 'auto-lock', 'password']]])
     const [g] = securityGroups({ live: true, autoLock: 60, sample: SAMPLES.a, lock })
     expect(g.rows.map((r) => [r.title, r.meta, r.href ?? 'run'])).toEqual([
@@ -79,9 +80,13 @@ describe('the Security list', () => {
       ['Lock automatically', 'After 1 hour without use', '/security/lock'],
       ['Change your password', 'It encrypts the keys kept in this browser.', '/security/password'],
     ])
-    // once it has a wallet, the devices that pay from it
-    const made = securityGroups({ live: true, wallet: true, autoLock: 60, sample: SAMPLES.a, lock })
-    expect(made.map((g) => [g.id, g.rows.map((r) => r.href)])).toEqual([['browser', [undefined, '/security/lock', '/security/password']], ['devices', ['/security/devices']]])
+    // once it has a wallet, the change of its words and the devices that pay from it
+    const made = (unfinished = false) => securityGroups({ live: true, wallet: true, unfinished, autoLock: 60, sample: SAMPLES.a, lock })
+    expect(made().map((g) => [g.id, g.rows.map((r) => r.href)])).toEqual([
+      ['browser', [undefined, '/security/lock', '/security/password']], ['words', ['/security/change-words']], ['devices', ['/security/devices']],
+    ])
+    expect(made()[1].rows[0].meta).toBe('If someone may have seen them, or to go from 12 to 24.')
+    expect(made(true)[1].rows[0].meta).toContain('Not finished')
     expect(g.rows[0].run).toBe(lock)
   })
 

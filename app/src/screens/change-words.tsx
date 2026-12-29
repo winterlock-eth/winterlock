@@ -34,6 +34,8 @@ export const CHANGE_WORDS_TEXTS = {
   networks: 'Networks',
   states: { absent: 'Not set up yet', old: 'Old words', half: 'Half done', new: 'New words' },
   created: 'This sets your wallet up there too, with the new words.',
+  // neither the wallet's first words nor the newest: a change to others came in between
+  earlier: 'Words from an earlier change manage it here. Only they can be replaced: type them, or your wallet keeps them here.',
   unread: 'Not read',
   start: 'Start',
   goOn: 'Go on',
@@ -69,13 +71,14 @@ export const CHANGE_WORDS_TEXTS = {
 }
 const T = CHANGE_WORDS_TEXTS
 
-function Network({ n, created }: { n: WordsNetwork; created: boolean }) {
+function Network({ n, created, half }: { n: WordsNetwork; created: boolean; half: boolean }) {
   const done = n.state === 'new'
+  const note = n.error ?? (created && n.state === 'absent' ? T.created : half && n.state === 'old' && !n.first ? T.earlier : undefined)
   return (
     <li class="list-row" data-testid="words-network" data-chain={n.chain} data-state={n.state ?? 'unread'}>
       <span class="list-row__main">
         <span class="list-row__title">{flatNetworkName(n.chain)}</span>
-        {(n.error || (created && n.state === 'absent')) && <span class="list-row__meta">{n.error ?? T.created}</span>}
+        {note && <span class="list-row__meta">{note}</span>}
       </span>
       <span class="list-row__side">
         <span class={`state-mark state-mark--${done ? 'protected' : 'pending'}`}>
@@ -87,9 +90,10 @@ function Network({ n, created }: { n: WordsNetwork; created: boolean }) {
   )
 }
 
-/** The networks, each with its words; `created`: says what the change does where the wallet isn't. */
-const Networks = ({ of, created = false }: { of: WordsNetwork[]; created?: boolean }) => (
-  <ul class="list" aria-label={T.networks}>{of.map(n => <Network key={n.chain} n={n} created={created} />)}</ul>
+/** The networks, each with its words; `created`: says what the change does where the wallet isn't;
+ * `half`: a change isn't finished. */
+const Networks = ({ of, created = false, half = false }: { of: WordsNetwork[]; created?: boolean; half?: boolean }) => (
+  <ul class="list" aria-label={T.networks}>{of.map(n => <Network key={n.chain} n={n} created={created} half={half} />)}</ul>
 )
 
 type Act = Pick<ReturnType<typeof useAction>, 'step' | 'started' | 'busy' | 'error'>
@@ -105,7 +109,7 @@ export function ChangeStart({ read, act, onGo, onAnew }: { read: WordsRead; act:
       {half ? <p class="note note--pending" data-testid="words-left">{(second ? T.halfSecond : T.halfLead)(names(left.map(n => n.chain)))}</p> : <p>{T.lead}</p>}
       <p>{T.stays}</p>
       {read.holder === 'phone' && <p>{T.phone}</p>}
-      <Networks of={read.networks} created />
+      <Networks of={read.networks} created half={half} />
       <ErrorLine error={act.error} />
       {act.busy ? <Progress step={act.step} started={act.started} /> : (
         <ScreenFoot>

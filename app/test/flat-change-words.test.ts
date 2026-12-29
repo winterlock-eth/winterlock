@@ -1,8 +1,8 @@
 // New recovery words (src/lib/flat-words.ts) on local chains: both keys of the old ones are replaced
 // on every network, a network that fails is finished later, and the wallet stays usable meanwhile.
-import { existsSync } from 'node:fs'
-import { type Address, type Hex, createPublicClient, encodeFunctionData, getAddress, hexToBytes, http, parseEther, toHex, walletActions, zeroAddress } from 'viem'
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { existsSync, readFileSync } from 'node:fs'
+import { type Address, type Hex, encodeFunctionData, getAddress, hexToBytes, parseEther, toHex, zeroAddress } from 'viem'
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import manifest from '../../contracts/flat-owner.json'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
 import { flatManagerOps } from '../src/core/ops'
@@ -15,18 +15,21 @@ import { removeDevice, walletDevices } from '../src/lib/flat-devices'
 import { findWallets } from '../src/lib/flat-find'
 import { LEAN160_ID } from '../src/lib/flat-lean160'
 import {
-  type Local, OWNER_ABI, WORDS_ROW, confirmEnrollment, connectFlat, context, editBody, flatPayment, openManager, prepareEnrollment, readFlat, setupFlat, stored,
+  type Local, OWNER_ABI, WORDS_ROW, confirmEnrollment, connectFlat, context, editBody, flatPayment, openManager, prepareEnrollment, preparePhoneEnrollment, readFlat, setupFlat, stored,
 } from '../src/lib/flat-owner'
-import { voteEnvelope } from '../src/lib/flat-phone'
+import { noManager, voteEnvelope } from '../src/lib/flat-phone'
 import {
-  type Connected, WORDS_CHANGE_REFUSED, WORDS_SETTING, makeWords, needsOld, readWords, sendWords, signWords, takeNewWords, takeOldWords, unfinishedWords,
+  type Connected, WORDS_CHANGE_REFUSED, WORDS_SETTING, askPhoneWords, makeWords, needsOld, readWords, sendWords, signWords, takeNewWords, takeOldWords, unfinishedWords,
 } from '../src/lib/flat-words'
 import type { Core } from '../src/lib/keylog'
 import { MULTISEND, SAFE_ABI, batchCalls, contractSignature, encodeForCore, execCalldata, safeTx } from '../src/lib/safe'
-import { GUARDIAN_ROW } from '../src/lib/signer-request'
+import { exchanges } from '../src/lib/signer-exchange'
+import { GUARDIAN_ROW, checkReply } from '../src/lib/signer-request'
 import { WORDS_CLOSED, WORDS_REFUSED, wordPrompts } from '../src/lib/words-ask'
+import * as admin from '../src/wasm/admin.js'
 import { directCore, freshDb, wasm } from './flat-helpers'
-import { type TestKey, key160, testKey } from './signer-phone'
+import { another } from './second-chain'
+import { type TestKey, key160, paymentKey160, phoneReply, readRequest, testKey } from './signer-phone'
 
 await vi.hoisted(async () => {
   const { existsSync } = await import('node:fs')
@@ -38,6 +41,7 @@ const built = existsSync('../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json'
 const F = manifest.profiles.leanSphincsF.id as Hex
 const to = getAddress('0x00000000000000000000000000000000000000ab')
 const quiet = () => {}
+beforeAll(() => { admin.initSync({ module: readFileSync(new URL('../src/wasm/admin_bg.wasm', import.meta.url)) }) })
 afterEach(() => { vi.restoreAllMocks() })
 
 async function browser() {
@@ -59,19 +63,6 @@ async function chain(): Promise<Local> {
   vi.stubEnv('VITE_FLAT_RELAYER', '')
   vi.stubEnv('VITE_FLAT_RPC', url)
   return connectFlat(url)
-}
-/** Another network, as the test networks are to each other: a local wallet itself knows only one. */
-async function another(): Promise<Local> {
-  const { proc, url } = await startFlatLocal(0, 31338)
-  onTestFinished(() => { proc.kill() })
-  const client = createPublicClient({ transport: http(url), pollingInterval: 100, cacheTime: 0 }).extend(walletActions)
-  const [account] = await client.getAddresses()
-  const send: Local['send'] = async (to, data, value = 0n) => {
-    const receipt = await client.waitForTransactionReceipt({ hash: await client.sendTransaction({ chain: null, account, to, data, value }) })
-    if (receipt.status !== 'success') throw new Error('Local transaction reverted.')
-    return receipt
-  }
-  return { chain: 31338, client: client as unknown as Local['client'], account, send, relayer: undefined, testnet: false }
 }
 const on = (...locals: Local[]): Connected[] => locals.map(local => ({ chain: local.chain, local }))
 /** `local`, whose next sends go through `send` first; `left` of them. */
@@ -338,6 +329,62 @@ describe.skipIf(!built)('new recovery words', () => {
     expect((await rows(local, owner)).materials).toEqual([keys.root.public, keys.own.public])
     expect((await stored(env.db))).toMatchObject({ forgot: true })
   }, 180_000)
+
+  it('from a phone may be others than another network has, but never ones that were replaced', async () => {
+    const [here, there] = [await chain(), await another()]
+    const { env } = await browser()
+    // each set of words: its manager key and its own payment key; none of it is in this browser
+    const papers = [51, 52, 53, 54].map(fill => ({ root: testKey(wasm, 'leanSphincsF', fill), own: paymentKey160(wasm, fill) }))
+    const device = paymentKey160(wasm, 60)
+    let next = 1
+    exchanges.set(env.db, async ({ request }) => {
+      const ask = readRequest(request.bytes, '0x') as { kind: string; signer: { material: Hex } }
+      const by = papers.find(p => p.root.public === ask.signer.material)!
+      const to = papers[next]
+      return checkReply(env.core, request, await (ask.kind === 'rotate'
+        ? phoneReply(env.core, request, [by.root, to.root, to.root, to.own], to.root.public, to.root.public, to.own.public)
+        : phoneReply(env.core, request, [by.root, device, by.root, by.own], device.public, device.public, by.own.public)))
+    })
+    const { owner } = await confirmEnrollment(env, noManager, here, await preparePhoneEnrollment(env, here, papers[0].root.public), undefined, 'leanSphincs160')
+    const materials = async (local: Local) => (await rows(local, owner)).materials
+    const keys = (n: number) => [papers[n].root.public, papers[n].own.public]
+    // twice on one network, while the other one can't be reached
+    for (next of [1, 2]) {
+      const read = await askPhoneWords(env, await readWords(env, on(here)), 31337)
+      expect(read.to).toBe(keys(next)[0])
+      expect(await sendWords(env, on(here), quiet)).toEqual([{ chain: 31337, state: 'new' }])
+      expect(await materials(here)).toEqual(keys(next))
+    }
+    const read = await readWords(env, on(here, there))
+    expect(read).toMatchObject({ holder: 'phone', to: keys(2)[0], networks: [{ chain: 31337, state: 'new' }, { chain: 31338, state: 'absent' }] })
+
+    // A phone set up again that knows only the first change offers its words: they are older.
+    next = 1
+    await expect(askPhoneWords(env, read, 31338)).rejects.toThrow('already replaced on Local Anvil · chain 31337')
+    // through a relayer, its list says so
+    vi.stubEnv('VITE_FLAT_RELAYER', 'http://127.0.0.1:9')
+    const { fetch } = globalThis
+    const listed = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const [, chainId, id] = /\/signers\/(\d+)\/(0x[0-9a-f]{64})$/.exec(String(input)) ?? []
+      if (!id) return fetch(input, init)
+      return Response.json({ chainId: Number(chainId), id, members: id === keys(1)[0] ? [owner] : [], scannedTo: 1, complete: true })
+    })
+    await expect(askPhoneWords(env, read, 31338)).rejects.toThrow('already replaced on Local Anvil · chain 31337')
+    listed.mockRestore()
+    vi.stubEnv('VITE_FLAT_RELAYER', '')
+    expect(await unfinishedWords(env.db)).toBeUndefined()
+    // One that lost the newest makes others. They are the newest then, and the first network is behind.
+    next = 3
+    await askPhoneWords(env, read, 31338)
+    expect(await sendWords(env, on(here, there), quiet)).toEqual([{ chain: 31337, state: 'old' }, { chain: 31338, state: 'new' }])
+    expect([await materials(here), await materials(there)]).toEqual([keys(2), keys(3)])
+    expect(await unfinishedWords(env.db)).toEqual([31337])
+    expect((await readWords(env, on(here, there))).networks).toEqual([{ chain: 31337, state: 'old', first: false }, { chain: 31338, state: 'new', first: false }])
+    // Found after all, the lost words end it.
+    await askPhoneWords(env, await readWords(env, on(here, there)), 31337)
+    expect((await sendWords(env, on(here, there), quiet)).map(n => n.state)).toEqual(['new', 'new'])
+    expect([await materials(here), await unfinishedWords(env.db)]).toEqual([keys(3), undefined])
+  }, 240_000)
 
   it('aren’t the old ones, and wait for a wallet that is set up', async () => {
     const local = await chain()
