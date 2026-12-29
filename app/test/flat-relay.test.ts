@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { getAddress, toHex, zeroAddress } from 'viem'
-import { LOW_ETH, LowEth, deliverFlat, flatRelayUrl, quoteFlat, withFlatRefund } from '../src/lib/flat-relay'
+import { LOW_ETH, LowEth, RelaySlowError, deliverFlat, flatRelayUrl, quoteFlat, withFlatRefund } from '../src/lib/flat-relay'
 import { safeTx, toService } from '../src/lib/safe'
 
 const url = 'http://127.0.0.1:8547'
@@ -35,6 +35,20 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
+})
+
+it('says in plain words when the relayer or the network is slow, and what was sent then', async () => {
+  const slow = () => fetch.mockRejectedValueOnce(new DOMException('The operation was aborted due to timeout', 'TimeoutError'))
+  slow()
+  const asked = await quoteFlat(chainId, wallet, tx).catch(e => e)
+  expect(asked).toBeInstanceOf(RelaySlowError)
+  expect(asked.message).toBe('The relayer didn’t answer in time. Try again in a minute.')
+  slow()
+  const sent = await deliverFlat({ url, chain: chainId, safe, hash, registration: wallet.registration }, tx, '0x12').catch(e => e)
+  expect(sent.message).toBe('The network is taking longer than usual. What you approved can still go through. Try again in a minute.')
+  // any other failure stays as it is
+  fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  await expect(quoteFlat(chainId, wallet, tx)).rejects.toThrow('Failed to fetch')
 })
 
 it('allows direct execution only without a configured relay and restricts HTTP to loopback', async () => {

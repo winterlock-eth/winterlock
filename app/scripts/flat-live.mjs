@@ -3,7 +3,9 @@
 // panel reads the network through chains.ts's public RPC and sets up and pays through the default
 // relayer. Run by hand, never in CI (npm run flat:live): it spends one of the relayer's free setups
 // with its first ETH, and each payment's fee. Base Sepolia, or the FLAT_LIVE_CHAIN named: 11155111
-// for Sepolia. One payment, or two with FLAT_LIVE_PAYMENTS=2.
+// for Sepolia. One payment, or two with FLAT_LIVE_PAYMENTS=2. With FLAT_LIVE_STATE=<file> it uses
+// the relayer of one's own that wrote it (flat-live-relayer.mjs) instead of the hosted one, counts
+// nothing in the ledger, and pays 0.001 ETH back to the test account behind that relayer.
 //
 //   0. The relayer's GET /: the network served, setups left today, and first ETH left today with a
 //      setup account that can give it. Without the first ETH it waits up to 20 minutes, checking
@@ -46,8 +48,9 @@ const PAYMENTS = Number(process.env.FLAT_LIVE_PAYMENTS || 1)
 assert.ok(PAYMENTS === 1 || PAYMENTS === 2, 'FLAT_LIVE_PAYMENTS is 1 or 2')
 const { defaultRpc: RPC, explorer: EXPLORER, name: NETWORK } = chainById(CHAIN)
 /** The relayer a test networks build takes when it names none (flat-relay.ts, HOSTED_RELAYER). */
-const RELAYER = /HOSTED_RELAYER = '([^']+)'/.exec(readFileSync(new URL('../src/lib/flat-relay.ts', import.meta.url), 'utf8'))?.[1]
-assert.ok(RELAYER?.startsWith('https://'), 'flat-relay.ts names no hosted relayer')
+const OWN = process.env.FLAT_LIVE_STATE ? JSON.parse(readFileSync(process.env.FLAT_LIVE_STATE, 'utf8')) : undefined
+const RELAYER = OWN ? OWN.url : /HOSTED_RELAYER = '([^']+)'/.exec(readFileSync(new URL('../src/lib/flat-relay.ts', import.meta.url), 'utf8'))?.[1]
+assert.ok(RELAYER?.startsWith(OWN ? 'http://127.0.0.1:' : 'https://'), 'no relayer: a hosted one in flat-relay.ts, or one of your own on this machine')
 /** The type a new wallet's payment key gets (flat-owner.ts), and its profile's id on chain. */
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
 const KEY_TYPE = /NEW_PAYMENT_KEY: PaymentType = '([^']+)'/.exec(read('../src/lib/flat-owner.ts'))?.[1]
@@ -61,8 +64,8 @@ const ROW_ABI = parseAbi([
   'struct Row { Key key; bytes32 stamp; uint64 era; uint64 epoch; }',
   'function rowAt(uint128 row) view returns (Row)',
 ])
-const TO = getAddress('0x000000000000000000000000000000000000dEaD')
-const AMOUNT = '0.0001'
+const TO = getAddress(OWN ? OWN.funder : '0x000000000000000000000000000000000000dEaD')
+const AMOUNT = OWN ? '0.001' : '0.0001'
 const PAYMENT = parseEther(AMOUNT)
 const WAIT_FOR_ETH_MS = 20 * 60_000
 const RECHECK_MS = 2 * 60_000
@@ -199,6 +202,7 @@ let setupsThisRun = 0
 /** Counts a setup request before it leaves, or says why it may not. */
 function spendSetup() {
   if (setupsThisRun >= 1) return 'a second setup request in one run'
+  if (OWN) return void setupsThisRun++
   if (ledger.setups.length >= SETUPS_IN_ALL) return `a setup past the ${SETUPS_IN_ALL} allowed in all (${LEDGER})`
   setupsThisRun++
   ledger.setups.push({ at: new Date().toISOString(), chainId: CHAIN })
@@ -217,7 +221,7 @@ async function failed(e) {
 
 const report = { payments: [] }
 try {
-  if (ledger.setups.length >= SETUPS_IN_ALL)
+  if (!OWN && ledger.setups.length >= SETUPS_IN_ALL)
     stop(`${ledger.setups.length} setups are recorded in ${LEDGER} already: the live run allows ${SETUPS_IN_ALL} in all.`)
   assert.equal(await client.getChainId(), CHAIN)
 
@@ -245,7 +249,7 @@ try {
   dir = mkdtempSync(join(tmpdir(), 'flat-live-'))
   const out = join(dir, 'package')
   buildLocalExtension(out, {
-    wallet: true, rpc: '', relayer: '',
+    wallet: true, rpc: '', relayer: OWN ? RELAYER : '',
     env: { VITE_FLAT_NETWORKS: 'testnets', VITE_FLAT_RPC_84532: '', VITE_FLAT_RPC_421614: '', VITE_FLAT_RPC_11155111: '' },
   })
   assert.equal(JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8')).name, 'Winterlock (Test networks)')
@@ -472,5 +476,5 @@ try {
   for (const hash of report.payments) console.log(`Payment: ${hash} ${link('tx', hash)}`)
   if (report.fee !== undefined) console.log(`Fee: ${formatEther(report.fee)} ETH`)
   if (notes.length) console.log('Notes:\n- ' + notes.join('\n- '))
-  console.log(`Setups recorded in ${LEDGER}: ${ledger.setups.length} of ${SETUPS_IN_ALL}.`)
+  if (!OWN) console.log(`Setups recorded in ${LEDGER}: ${ledger.setups.length} of ${SETUPS_IN_ALL}.`)
 }

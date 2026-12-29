@@ -7,6 +7,7 @@ import { flatManagerOps } from '../src/core/ops'
 import { type StatelessRecord, all, get } from '../src/lib/db'
 import {
   connectFlat, flatNotices, flatPayment, readPendingFlat, replaceFlatDevice, resolveFlatPayment, resumeFlatPayment, setupFlat,
+  simulatePayment,
 } from '../src/lib/flat-owner'
 import { withFlatRefund } from '../src/lib/flat-relay'
 import type { Core } from '../src/lib/keylog'
@@ -15,6 +16,30 @@ import { lock, unlock } from '../src/lib/vault'
 import { directCore, freshDb, TEST_PASSWORD, wasm } from './flat-helpers'
 
 const artifacts = existsSync(resolve('../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json'))
+it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('is simulated also where the gas price rises between the two reads', async () => {
+  const { proc, url, client } = await startFlatLocal()
+  try {
+    vi.stubEnv('VITE_FLAT_RELAYER', 'http://127.0.0.1:8547')
+    const local = await connectFlat(url)
+    // answers as a Safe's execTransaction does, and only where the call has a gas price
+    const safe = getAddress(toHex(0x9abc, { size: 20 }))
+    const anvil = (method: string, params: unknown[]) => client.transport.request({ method, params })
+    await anvil('anvil_setCode', [safe, '0x3a15155f5260205ff3'])
+    const later = Object.assign(Object.create(local.client), { getGasPrice: async () => {
+      const price = await local.client.getGasPrice()
+      // the most a block can raise it
+      const { baseFeePerGas } = await client.getBlock()
+      await anvil('anvil_setNextBlockBaseFeePerGas', [toHex(baseFeePerGas! * 9n / 8n > price ? baseFeePerGas! * 9n / 8n : price + price / 8n)])
+      await anvil('evm_mine', [])
+      return price
+    } })
+    await simulatePayment({ ...local, client: later }, safe, '0x')
+  } finally {
+    vi.unstubAllEnvs()
+    proc.kill()
+  }
+}, 60_000)
+
 it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('recovers the exact sealed payment across lost submissions, lost status and restart', async () => {
   const { proc, url, client, account, factory } = await startFlatLocal()
   const session = flatManagerOps(wasm)

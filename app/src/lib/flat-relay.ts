@@ -102,6 +102,15 @@ export function retryAfterOf(header: string | null, status: number, code?: strin
   return undefined
 }
 
+/** The relayer answers a setup, or another edit, once the transaction is in a block, which a network
+ * can take minutes for. Asked again, it goes on with the same transaction. */
+export class RelaySlowError extends Error {
+  constructor(sent: boolean, cause: unknown) {
+    super(sent ? 'The network is taking longer than usual. What you approved can still go through. Try again in a minute.'
+      : 'The relayer didn’t answer in time. Try again in a minute.', { cause })
+  }
+}
+
 async function request<T>(url: string, path: string, body?: unknown, timeout = 15_000, chain?: number): Promise<T> {
   const testnets = flatTestnets()
   const id = chain ?? (body as { chainId?: unknown } | undefined)?.chainId
@@ -110,6 +119,8 @@ async function request<T>(url: string, path: string, body?: unknown, timeout = 1
   const response = await fetch(url + path, {
     redirect: 'error', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(timeout),
     ...body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) },
+  }).catch((e: unknown) => {
+    throw (e as Error)?.name === 'TimeoutError' ? new RelaySlowError(path.startsWith('/flat/') || (path === '/transactions' && body !== undefined), e) : e
   })
   if (!testnets) {
     const json = await response.json()

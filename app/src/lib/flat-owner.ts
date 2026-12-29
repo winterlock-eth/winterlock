@@ -1957,9 +1957,12 @@ async function sendApproval(env: Env, local: Local, state: FlatAccount, approval
   return overSaved(env.db, () => finishPayment(env, local, step, false, approval.hash))
 }
 
+/** With a gas price, as a Safe refunds nothing in a call without one, and at most what was signed in
+ * any other. Twice today's: the call can run on a later block, and a node refuses it if the price is
+ * below that block's (on Arbitrum it moves with every block). */
 export async function simulatePayment(local: Local, safe: Address, data: Hex) {
   const { client, account, relayer } = local
-  const result = await client.call({ to: safe, data, account, gasPrice: relayer ? await client.getGasPrice() : undefined })
+  const result = await client.call({ to: safe, data, account, gasPrice: relayer ? 2n * await client.getGasPrice() : undefined })
   if (result.data !== toHex(1, { size: 32 })) throw new Error('Safe simulation failed.')
 }
 
