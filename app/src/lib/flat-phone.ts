@@ -10,7 +10,7 @@ import manifest from '../../../contracts/flat-owner.json'
 import { EMPTY_HEAD, flatBootstrap } from './flat-bootstrap'
 import { FLAT_DEADLINE_WINDOW } from './flat-deadline'
 import { LEAN160_ID } from './flat-lean160'
-import { DEVICE, type Env } from './flat-owner'
+import { DEVICE, type Env, type Root } from './flat-owner'
 import { type Core, Refused } from './keylog'
 import type { SafeTx } from './safe'
 import { assertUnlocked } from './sealed'
@@ -53,16 +53,17 @@ export const noManager: Core & { end(): void } = {
 }
 
 /** The setup's grant from the phone, or the one sealed already while its deadline holds at `time`,
- * the latest block's. `landed`: the registration on chain, if the grant is there already; the phone
- * then answers with the key it made for it. `words`: the recovery words' own key isn't there yet, and
+ * the latest block's. `root`: who manages the wallet now, whose words the phone asks for. `landed`:
+ * the key on chain, if the grant is there already; the phone then answers with the key it made for
+ * it, whose registration can be from before a change of words. `words`: the recovery words' own key isn't there yet, and
  * the same approval grants it. `save` seals the record. */
-export async function phoneGrant(env: Env, k: PhoneKeys, owner: Address, safe: Address, time: bigint, words: boolean, landed: Hex | undefined,
+export async function phoneGrant(env: Env, k: PhoneKeys, root: Root, safe: Address, time: bigint, words: boolean, landed: Hex | undefined,
   save: (k: PhoneKeys) => Promise<void>) {
   const { chain, manager, granted, publicKey } = k
   if (granted && publicKey && BigInt(granted.deadline) > time && (granted.words || !words)) return { ...k, granted, publicKey }
   const profile = manifest.profiles.leanSphincsF.id as Hex
   const lean = k.type === 'leanSphincs160'
-  const { plan, stamp, grantStamp } = flatBootstrap(chain, owner, profile, manager)
+  const { plan, stamp, grantStamp } = root
   const now = BigInt(Math.floor(Date.now() / 1000))
   let deadline = BigInt(k.asked?.deadline ?? 0)
   const again = deadline > time && deadline > now
@@ -70,7 +71,7 @@ export async function phoneGrant(env: Env, k: PhoneKeys, owner: Address, safe: A
   // a request that may be answered already stays as it was, though the words' key landed meanwhile
   const withWords = again ? k.asked!.words === true : words
   const asked = signerRequest({
-    kind: 'grant', chain, genesis: manager, plan, stamp, signer: { profile: 'leanSphincsF', material: manager },
+    kind: 'grant', chain, genesis: manager, plan, stamp, signer: { profile: 'leanSphincsF', material: root.manager },
     holder: 'phone', profile: lean ? 'leanSphincs160' : 'leanSphincsF', material: zeroHash, row: DEVICE, head: EMPTY_HEAD, retire: false,
     ...(withWords ? { words: EMPTY_HEAD } : {}), scope: safe, rights: 24, deadline,
   })
@@ -81,7 +82,7 @@ export async function phoneGrant(env: Env, k: PhoneKeys, owner: Address, safe: A
   const registration = grantStamp(DEVICE, EMPTY_HEAD, {
     profile: lean ? LEAN160_ID : profile, material: material!, scope: safe, start: 0n, height: 0, rights: 24,
   })
-  if (landed && landed !== registration) throw new Error('This wallet pays with another key than this phone’s.')
+  if (landed && landed !== material) throw new Error('This wallet pays with another key than this phone’s.')
   const next = {
     ...k, asked: undefined, publicKey: material!,
     granted: { deadline: String(deadline), registration, grant: grant.proof, possession: possession.proof,

@@ -7,11 +7,11 @@ import {
 } from 'viem'
 import manifest from '../../../contracts/flat-owner.json'
 import { MULTICALL3 } from './chains'
-import { type Key as RowKey, NO_KEY, flatBootstrap, headAfter } from './flat-bootstrap'
+import { type Key as RowKey, NO_KEY, headAfter } from './flat-bootstrap'
 import { FLAT_DEADLINE_WINDOW, blockTime } from './flat-deadline'
 import { LEAN160_ID } from './flat-lean160'
 import {
-  BLOCK_ROWS, DEVICE_BLOCKS, type Env, FLAT_VAULT_LOCK, type Local, NO_WORDS, NotShownError, OWNER_ABI, addresses, blockRow, checkedMember, context, editBody, readMember,
+  BLOCK_ROWS, DEVICE_BLOCKS, type Env, FLAT_VAULT_LOCK, type Local, NO_WORDS, NotShownError, OWNER_ABI, addresses, blockRow, checkedMember, context, editBody, openManager, readMember,
   registrationBlocks, stored, whenShown,
 } from './flat-owner'
 import { PHONE_STEP } from './flat-phone'
@@ -185,8 +185,10 @@ export function removeDevice(env: Env, manager: Core, local: Local, reviewed: Pa
     const known = new Set(reviewed.keys.map(key => key.stamp))
     // the block the last removal landed in: nothing is read below it
     let landed = 0n
+    // the manager key that is open: more than four keys take it once
+    let opened: Hex | undefined
     for (;;) {
-      const { block, member, plan, keys } = await whenShown(local, async () => {
+      const { block, member, root, keys } = await whenShown(local, async () => {
         const latest = await client.getBlockNumber()
         const block = latest > landed ? latest : landed
         const [read, devices] = await Promise.all([readMember(local, owner, k.manager, block), readDevices(local, owner, block)])
@@ -199,14 +201,13 @@ export function removeDevice(env: Env, manager: Core, local: Local, reviewed: Pa
       const [head, time] = await Promise.all([
         client.readContract({ ...member, functionName: 'head', args: [1n] }), blockTime(client, block),
       ])
-      const at = [chain, owner, head.digest, head.epoch, head.writes, ...part.map(key => key.row)].join(':')
+      const at = [chain, owner, root.stamp, head.digest, head.epoch, head.writes, ...part.map(key => key.row)].join(':')
       // A refusal whose Retry-After hasn't passed refuses again before any key signs.
       if (relayer && testnet) heldRefusal('/flat/remove', true, chain)
       let signed = signedRemovals.get(db)
       if (signed?.at !== at || signed.deadline < time + REMOVAL_LEFT) {
         const deadline = time + FLAT_DEADLINE_WINDOW
-        const profile = manifest.profiles.leanSphincsF.id as Hex
-        const { stamp } = flatBootstrap(chain, owner, profile, k.manager)
+        const { plan, stamp } = root
         const ctx = context(chain, owner, plan, 0n, stamp)
         let on = head
         const intents = part.map(({ row }) => {
@@ -220,7 +221,7 @@ export function removeDevice(env: Env, manager: Core, local: Local, reviewed: Pa
         const proofs: Hex[] = []
         if (k.holder === 'phone') {
           const request = signerRequest({
-            kind: 'remove', chain, genesis: k.manager, plan, stamp, signer: { profile: 'leanSphincsF', material: k.manager }, deadline, head,
+            kind: 'remove', chain, genesis: k.manager, plan, stamp, signer: { profile: 'leanSphincsF', material: root.manager }, deadline, head,
             keys: part.map(({ row, material }) => ({ row, material })),
           })
           const statements = await signerStatements(core, request)
@@ -230,11 +231,10 @@ export function removeDevice(env: Env, manager: Core, local: Local, reviewed: Pa
           proofs.push(...(await askPhone(env, request)).proofs.map(p => p.proof))
         } else {
           step('Signing the removal')
-          await manager.call('openFlatManager', {
-            seed: hexToBytes(k.managerSeed), derivation: k.managerDerivation, expected: hexToBytes(k.manager),
-          })
+          if (opened !== root.manager) await openManager(db, manager, k, root)
+          opened = root.manager
           for (const [i, intent] of intents.entries()) proofs.push(bytesToHex(await recordStatelessThen(
-            db, core, { kind: 'flat', signer: 'member', publicKey: k.manager }, digests[i],
+            db, core, { kind: 'flat', signer: 'member', publicKey: root.manager }, digests[i],
             { kind: 'flat-remove', chain, detail: safe },
             records => manager.call<Uint8Array>('flatSignGrant', { ...intent, records }),
           )))

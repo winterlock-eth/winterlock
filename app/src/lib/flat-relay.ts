@@ -96,7 +96,7 @@ export function retryAfterOf(header: string | null, status: number, code?: strin
   if (header && /^\d+$/.test(header.trim())) return Number(header.trim())
   if (header && Number.isFinite(Date.parse(header))) return seconds(Date.parse(header))
   const reset = Date.parse(String(extra.resetsAt ?? ''))
-  if ((code === 'setup_daily_cap' || code === 'removal_failed_often') && Number.isFinite(reset)) return seconds(reset)
+  if ((code === 'setup_daily_cap' || code === 'removal_failed_often' || code === 'words_too_often') && Number.isFinite(reset)) return seconds(reset)
   if (code === 'rate_limited' || code === 'busy_new_safes' || code === 'busy_node_calls') return 60
   if (status === 503) return 30
   return undefined
@@ -281,6 +281,35 @@ export async function removeFlat(url: string, { chainId, owner, manager, rows, d
   if (result.chainId !== chainId || result.owner !== owner || !Array.isArray(result.rows) || result.rows.join() !== rows.join() ||
       (result.txHash !== null && (typeof result.txHash !== 'string' || !/^0x[0-9a-f]{64}$/.test(result.txHash))))
     throw new Error('The relayer returned a different removal.')
+  return result.txHash
+}
+
+/** New recovery words on one network (POST /flat/words): `manager` names the wallet by its first
+ * manager key, and `next` is the new one. `words` is the new words' own payment key, whose grant
+ * `next` signed under the registration that the change gives it. `grant` and `possession` are left
+ * out, both, where `next` manages the wallet already. */
+interface FlatWords {
+  chainId: number
+  owner: Address
+  safe: Address
+  manager: Hex
+  next: Hex
+  deadline: string
+  grant?: Hex
+  possession?: Hex
+  words: { device: Hex; grant: Hex; possession: Hex }
+}
+
+/** Sends a change of words through the relayer, in one transaction it pays for, which creates the
+ * wallet's signer first where it isn't there. The relayer sends only what is missing. A null
+ * transaction hash means nothing was. */
+export async function wordsFlat(url: string, { chainId, owner, safe, manager, next, deadline, grant, possession, words }: FlatWords): Promise<Hex | null> {
+  if (url !== flatRelayUrl()) throw new Error('The configured relayer changed.')
+  const result = await sending(() => request<Pick<FlatWords, 'chainId' | 'owner' | 'safe' | 'manager'> & { words: boolean; txHash: Hex | null }>(url, '/flat/words',
+    { chainId, owner, safe, manager, next, deadline, grant, possession, words }, 45_000), () => {})
+  if (result.chainId !== chainId || result.owner !== owner || result.safe !== safe || result.manager !== next || typeof result.words !== 'boolean' ||
+      (result.txHash !== null && (typeof result.txHash !== 'string' || !/^0x[0-9a-f]{64}$/.test(result.txHash))))
+    throw new Error('The relayer returned a different change of words.')
   return result.txHash
 }
 

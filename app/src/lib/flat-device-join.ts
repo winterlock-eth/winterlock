@@ -13,14 +13,14 @@
 // for another wallet shows another address.
 import { type Address, type Hex, bytesToHex, concatHex, encodeFunctionData, hexToBytes, keccak256, size, slice, stringToHex, toHex, zeroHash } from 'viem'
 import manifest from '../../../contracts/flat-owner.json'
-import { type Key, flatBootstrap } from './flat-bootstrap'
+import type { Key } from './flat-bootstrap'
 import { remove, setting, writeStrict } from './db'
 import { FLAT_DEADLINE_WINDOW, blockTime } from './flat-deadline'
 import { freeBlock, readDevices } from './flat-devices'
 import { LEAN160_ID } from './flat-lean160'
 import {
   DEVICE_BLOCKS, type Env, FLAT_VAULT_LOCK, type JoinedKeys, type Local, NO_WORDS, NotShownError, OWNER_ABI, WALLET_VERSION, addresses, blockRow, context, editBody, newDevice,
-  possess, readMember, readPendingFlat, readSafe, requireNoPayment, resolveFlatPayment, savedKeys, stored, whenShown,
+  possess, openManager, readMember, readPendingFlat, readSafe, requireNoPayment, resolveFlatPayment, savedKeys, stored, whenShown,
 } from './flat-owner'
 import { PHONE_STEP } from './flat-phone'
 import { ASKS_AGAIN, flatRelayUrl, grantFlat, heldRefusal } from './flat-relay'
@@ -113,7 +113,7 @@ export function readInvite(pasted: string): Invite {
 /** The wallet of a code: its addresses, checked contracts included, and what its manager signs in. */
 async function walletOf(local: Local, { chain, manager }: Pick<Invite, 'chain' | 'manager'>) {
   const { owner, safe } = await addresses(local, manager)
-  const root = flatBootstrap(chain, owner, F, manager)
+  const { root } = await whenShown(local, async () => readMember(local, owner, manager, await local.client.getBlockNumber()))
   return { owner, safe, root, ctx: context(chain, owner, root.plan, 0n, root.stamp) }
 }
 type Wallet = Awaited<ReturnType<typeof walletOf>>
@@ -122,7 +122,7 @@ const keyFor = (type: PaymentType, material: Hex, safe: Address): Key =>
   ({ profile: type === 'leanSphincs160' ? LEAN160_ID : F, material, scope: safe, start: 0n, height: 0, rights: RIGHTS })
 
 const common = ({ chain, manager, type, block, head, deadline }: Invite, { root, safe }: Wallet) => ({
-  chain, genesis: manager, plan: root.plan, stamp: root.stamp, signer: { profile: 'leanSphincsF', material: manager },
+  chain, genesis: manager, plan: root.plan, stamp: root.stamp, signer: { profile: 'leanSphincsF', material: root.manager },
   profile: type, row: blockRow(block), head, scope: safe, rights: RIGHTS, deadline,
 } as const)
 /** The request the code stands for, whose reply the answer is. */
@@ -245,9 +245,9 @@ export function addDevice(env: Env, manager: Core, local: Local, code: string, r
         grant = reply.proofs[0].proof
       } else {
         step('Signing with your manager key')
-        await manager.call('openFlatManager', { seed: hexToBytes(k.managerSeed), derivation: k.managerDerivation, expected: hexToBytes(k.manager) })
+        await openManager(db, manager, k, root)
         grant = bytesToHex(await recordStatelessThen(
-          db, core, { kind: 'flat', signer: 'member', publicKey: k.manager }, digest, { kind: 'flat-grant', chain, detail: safe },
+          db, core, { kind: 'flat', signer: 'member', publicKey: root.manager }, digest, { kind: 'flat-grant', chain, detail: safe },
           records => manager.call<Uint8Array>('flatSignGrant', { ...intent, records }),
         ))
       }

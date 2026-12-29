@@ -175,6 +175,14 @@ export function flatManagerOps(w: typeof Wasm): Record<string, Op> {
 
   return {
     forget,
+    /** The recovery words of a manager seed: 12 for 16 bytes, 24 for 32. */
+    managerWords(a: { seed: Uint8Array }) {
+      return w.flat_manager_words(a.seed).split(' ')
+    },
+    /** The manager seed of 12 or 24 typed words; a refusal is a code that repeats none of them. */
+    managerSeed(a: { text: string }) {
+      return w.flat_manager_seed(a.text)
+    },
     openFlatManager(a: { seed: Uint8Array; derivation?: ManagerDerivation; expected?: Uint8Array }) {
       forget()
       const next = w.FlatManagerKey.from_seed_versioned(a.seed, managerDerivation(a.derivation))
@@ -206,6 +214,12 @@ export function flatManagerOps(w: typeof Wasm): Record<string, Op> {
     },
     flatSignGrant(a: FlatOperation & { records: Uint8Array }) {
       if (a.op !== 1) throw new Error('Expected a grant request.')
+      return current().flat_sign_operation(a.ctx, a.op, a.body, a.records)
+    },
+    /** The proof that this manager key holds itself, for the change that makes it the wallet's: an
+     * edit of the manager's own row, which the manager before it signs. */
+    flatManagerPossession(a: FlatOperation & { records: Uint8Array }) {
+      if (a.op !== 2) throw new Error('Expected a possession request.')
       return current().flat_sign_operation(a.ctx, a.op, a.body, a.records)
     },
     flatSignRetire(a: FlatOperation & { records: Uint8Array }) {

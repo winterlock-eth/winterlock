@@ -23,12 +23,13 @@ import {
 } from './flat-intent'
 import { type PhoneKeys, PHONE_STEP, noManager, phoneGrant, phoneVote, phoneVoteRequest } from './flat-phone'
 import { signFlatTree } from './flat-tree'
-import { EMPTY_HEAD, type Key, flatBootstrap } from './flat-bootstrap'
+import { EMPTY_HEAD, type Key, flatBootstrap, grantStamps } from './flat-bootstrap'
 import { checkCoApproval, parseFlatRequest } from './flat-request'
 import { historyFloor, logBlocks } from './flat-chain-params'
 import { type Execution, type FlatOutcome, FlatWaitingError, confirmation, consumedNonce, executionOf, finalBlock, isNotice, outcomeId } from './flat-receipt'
 import { ASKS_AGAIN, type FlatQuote, deliverFlat, flatRelayUrl, flatTxJson, grantFlat, heldRefusal, sponsorFlat, withFlatRefund } from './flat-relay'
 import { type Core, Refused, recordStatelessThen } from './keylog'
+import { askWords } from './words-ask'
 import { HistoryUnavailableError, LongReadError, isHistoryUnavailable, isPrunedHistory, readChainLogs } from './log-range'
 import { FLAT_TEAM_VOTE_PREFIX, LockedError, type Sealed, assertUnlocked, isLocked, keyOf, openRecord } from './sealed'
 import { MULTISEND, SAFE_ABI, type Call, type SafeTx, blobSignatureOf, contractSignature, encodeForCore, execCalldata, fromService, mostPaid, multiSendData, pack, stripMetadata } from './safe'
@@ -148,9 +149,13 @@ interface Keys extends Device {
   // of these addresses can submit or resume the initial enrollment.
   enrolling?: true
   tree?: FlatTree & { held?: Held; installing?: boolean }
+  /** the wallet's first manager key, from which its addresses follow; its row 0 says who manages it now */
   manager: Hex
   managerDerivation?: ManagerDerivation
-  managerSeed: Hex
+  /** The first words, as their manager key's seed. Missing once this browser forgot them (`forgot`):
+   * whoever uses this wallet then types its words for each request the manager signs (openManager). */
+  managerSeed?: Hex
+  forgot?: true
   chain: number
   /** A final block of the chain when these keys were made (finalBlock), so before the owner and
    * the Safe they derive could exist: where reads of their history start. Missing in profiles made
@@ -460,13 +465,22 @@ export async function savedKeys(db: IDBDatabase) {
   const { value } = await openRecord(db, 'settings', raw)
   if (!value) throw new Error('Missing local device keys.')
   if (value.version !== WALLET_VERSION) throw new OldWalletError()
-  const { managerSeed, seed, keptLeaves } = value as Partial<Keys>
+  const { managerSeed, forgot, seed, keptLeaves } = value as Partial<Keys>
   // A missing seed never makes a phone's wallet or a joined browser's: each says what it is. Neither
   // has the manager's, and a phone's has none.
   if ('joined' in value) {
-    if (value.joined !== true || value.holder !== undefined || managerSeed || !seed || !keptLeaves || deviceRow(blockRow(value.block))?.at !== 0) throw incomplete()
-  } else if (value.holder === undefined ? !managerSeed : value.holder !== 'phone' || managerSeed || seed || keptLeaves) throw incomplete()
+    if (value.joined !== true || value.holder !== undefined || managerSeed || forgot || !seed || !keptLeaves || deviceRow(blockRow(value.block))?.at !== 0) throw incomplete()
+  } else if (value.holder === undefined ? !managerSeed === !forgot : value.holder !== 'phone' || managerSeed || forgot || seed || keptLeaves) throw incomplete()
   return value
+}
+
+/** Forgets this browser's words. The one place that does: a request the manager signs then asks for
+ * them (openManager). A phone's wallet and a joined browser have none. */
+export async function forgetWords(db: IDBDatabase) {
+  const k = await savedKeys(db)
+  if (!k || k.holder === 'phone' || 'joined' in k || k.forgot) return
+  const { managerSeed: _, ...rest } = k
+  await writeStrict(db, 'settings', [{ key: SETTING, value: { ...rest, forgot: true } }])
 }
 
 export async function sendFlatBatch(local: Local, calls: Call[]) {
@@ -534,8 +548,19 @@ export function context(chain: number, owner: Address, plan: Hex, row: bigint, s
   return hexToBytes(encodeAbiParameters(parseAbiParameters('uint64,address,bytes32,uint128,bytes32'), [BigInt(chain), owner, plan, row, stamp]))
 }
 
-/** The member of `manager` at one block, and its payment key at `own`. `allowed`: whether that key's
- * type still is, which its row doesn't show. */
+/** Who manages a member now, and what its grants are signed in: its first manager until its recovery
+ * words are changed. */
+export interface Root {
+  manager: Hex
+  plan: Hex
+  stamp: Hex
+  /** the registration that its grant gives a key */
+  grantStamp: ReturnType<typeof grantStamps>
+}
+
+/** The member of the first manager `manager` at one block, who manages it now, and its payment key at
+ * `own`. `allowed`: whether that key's type still is, which its row doesn't show. A member that a
+ * guardian recovered has another plan, and is refused. */
 export async function readMember(local: Local, owner: Address, manager: Hex, blockNumber: bigint, own = DEVICE) {
   const { client, chain } = local
   await checkedMember(local, owner, manager, blockNumber)
@@ -547,11 +572,21 @@ export async function readMember(local: Local, owner: Address, manager: Hex, blo
     client.readContract({ ...member, functionName: 'rowAt', args: [own] }),
   ])
   const bootstrap = flatBootstrap(chain, owner, profile, manager)
-  if (!active || plan !== bootstrap.plan || root.key.material !== manager || root.key.profile !== profile ||
-      root.key.rights !== 3 || root.stamp !== bootstrap.stamp) throw new Error('The flat manager or verifier changed.')
+  if (!active || plan !== bootstrap.plan || root.stamp === zeroHash || root.key.profile !== profile || root.key.rights !== 3 ||
+      root.key.scope !== zeroAddress) throw new Error('The flat manager or verifier changed.')
   const allowed = row.stamp === zeroHash || row.key.profile === profile ||
     await client.readContract({ ...member, functionName: 'active', args: [row.key.profile] })
-  return { member, row, plan, allowed }
+  const now: Root = { manager: root.key.material, plan, stamp: root.stamp, grantStamp: grantStamps(chain, owner, plan, root.stamp, profile) }
+  return { member, row, plan, allowed, root: now }
+}
+
+/** Opens the key that manages the wallet now, for one request, and gives the seed of its words: from
+ * this browser's record, or typed by the user where that has none, or only replaced ones. */
+export async function openManager(db: IDBDatabase, manager: Core, k: Keys, root: Pick<Root, 'manager'>): Promise<Uint8Array> {
+  if (!k.managerSeed || root.manager !== k.manager) return askWords(db, manager, root.manager, !k.managerSeed)
+  const seed = hexToBytes(k.managerSeed)
+  await manager.call('openFlatManager', { seed, derivation: k.managerDerivation, expected: hexToBytes(root.manager) })
+  return seed
 }
 
 /** A Safe checkSafeSetup refused: its message, and `reason`, why (lib/safe-settings.ts, SetupRefusal),
@@ -974,6 +1009,8 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   if (await get(db, 'settings', 'flat-phone.v1')) throw new Error('Use a separate Android Signer profile.')
   if (await get(db, 'settings', 'flat-guardian.v1')) throw new Error('Keep the guardian in a separate vault.')
   let keys = await savedKeys(db)
+  // `opened`: the manager key of this browser's record is open
+  let opened = false
   if (enrollment) {
     if (!keys || keys.pending || keys.tree || !isReviewed(keys, enrollment))
       throw new Error('The reviewed enrollment changed.')
@@ -981,12 +1018,15 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   if (!keys) {
     if (reviewed) throw new Error('Open your local wallet first.')
     keys = await createKeys(env, manager, local, step, false, type)
+    opened = true
   } else {
     if (keys.chain !== chain) throw new Error('This test profile belongs to a different local chain.')
     if (!enrollment || 'joined' in keys) browserKeys(keys)
-    if (keys.holder !== 'phone' && !('joined' in keys)) await manager.call('openFlatManager', {
-      seed: hexToBytes(keys.managerSeed), derivation: keys.managerDerivation, expected: hexToBytes(keys.manager),
-    })
+    // before anything is deployed for it
+    if (keys.holder !== 'phone' && !('joined' in keys) && keys.managerSeed) {
+      await openManager(db, manager, keys, keys)
+      opened = true
+    }
   }
   const initial = keys
   step(local.testnet ? `Checking the contracts on ${flatNetworkName(chain)}` : 'Checking the local deployment')
@@ -1060,8 +1100,11 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   if (!replacing && registration !== zeroHash && hasSafe && !unread && !addsWords) return verify()
   // Retirement, grant and possession all name this one deadline.
   let deadline = await flatDeadline(client, block)
-  const bootstrap = flatBootstrap(chain, owner, profile, initial.manager)
-  const ctx = context(chain, owner, bootstrap.plan, 0n, bootstrap.stamp)
+  const root: Root = existing?.root ?? { manager: initial.manager, ...flatBootstrap(chain, owner, profile, initial.manager) }
+  let seed: Uint8Array | undefined
+  if (initial.holder !== 'phone' && !('joined' in initial)) seed = opened && root.manager === initial.manager
+    ? hexToBytes(initial.managerSeed!) : await openManager(db, manager, initial, root)
+  const ctx = context(chain, owner, root.plan, 0n, root.stamp)
   // The device's grant can predate Safe creation, or the words' own. Only sign its already
   // consumed original head again in that case, never another live edit for repair.
   const installed = !replacing && registration !== zeroHash
@@ -1074,7 +1117,7 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   // The batch is atomic, but the two signed calls can be submitted separately.
   // Resume only at the exact empty epoch committed by the journaled stamp.
   const resumeRetired = !!pending && registration === zeroHash && current.writes === 0n && current.digest === zeroHash &&
-    current.epoch > 0n && pending.expected === bootstrap.grantStamp(DEVICE, current, deviceGrant(pending.device))
+    current.epoch > 0n && pending.expected === root.grantStamp(DEVICE, current, deviceGrant(pending.device))
   const head = replacing && !resumeRetired ? { ...EMPTY_HEAD, epoch: current.epoch + 1n } : current
   const activate = async ({ device, expected }: NonNullable<Keys['pending']>) => {
     // The retirement of group 1 took every team key with it.
@@ -1101,12 +1144,12 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
     if (!pending) {
       step('Encrypting the replacement device key')
       const device = await newDevice(core, typeOf(initial))
-      pending = { device, registration, invalidate, head: current.digest, expected: bootstrap.grantStamp(DEVICE, head, deviceGrant(device)) }
+      pending = { device, registration, invalidate, head: current.digest, expected: root.grantStamp(DEVICE, head, deviceGrant(device)) }
       assertUnlocked(db)
       if (!keyOf(db)) throw new Error('Unlock the wallet first.')
       await writeStrict(db, 'settings', [{ key: SETTING, value: { ...initial, pending } }])
     }
-    if (pending.expected !== bootstrap.grantStamp(DEVICE, head, deviceGrant(pending.device)))
+    if (pending.expected !== root.grantStamp(DEVICE, head, deviceGrant(pending.device)))
       throw new Error('The expected replacement registration changed.')
     step('Authorizing retirement of this device and its one-time trees')
     const intent = { ctx, op: 3, body: hexToBytes(encodeAbiParameters(parseAbiParameters('uint64,uint64,uint64'), [1n, current.epoch, deadline])) }
@@ -1114,7 +1157,7 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
     const onchain = await client.readContract({ ...existing.member, functionName: 'retireDigest', args: [0n, 1n, deadline] })
     if (onchain !== bytesToHex(digest)) throw new Error('The flat owner disagrees with the retirement digest.')
     retire = bytesToHex(await recordStatelessThen(
-      db, core, { kind: 'flat', signer: 'member', publicKey: initial.manager }, digest,
+      db, core, { kind: 'flat', signer: 'member', publicKey: root.manager }, digest,
       { kind: 'flat-retire', chain, detail: safe },
       records => manager.call<Uint8Array>('flatSignRetire', { ...intent, records }),
     ))
@@ -1127,7 +1170,7 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
     // A refusal whose Retry-After hasn't passed refuses again before the phone is asked.
     if (relayer && local.testnet) heldRefusal('/flat/setup', true, chain)
     step(PHONE_STEP)
-    const asked = await phoneGrant(env, k, owner, safe, await blockTime(client, block), addsWords, installed ? registration : undefined,
+    const asked = await phoneGrant(env, k, root, safe, await blockTime(client, block), addsWords, installed ? existing!.row.key.material : undefined,
       value => writeStrict(db, 'settings', [{ key: SETTING, value }]))
     if (installed && hasSafe && !addsWords) return verify()
     deadline = BigInt(asked.granted.deadline)
@@ -1135,7 +1178,7 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   }
   step('Granting payment and message rights for this Safe')
   const next = deviceGrant(k as { publicKey: Hex; type?: Device['type'] })
-  const stamp = bootstrap.grantStamp(DEVICE, head, next)
+  const stamp = root.grantStamp(DEVICE, head, next)
   if (installed && registration !== stamp) throw new Error('The preexisting grant does not match this wallet.')
   // A member allows leanSPHINCS:160-v1 from its creation, and no longer where its manager ended that.
   if (existing && (addsWords || next.profile === LEAN160_ID) &&
@@ -1154,14 +1197,14 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
       const signed = hexToBytes((row === WORDS_ROW ? k.granted!.words! : k.granted!)[possession ? 'possession' : 'grant'])
       const holds = possession
         ? proofHolds(core, key.profile === LEAN160_ID ? 'leanSphincs160' : 'leanSphincsF', key.material, digest, signed)
-        : proofHolds(core, 'leanSphincsF', k.manager, digest, signed)
+        : proofHolds(core, 'leanSphincsF', root.manager, digest, signed)
       if (!await holds) throw new Error('The phone’s saved approval doesn’t hold. Nothing was submitted.')
       return signed
     }
-    const { publicKey, manager: root } = k
+    const { publicKey } = k
     const words = row === WORDS_ROW
     return recordStatelessThen(
-      db, core, !possession ? { kind: 'flat', signer: 'member', publicKey: root }
+      db, core, !possession ? { kind: 'flat', signer: 'member', publicKey: root.manager }
         : words ? { kind: 'flat', signer: 'member', publicKey: key.material, type: 'leanSphincs160' } : { kind: 'flat', signer: 'device', publicKey, type: k.type },
       digest, { kind: possession ? 'flat-possession' : 'flat-grant', chain, detail: safe },
       records => !possession ? manager.call<Uint8Array>('flatSignGrant', { ...intent, records })
@@ -1173,10 +1216,10 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   async function wordsGrant() {
     step('Adding the key of your recovery words')
     const material = k.holder === 'phone' ? k.granted!.words!.material
-      : bytesToHex(await manager.call<Uint8Array>('openFlatWords', { seed: hexToBytes(browserKeys(k).managerSeed) }))
+      : bytesToHex(await manager.call<Uint8Array>('openFlatWords', { seed: seed! }))
     const key: Key = { profile: LEAN160_ID, material, scope: safe, start: 0n, height: 0, rights: TEAM_RIGHTS }
     const grant = bytesToHex(await proof(false, WORDS_ROW, key, EMPTY_HEAD))
-    return { key, stamp: bootstrap.grantStamp(WORDS_ROW, EMPTY_HEAD, key), grant, possession: bytesToHex(await proof(true, WORDS_ROW, key, EMPTY_HEAD)) }
+    return { key, stamp: root.grantStamp(WORDS_ROW, EMPTY_HEAD, key), grant, possession: bytesToHex(await proof(true, WORDS_ROW, key, EMPTY_HEAD)) }
   }
   // A refusal whose Retry-After hasn't passed refuses again before any key signs.
   if (relayer && local.testnet) heldRefusal('/flat/setup', true, chain)
@@ -1299,22 +1342,22 @@ async function readTeam(local: Local, k: Saved, safe: Address) {
   const { owner, safe: own } = await addresses(local, k.manager)
   if (safe === own) throw new Error('This is the wallet’s own Safe.')
   const blockNumber = await local.client.getBlockNumber()
-  const [{ member, plan }, read] = await Promise.all([
+  const [{ member, plan, root }, read] = await Promise.all([
     readMember(local, owner, k.manager, blockNumber), readTeamSafe(local, safe, owner, blockNumber),
   ])
   const state: TeamAccount = { owner, safe, ...read }
   const team = k.teams?.find(t => t.chain === local.chain && t.safe === safe && !t.retired)
-  if (!team) return { blockNumber, member, state }
+  if (!team) return { blockNumber, member, root, state }
   const [row, allowed] = await Promise.all([
     local.client.readContract({ ...member, functionName: 'rowAt', args: [BigInt(team.row)] }),
     local.client.readContract({ ...member, functionName: 'active', args: [team.key ? profileOf(team.key) : profile] }),
   ])
   const { key } = row
   if (!allowed || row.stamp !== team.registration || !team.key || key.profile !== profileOf(team.key) || key.material !== team.key.publicKey ||
-      key.scope !== safe || key.rights !== TEAM_RIGHTS || key.height !== 0) return { blockNumber, member, state, team, row }
+      key.scope !== safe || key.rights !== TEAM_RIGHTS || key.height !== 0) return { blockNumber, member, root, state, team, row }
   state.registration = team.registration
   state.row = BigInt(team.row)
-  return { blockNumber, member, state, team, row, ctx: context(local.chain, owner, plan, BigInt(team.row), row.stamp) }
+  return { blockNumber, member, root, state, team, row, ctx: context(local.chain, owner, plan, BigInt(team.row), row.stamp) }
 }
 
 /** A Safe with this wallet's signer among its owners, read on chain: its owners and what each is,
@@ -1341,29 +1384,26 @@ export function grantTeamKey(env: Env, manager: Core, local: Local, safe: Addres
     const { client, chain, relayer } = local
     if (relayer !== flatRelayUrl()) throw new Error('The configured relayer changed.')
     let k = browserKeys(await stored(db))
-    const { state, member, team, row: live, blockNumber } = await readTeam(local, k, getAddress(safe))
+    const { state, member, root, team, row: live, blockNumber } = await readTeam(local, k, getAddress(safe))
     if (state.registration) return state
     if (team && (!team.key || live?.stamp !== zeroHash)) throw new Error('The row of this Safe’s payment key changed.')
     const teams = k.teams ?? []
     const row = team ? BigInt(team.row) : TEAM_ROW + BigInt(teams.length)
     if (!team && (await client.readContract({ ...member, functionName: 'rowAt', args: [row] })).stamp !== zeroHash)
       throw new Error('The next payment key row is in use.')
-    await manager.call('openFlatManager', {
-      seed: hexToBytes(k.managerSeed), derivation: k.managerDerivation, expected: hexToBytes(k.manager),
-    })
+    await openManager(db, manager, k, root)
     step('Creating and encrypting a payment key for this Safe')
     // Of the type of the wallet's own payment key, which its setup allowed in the member.
     const key = team?.key ?? await newDevice(core, k.type)
     const { owner } = state
-    const bootstrap = flatBootstrap(chain, owner, profile, k.manager)
     const head = await client.readContract({ ...member, functionName: 'head', args: [1n] })
     const next = { profile: profileOf(key), material: key.publicKey, scope: state.safe, start: 0n, height: 0, rights: TEAM_RIGHTS }
-    const entry: Team = { chain, safe: state.safe, row: String(row), registration: bootstrap.grantStamp(row, head, next), key }
+    const entry: Team = { chain, safe: state.safe, row: String(row), registration: root.grantStamp(row, head, next), key }
     k = { ...k, teams: team ? teams.map(t => t === team ? entry : t) : [...teams, entry] }
     assertUnlocked(db)
     await writeStrict(db, 'settings', [{ key: SETTING, value: k }])
     const deadline = await flatDeadline(client, blockNumber)
-    const ctx = context(chain, owner, bootstrap.plan, 0n, bootstrap.stamp)
+    const ctx = context(chain, owner, root.plan, 0n, root.stamp)
     const body = editBody(row, head, next, deadline)
     const proof = async (possession: boolean) => {
       const intent = { ctx, body, op: possession ? 2 : 1 }
@@ -1371,7 +1411,7 @@ export function grantTeamKey(env: Env, manager: Core, local: Local, safe: Addres
       const onchain = await client.readContract({ ...member, functionName: 'editDigest', args: [0n, row, next, possession, deadline] })
       if (onchain !== bytesToHex(digest)) throw new Error('The flat owner disagrees with the grant digest.')
       return bytesToHex(await recordStatelessThen(
-        db, core, possession ? { kind: 'flat', signer: 'device', publicKey: key.publicKey, type: key.type } : { kind: 'flat', signer: 'member', publicKey: k.manager },
+        db, core, possession ? { kind: 'flat', signer: 'device', publicKey: key.publicKey, type: key.type } : { kind: 'flat', signer: 'member', publicKey: root.manager },
         digest, { kind: possession ? 'flat-possession' : 'flat-grant', chain, detail: state.safe },
         records => possession ? possess(core, key, intent, records) : manager.call<Uint8Array>('flatSignGrant', { ...intent, records }),
       ))

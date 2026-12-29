@@ -1,0 +1,390 @@
+// A change of the recovery words. Their two keys are replaced in one transaction on each network: the
+// manager's (row 0), and the words' own payment key (WORDS_ROW), which the new manager grants, as the
+// old words would still pay without that. The wallet's address, its devices and its guardian stay.
+//
+// Every network counts on its own. Where the wallet has no signer yet, the first words could still
+// make it at this address, so the change makes it there, with the new words. One signing covers every
+// network: the signed requests are sealed here until their deadline, so that a closed browser goes on
+// without any words. After it, both sets are typed again for the networks that are left. A network
+// counts as done only once its chain shows both new keys, whatever a relayer answers.
+import { type Address, type Hex, bytesToHex, encodeFunctionData, zeroAddress, zeroHash } from 'viem'
+import manifest from '../../../contracts/flat-owner.json'
+import { isMemberCode, short } from './chain'
+import { get, remove, writeStrict } from './db'
+import { SAFE } from './derivation'
+import { FLAT_DEPLOYER } from './flat-address'
+import { EMPTY_HEAD, type Key, flatBootstrap } from './flat-bootstrap'
+import { FLAT_DEADLINE_WINDOW, blockTime } from './flat-deadline'
+import { LEAN160_ID } from './flat-lean160'
+import { FLAT_TESTNETS, flatNetworkName, flatTestnets } from './flat-networks'
+import {
+  type Env, FLAT_VAULT_LOCK, type Local, NotShownError, OWNER_ABI, type Root, TEAM_RIGHTS, WORDS_ROW, addresses, connectFlat, context,
+  editBody, forgetWords, readMember, savedKeys, sendFlatBatch, stored, whenShown,
+} from './flat-owner'
+import { flatRelayUrl, wordsFlat } from './flat-relay'
+import { type Core, Refused, recordStatelessThen } from './keylog'
+import { type Sealed, openRecord } from './sealed'
+import { askPhone } from './signer-exchange'
+import { signerRequest } from './signer-request'
+import { typedSeed } from './words-ask'
+
+const F = manifest.profiles.leanSphincsF.id as Hex
+export const WORDS_SETTING = 'flat-words.v1'
+/** Held while signed requests are sent, so that two windows don't send the same ones. */
+const SENDING = 'winterlock-words'
+
+type Head = typeof EMPTY_HEAD
+
+/** A network against the change: no signer there yet, neither of the new keys, only the new manager
+ * (someone sent its half alone, or the second one failed), or both. */
+export type WordsState = 'absent' | 'old' | 'half' | 'new'
+
+/** One network's wallet, all read at one block. */
+interface Place {
+  local: Local
+  owner: Address
+  safe: Address
+  there: boolean
+  /** who manages it now; where it isn't there yet, who will from its creation */
+  root: Root
+  head: Head
+  wordsHead: Head
+  /** the words' own payment key there */
+  payment: Hex
+  /** its type still counts there: a manager can end it, and then no words pay */
+  pays: boolean
+  /** how often its words were changed */
+  changes: bigint
+}
+
+export interface WordsNetwork {
+  chain: number
+  /** missing where it couldn't be read: `error` says why */
+  state?: WordsState
+  error?: string
+  /** signed requests for it wait here, so it goes on without any words */
+  ready?: boolean
+  /** Only the wallet's first words can sign for it: its signer isn't there yet, or never changed. */
+  first?: boolean
+}
+
+export interface WordsRead {
+  /** the wallet's first manager, from which its address follows */
+  genesis: Hex
+  safe: Address
+  holder?: 'phone'
+  networks: WordsNetwork[]
+  places: Place[]
+  /** the new keys of a change that isn't finished; `payment` where this browser started it */
+  to?: Hex
+  payment?: Hex
+}
+
+/** The signed requests of one network. */
+interface Part {
+  chain: number
+  /** the manager that signed, and the heads both keys are written on */
+  from: Hex
+  head: Hex
+  wordsHead: Hex
+  deadline: string
+  /** missing where the new manager was there already */
+  change?: { grant: Hex; possession: Hex }
+  words: { grant: Hex; possession: Hex }
+}
+interface Journal {
+  genesis: Hex
+  to: Hex
+  payment: Hex
+  parts: Part[]
+  /** the networks not known to have both new keys */
+  left: number[]
+}
+
+export const WORDS_CHANGE_REFUSED = {
+  setup: 'Confirm the wallet setup first.',
+  old: 'These words don’t manage your wallet on any network that is left. Type the words you are replacing.',
+  same: 'These are the words you are replacing.',
+  other: 'These aren’t the new words that your wallet uses on its other networks.',
+  phone: 'Your phone approved other new words than on your other networks. Nothing was sent for this network.',
+  nothing: 'No network is left to change.',
+}
+
+async function journal(db: IDBDatabase): Promise<Journal | undefined> {
+  const raw = await get<{ key: string; sealed?: Sealed; value?: Journal }>(db, 'settings', WORDS_SETTING)
+  return raw && (await openRecord(db, 'settings', raw)).value
+}
+const save = (db: IDBDatabase, value: Journal) => writeStrict(db, 'settings', [{ key: WORDS_SETTING, value }])
+
+/** The networks a change isn't finished on, as this browser last saw them; none is asked. */
+export const unfinishedWords = async (db: IDBDatabase) => (await journal(db))?.left
+
+/** A network of the wallet, connected or not. */
+export type Connected = { chain: number; local: Local } | { chain: number; error: string }
+
+/** Every network of this build. */
+export async function connectAll(db: IDBDatabase): Promise<Connected[]> {
+  const chains = flatTestnets() ? [...FLAT_TESTNETS] : [(await stored(db)).chain]
+  return Promise.all(chains.map(chain => connectFlat(flatTestnets() ? chain : undefined)
+    .then(local => ({ chain, local }), (e: unknown) => ({ chain, error: short(e) }))))
+}
+
+const managerKey = (material: Hex): Key => ({ profile: F, material, scope: zeroAddress, start: 0n, height: 0, rights: 3 })
+const wordsKey = (material: Hex, safe: Address): Key => ({ profile: LEAN160_ID, material, scope: safe, start: 0n, height: 0, rights: TEAM_RIGHTS })
+
+/** `known`: this browser has seen the wallet there, so an endpoint that shows nothing trails. */
+async function placeOf(local: Local, genesis: Hex, known: boolean): Promise<Place> {
+  const { client, chain } = local
+  const { owner, safe } = await addresses(local, genesis)
+  return whenShown(local, async () => {
+    const blockNumber = await client.getBlockNumber()
+    if (!isMemberCode(await client.getCode({ address: owner, blockNumber }) ?? '0x')) {
+      if (known) throw new NotShownError(chain)
+      const { head, plan, stamp, grantStamp } = flatBootstrap(chain, owner, F, genesis)
+      return { local, owner, safe, there: false, root: { manager: genesis, plan, stamp, grantStamp }, head, wordsHead: EMPTY_HEAD, payment: zeroHash, pays: true, changes: 0n }
+    }
+    const at = { address: owner, abi: OWNER_ABI, blockNumber } as const
+    const [{ root }, head, wordsHead, row, pays] = await Promise.all([
+      readMember(local, owner, genesis, blockNumber),
+      client.readContract({ ...at, functionName: 'head', args: [0n] }),
+      client.readContract({ ...at, functionName: 'head', args: [WORDS_ROW >> 64n] }),
+      client.readContract({ ...at, functionName: 'rowAt', args: [WORDS_ROW] }),
+      client.readContract({ ...at, functionName: 'active', args: [LEAN160_ID] }),
+    ])
+    return { local, owner, safe, there: true, root, head, wordsHead, payment: row.key.material, pays, changes: head.writes - 1n }
+  })
+}
+
+const stateOf = (p: Place, to?: Hex, payment?: Hex): WordsState =>
+  !p.there ? 'absent' : p.root.manager !== to ? 'old' : payment !== undefined && p.pays && p.payment !== payment ? 'half' : 'new'
+
+/** A deadline with less than this left isn't tried any more. */
+const LEFT = 60n
+/** Whether the signed requests of `part` still count on the network as it is now. */
+const usable = (part: Part, p: Place, state: WordsState, time: bigint) =>
+  BigInt(part.deadline) >= time + LEFT && part.wordsHead === p.wordsHead.digest &&
+  (state === 'half' || (!!part.change && part.from === p.root.manager && part.head === p.head.digest))
+
+/** Every network as it is, against the unfinished change if there is one: this browser's own, or one
+ * that shows because the networks have different words. `fresh`: for other new words than that one's. */
+export async function readWords(env: Env, networks: Connected[], fresh = false): Promise<WordsRead> {
+  const k = await stored(env.db)
+  if (k.enrolling) throw new Refused(WORDS_CHANGE_REFUSED.setup)
+  const j = await journal(env.db)
+  const read = await Promise.all(networks.map(async n => {
+    if ('error' in n) return n
+    try {
+      const place = await placeOf(n.local, k.manager, n.chain === k.chain)
+      return { chain: n.chain, place, time: await blockTime(n.local.client) }
+    } catch (e) {
+      return { chain: n.chain, error: short(e) }
+    }
+  }))
+  const places = read.flatMap(r => 'place' in r ? [r.place] : [])
+  if (!places.length) throw new Error((read[0] as { error: string }).error)
+  const latest = places.reduce((a, b) => b.changes > a.changes ? b : a)
+  const differ = latest.changes > 0n && places.some(p => !p.there || p.root.manager !== latest.root.manager)
+  const { to, payment } = fresh ? {} as Partial<Journal> : j ?? { to: differ ? latest.root.manager : undefined, payment: undefined }
+  return {
+    genesis: k.manager, safe: places[0].safe, ...(k.holder ? { holder: k.holder } : {}), places, to, payment,
+    networks: read.map(r => {
+      if (!('place' in r)) return r
+      const state = stateOf(r.place, to, payment)
+      const part = fresh ? undefined : j?.parts.find(p => p.chain === r.chain)
+      return { chain: r.chain, state, first: r.place.changes === 0n, ...(state !== 'new' && part && usable(part, r.place, state, r.time) ? { ready: true } : {}) }
+    }),
+  }
+}
+
+/** Whether the old words are needed too: not where only the new ones' own key is missing. */
+export const needsOld = (read: WordsRead) => read.networks.some(n => n.state === 'old' || n.state === 'absent')
+
+const managerOf = async (manager: Core, seed: Uint8Array) => bytesToHex(await manager.call<Uint8Array>('openFlatManager', { seed, derivation: SAFE }))
+
+/** The seed of the words to replace, which must manage the wallet on a network that is left. */
+export async function takeOldWords(manager: Core, read: WordsRead, text: string): Promise<Uint8Array> {
+  const seed = await typedSeed(manager, text)
+  const from = await managerOf(manager, seed)
+  if (from === read.to || !read.places.some(p => p.root.manager === from)) throw new Refused(WORDS_CHANGE_REFUSED.old)
+  return seed
+}
+
+/** The seed of the new words, typed again for a change that isn't finished. */
+export async function takeNewWords(manager: Core, read: WordsRead, text: string): Promise<Uint8Array> {
+  const seed = await typedSeed(manager, text)
+  if (await managerOf(manager, seed) !== read.to) throw new Refused(WORDS_CHANGE_REFUSED.other)
+  return seed
+}
+
+/** 24 new words. Nothing holds them but who asked. */
+export async function makeWords(manager: Core): Promise<{ seed: Uint8Array; words: string[] }> {
+  const seed = crypto.getRandomValues(new Uint8Array(32))
+  return { seed, words: await manager.call<string[]>('managerWords', { seed }) }
+}
+
+/** The networks that `old`'s keys and the new ones can sign for. */
+const covered = (read: WordsRead, from: Hex | undefined, to: Hex, payment: Hex) => read.places.flatMap(place => {
+  const state = stateOf(place, to, payment)
+  return state === 'half' || (state !== 'new' && place.root.manager === from) ? [{ place, state }] : []
+})
+
+/** Signs the change of every network the words reach, and seals the requests. Nothing is sent. */
+export async function signWords(env: Env, manager: Core, read: WordsRead, { old, next }: { old?: Uint8Array; next: Uint8Array }, step: (label: string) => void) {
+  return navigator.locks.request(FLAT_VAULT_LOCK, { mode: 'exclusive' }, async () => {
+    const { db, core } = env
+    step('Reading your new words')
+    const to = await managerOf(manager, next)
+    const payment = bytesToHex(await manager.call<Uint8Array>('openFlatWords', { seed: next }))
+    const from = old && await managerOf(manager, old)
+    if (from === to) throw new Refused(WORDS_CHANGE_REFUSED.same)
+    const jobs = await Promise.all(covered(read, from, to, payment).map(async ({ place, state }) => {
+      const { local, owner, safe, root, head, wordsHead } = place
+      const deadline = await blockTime(local.client) + FLAT_DEADLINE_WINDOW
+      const change = { ctx: context(local.chain, owner, root.plan, 0n, root.stamp), body: editBody(0n, head, managerKey(to), deadline) }
+      const stamp = state === 'half' ? root.stamp : root.grantStamp(0n, head, managerKey(to))
+      const words = { ctx: context(local.chain, owner, root.plan, 0n, stamp), body: editBody(WORDS_ROW, wordsHead, wordsKey(payment, safe), deadline) }
+      return { place, state, deadline, change, words, proofs: { change: { grant: '0x', possession: '0x' }, words: { grant: '0x', possession: '0x' } } as Record<'change' | 'words', { grant: Hex; possession: Hex }> }
+    }))
+    if (!jobs.length) throw new Refused(WORDS_CHANGE_REFUSED.nothing)
+    /** One proof by the key that is open, for every network that needs it. */
+    const each = async (what: 'change' | 'words', proof: 'grant' | 'possession', publicKey: Hex, method: string, type?: 'leanSphincs160') => {
+      for (const job of jobs) {
+        if (what === 'change' && job.state === 'half') continue
+        const { local: { chain }, safe } = job.place
+        step(`Signing for ${flatNetworkName(chain)}`)
+        const intent = { ...job[what], op: proof === 'grant' ? 1 : 2 }
+        const digest = await core.call<Uint8Array>('flatOperationDigest', intent)
+        job.proofs[what][proof] = bytesToHex(await recordStatelessThen(
+          db, core, { kind: 'flat', signer: 'member', publicKey, type }, digest, { kind: `flat-${proof}`, chain, detail: safe },
+          records => manager.call<Uint8Array>(method, { ...intent, records })))
+      }
+    }
+    if (old && from) {
+      await managerOf(manager, old)
+      await each('change', 'grant', from, 'flatSignGrant')
+    }
+    await managerOf(manager, next)
+    await each('change', 'possession', to, 'flatManagerPossession')
+    await each('words', 'grant', to, 'flatSignGrant')
+    await manager.call('openFlatWords', { seed: next })
+    await each('words', 'possession', payment, 'flatWordsPossession', 'leanSphincs160')
+    await manager.call('forget')
+    await keep(db, read, to, payment, jobs.map(({ place, state, deadline, proofs }) => ({
+      chain: place.local.chain, from: place.root.manager, head: place.head.digest, wordsHead: place.wordsHead.digest, deadline: String(deadline),
+      ...(state === 'half' ? {} : { change: proofs.change }), words: proofs.words,
+    })))
+  })
+}
+
+/** Asks the phone to approve the change on `chain`, and seals its answer. It makes and shows the new
+ * words for the first network, and signs for the same ones on the next. */
+export async function askPhoneWords(env: Env, read: WordsRead, chain: number): Promise<WordsRead> {
+  const place = read.places.find(p => p.local.chain === chain)
+  if (!place) throw new Refused(WORDS_CHANGE_REFUSED.nothing)
+  const { local, safe, root, head, wordsHead } = place
+  const state = stateOf(place, read.to, read.payment)
+  if (state === 'new') return read
+  const deadline = await blockTime(local.client) + FLAT_DEADLINE_WINDOW
+  const common = { chain, genesis: read.genesis, plan: root.plan, stamp: root.stamp, signer: { profile: 'leanSphincsF', material: root.manager }, deadline } as const
+  const reply = await askPhone(env, signerRequest(state === 'half'
+    ? { ...common, kind: 'grant', holder: 'words', profile: 'leanSphincs160', material: zeroHash, row: WORDS_ROW, head: wordsHead, retire: false, scope: safe, rights: TEAM_RIGHTS }
+    : { ...common, kind: 'rotate', head, profile: 'leanSphincsF', words: wordsHead, safe }))
+  const proofs = reply.proofs.map(p => p.proof)
+  const [to, payment] = [state === 'half' ? root.manager : reply.material!, reply.words!]
+  if ((read.to ?? to) !== to || (read.payment ?? payment) !== payment) throw new Refused(WORDS_CHANGE_REFUSED.phone)
+  const [change, words] = state === 'half' ? [undefined, proofs] : [proofs.slice(0, 2), proofs.slice(2)]
+  await navigator.locks.request(FLAT_VAULT_LOCK, { mode: 'exclusive' }, () => keep(env.db, read, to, payment, [{
+    chain, from: root.manager, head: head.digest, wordsHead: wordsHead.digest, deadline: String(deadline),
+    ...(change ? { change: { grant: change[0], possession: change[1] } } : {}), words: { grant: words[0], possession: words[1] },
+  }]))
+  return { ...read, to, payment }
+}
+
+/** Seals new signed requests, beside those of the same change that are still here. */
+async function keep(db: IDBDatabase, read: WordsRead, to: Hex, payment: Hex, parts: Part[]) {
+  const j = await journal(db)
+  const others = j?.to === to ? j.parts.filter(p => !parts.some(q => q.chain === p.chain)) : []
+  const done = read.places.filter(p => stateOf(p, to, payment) === 'new').map(p => p.local.chain)
+  await save(db, { genesis: read.genesis, to, payment, parts: [...others, ...parts], left: read.networks.map(n => n.chain).filter(c => !done.includes(c)) })
+}
+
+/** Sends what is signed, one network after another. One that fails doesn't stop the next, and stays
+ * in the list with why. `seen` gets each network as it turns out. */
+export async function sendWords(env: Env, networks: Connected[], step: (label: string) => void, seen: (n: WordsNetwork) => void = () => {}): Promise<WordsNetwork[]> {
+  return navigator.locks.request(SENDING, { mode: 'exclusive' }, async () => {
+    const out: WordsNetwork[] = []
+    for (const n of networks) {
+      const j = await journal(env.db)
+      if (!j) break
+      let result: WordsNetwork
+      try {
+        if ('error' in n) throw new Error(n.error)
+        step(`Changing your words on ${flatNetworkName(n.chain)}`)
+        result = { chain: n.chain, state: await deliver(n.local, j) }
+        await settle(env.db, j, result)
+      } catch (e) {
+        result = { chain: n.chain, error: short(e) }
+      }
+      out.push(result)
+      seen(result)
+    }
+    return out
+  })
+}
+
+/** The missing keys of the change on one network, and how it stands after that. */
+async function deliver(local: Local, j: Journal): Promise<WordsState> {
+  const { chain } = local
+  const part = j.parts.find(p => p.chain === chain)
+  const url = flatRelayUrl()
+  for (let tries = 1; ; tries++) {
+    const place = await placeOf(local, j.genesis, false)
+    const state = stateOf(place, j.to, j.payment)
+    if (state === 'new' || !part || !usable(part, place, state, await blockTime(local.client))) return state
+    const { owner, safe } = place
+    try {
+      if (url) await wordsFlat(url, {
+        chainId: chain, owner, safe, manager: j.genesis, next: j.to, deadline: part.deadline, ...part.change, words: { device: j.payment, ...part.words },
+      })
+      else await direct(place, state, j, part)
+    } catch (e) {
+      // Whoever sees the first half can send it alone, and the batch then has nothing to replace.
+      // Only the second one is sent after that.
+      if (url || tries > 1 || stateOf(await placeOf(local, j.genesis, false), j.to, j.payment) === state) throw e
+      continue
+    }
+    return whenShown(local, async () => {
+      const now = stateOf(await placeOf(local, j.genesis, true), j.to, j.payment)
+      if (now !== 'new') throw new NotShownError(chain)
+      return now
+    })
+  }
+}
+
+/** Without a relayer: the creation where the wallet isn't there, and the keys that are missing. */
+async function direct({ local, owner, safe, there, pays }: Place, state: WordsState, j: Journal, part: Part) {
+  const edit = (row: bigint, key: Key, { grant, possession }: { grant: Hex; possession: Hex }) => ({ to: owner, value: 0n, data: encodeFunctionData({
+    abi: OWNER_ABI, functionName: 'edit', args: [0n, row, key, { deadline: BigInt(part.deadline), proof: grant }, possession, 0n],
+  }) })
+  const { data } = await addresses(local, j.genesis)
+  await sendFlatBatch(local, [
+    ...(there ? [] : [{ to: FLAT_DEPLOYER, value: 0n, data }]),
+    ...(state === 'half' ? [] : [edit(0n, managerKey(j.to), part.change!)]),
+    ...(pays ? [edit(WORDS_ROW, wordsKey(j.payment, safe), part.words)] : []),
+  ])
+}
+
+/** What one network's end means here: this browser forgets the old words once the wallet it opens has
+ * new ones, and the change once no network is left. */
+async function settle(db: IDBDatabase, j: Journal, { chain, state }: WordsNetwork) {
+  if (state !== 'new') return
+  await navigator.locks.request(FLAT_VAULT_LOCK, { mode: 'exclusive' }, async () => {
+    const k = await savedKeys(db)
+    if (k?.chain === chain && k.manager !== j.to) await forgetWords(db)
+    const now = await journal(db)
+    if (now?.to !== j.to) return
+    const left = now.left.filter(c => c !== chain)
+    if (left.length) await save(db, { ...now, left, parts: now.parts.filter(p => p.chain !== chain) })
+    else await remove(db, 'settings', WORDS_SETTING)
+  })
+}

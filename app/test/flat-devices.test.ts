@@ -147,7 +147,7 @@ describe('a local chain', () => {
     const root = flatBootstrap(local.chain, owner, F, keys.manager)
     const ctx = context(local.chain, owner, root.plan, 0n, root.stamp)
     const member = { address: owner, abi: OWNER_ABI } as const
-    await manager.call('openFlatManager', { seed: hexToBytes(keys.managerSeed), derivation: keys.managerDerivation, expected: hexToBytes(keys.manager) })
+    await manager.call('openFlatManager', { seed: hexToBytes(keys.managerSeed!), derivation: keys.managerDerivation, expected: hexToBytes(keys.manager) })
     const blank = { profile: zeroHash, material: zeroHash, scope: zeroAddress, start: 0n, height: 0, rights: 0 }
     /** One edit by the manager: `made`'s key in the row, or none, which clears it. */
     const edit = async (row: bigint, made?: { entropy: Uint8Array; publicKey: Uint8Array; material: Uint8Array; keptNodes: Uint8Array }, scope = safe, rights = 24) => {

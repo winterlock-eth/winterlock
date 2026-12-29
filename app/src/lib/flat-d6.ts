@@ -58,6 +58,7 @@ export function enrollFlatTree(env: Env, manager: Core, local: Local, reviewed: 
     if (retired || current.stamp !== zeroHash || head.writes !== 1n)
       throw new Error('D6 is retired or the device group has changed. Do not restore a tree.')
     const root = flatBootstrap(chain, owner, manifest.profiles.leanSphincsF.id as Hex, keys.manager)
+    if (!keys.managerSeed) throw new Error('One-time keys are set up with the wallet’s first words only.')
     const issuerCtx = context(chain, owner, root.plan, 0n, root.stamp)
     const start = Number(nonce)
     step('Preparing a fresh local tree for two Safe nonces')

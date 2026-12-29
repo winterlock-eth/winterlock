@@ -168,7 +168,7 @@ describe('a local chain', () => {
     const keys = browserKeys(await stored(db))
     const root = flatBootstrap(chain, owner, manifest.profiles.leanSphincsF.id as Hex, keys.manager)
     const ctx = context(chain, owner, root.plan, 0n, root.stamp)
-    await manager.call('openFlatManager', { seed: hexToBytes(keys.managerSeed), derivation: keys.managerDerivation, expected: hexToBytes(keys.manager) })
+    await manager.call('openFlatManager', { seed: hexToBytes(keys.managerSeed!), derivation: keys.managerDerivation, expected: hexToBytes(keys.manager) })
 
     // The wallet needs the profile's contracts for the key of its words, whatever its payment key's type.
     const [{ address }] = LEAN160_PINS
