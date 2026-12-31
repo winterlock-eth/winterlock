@@ -70,6 +70,8 @@ jobs:
         run: node --test extension/stores.test.mjs
       - name: The Wallet page's install button for each browser
         run: node --test wallet/cta.test.mjs
+      - name: The canary page shows what the canary's API says
+        run: node --test canary/canary.test.mjs
 
   contracts:
     needs: changes
