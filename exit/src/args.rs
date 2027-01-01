@@ -14,10 +14,12 @@ pub const USAGE: &str = "\
 winterlock-exit: recovery words in, a signed Safe transaction out.
 For the test networks only (Sepolia, Arbitrum Sepolia, Base Sepolia). Unaudited.
 
-The recovery words are read from standard input, one line of 12 or 24 words.
+The recovery words are read from standard input: 12 or 24 words.
 They are never an argument. The tool prints a transaction: its `to` and `data`.
 You send it from any account, with any wallet or tool that can send a
 transaction with data. The tool itself sends nothing.
+
+Before it signs, an action shows its plan and asks. Type yes to sign.
 
 Commands without a network:
   addresses                 Words in. Prints the member's address, its own Safe
@@ -28,7 +30,8 @@ Reading a network (no words):
                             Writes the state that an action needs to FILE.
 
 Actions (words in, each with --rpc URL or --state FILE):
-  add-owner --owner 0x..    The Safe adds an owner. The threshold stays.
+  add-owner --owner 0x..    The Safe adds an owner, and sets the threshold to
+                            the number that the tool read.
   remove-owner --owner 0x.. The Safe removes an owner.
   swap-owner --new-owner 0x..
                             The Safe replaces the Winterlock member by an owner.
@@ -40,11 +43,18 @@ Actions (words in, each with --rpc URL or --state FILE):
                             shared Safe that --safe names.
 
 Options of the actions:
-  --rpc URL                 Read the network now, and test the transaction.
-  --state FILE              Use the state that `read` wrote. No network.
+  --rpc URL                 Read the network now, and test the transaction
+                            there once it is signed: the endpoint sees it then.
+                            https, or http to this computer.
+  --state FILE              Use the state that `read` wrote. No network, and
+                            nobody sees the signed transaction.
   --safe 0x..               The Safe to act on. Without it: the wallet's own.
   --member 0x..             The member to sign through. Needed when the words
                             are not the wallet's first words.
+  --threshold N             How many owners must approve now, as you know it.
+                            The tool stops if it reads another number.
+  --yes                     Sign without asking. Needed where there is no
+                            terminal to ask on.
   --out FILE                Also write {chainId, to, value, data} to FILE.
   --from 0x..               The account that will send (for the test).
   --records DIR             Where the count of each key's signatures is kept.
@@ -57,7 +67,9 @@ For a Safe that needs more than one approval:
   --with 0xMEMBER:0xPART    Another member's part. May be repeated.
   --with-signature 0xOWNER:0xSIGNATURE
                             An owner's ECDSA signature (65 bytes) of the SafeTx
-                            hash. May be repeated.
+                            hash. Its last byte is 1b or 1c. For a signature
+                            made as a signed message, add 4 to it: 1f or 20.
+                            May be repeated.
 
   help, version
 ";
@@ -99,6 +111,10 @@ pub struct Action {
     pub own_safe: Option<Address>,
     pub sender: Option<Address>,
     pub from: Option<Address>,
+    /// The Safe's threshold as the user states it: the number read must be the same.
+    pub threshold: Option<u64>,
+    /// Sign without asking.
+    pub yes: bool,
     pub export: bool,
     pub with: Vec<(Address, Vec<u8>)>,
     pub with_signature: Vec<(Address, [u8; 65])>,
@@ -113,7 +129,7 @@ struct Options {
 }
 
 /// Every option, and whether a value follows it.
-const OPTIONS: [(&str, bool); 18] = [
+const OPTIONS: [(&str, bool); 20] = [
     ("--rpc", true),
     ("--state", true),
     ("--safe", true),
@@ -130,8 +146,10 @@ const OPTIONS: [(&str, bool); 18] = [
     ("--with-signature", true),
     ("--out", true),
     ("--records", true),
+    ("--threshold", true),
     ("--export", false),
     ("--replace", false),
+    ("--yes", false),
 ];
 
 const NO_WORDS: &str = "Recovery words are never given as arguments: the tool reads them from standard input.";
@@ -253,8 +271,8 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
 }
 
 fn action(options: &Options) -> Result<Action, String> {
-    const COMMON: [&str; 7] = ["--rpc", "--state", "--safe", "--member", "--own-safe", "--from", "--out"];
-    const SHARED: [&str; 5] = ["--records", "--sender", "--export", "--with", "--with-signature"];
+    const COMMON: [&str; 8] = ["--rpc", "--state", "--safe", "--member", "--own-safe", "--from", "--out", "--yes"];
+    const SHARED: [&str; 6] = ["--records", "--sender", "--export", "--with", "--with-signature", "--threshold"];
     let mut allowed = COMMON.to_vec();
     allowed.push("--records");
     let task = match options.command {
@@ -318,6 +336,16 @@ fn action(options: &Options) -> Result<Action, String> {
         }
         with_signature.push((owner, signature));
     }
+    let threshold = match options.get("--threshold") {
+        Some(value) => Some(
+            Some(value)
+                .filter(|v| !v.is_empty() && v.len() <= 9 && v.bytes().all(|b| b.is_ascii_digit()))
+                .and_then(|v| v.parse::<u64>().ok())
+                .filter(|n| *n > 0)
+                .ok_or("--threshold takes the number of owners that must approve a transaction of the Safe now: a whole number from 1.")?,
+        ),
+        None => None,
+    };
     let export = options.has("--export");
     if export && (sender.is_some() || !with.is_empty() || !with_signature.is_empty()) {
         return Err("--export prints only this member's part. It goes without --sender, --with and --with-signature.".into());
@@ -333,6 +361,8 @@ fn action(options: &Options) -> Result<Action, String> {
         own_safe: options.address("--own-safe")?,
         sender,
         from,
+        threshold,
+        yes: options.has("--yes"),
         export,
         with,
         with_signature,
@@ -409,6 +439,7 @@ mod tests {
         assert_eq!(add.task, Task::Safe(What::AddOwner { owner: h20("00000000000000000000000000000000000000a1") }));
         assert_eq!(add.source, Source::Rpc("http://x".into()));
         assert_eq!((add.safe, add.member, add.sender, add.from, add.export, add.out), (None, None, None, None, false, None));
+        assert_eq!((add.threshold, add.yes), (None, false));
         assert_eq!(add.records, PathBuf::from("winterlock-exit-records"));
         let remove = act(&format!("remove-owner --owner {B} --state s.json --safe {A} --records /tmp/r --out tx.json"));
         assert_eq!(remove.task, Task::Safe(What::RemoveOwner { owner: h20("00000000000000000000000000000000000000b2") }));
@@ -506,6 +537,22 @@ mod tests {
         assert!(refused(&format!("pay --to {A} --value 1 --state s --from {B}")).contains("nothing is tested"));
         assert!(refused(&format!("pay --to {A} --value 1 --rpc http://x --from {B} --sender {A}")).contains("can't name another account"));
         assert!(parsed(&format!("pay --to {A} --value 1 --rpc http://x --from {B} --sender {B}")).is_ok());
+    }
+
+    /// The threshold as the user knows it, and the answer to the question before signing.
+    #[test]
+    fn threshold_and_yes() {
+        let stated = act(&format!("add-owner --owner {A} --rpc http://x --threshold 2 --yes"));
+        assert_eq!((stated.threshold, stated.yes), (Some(2), true));
+        assert_eq!(act(&format!("pay --to {A} --value 1 --state s --threshold=1")).threshold, Some(1));
+        for bad in ["0", "-1", "two", "1.5", "", "0x2", "12345678901"] {
+            assert!(refused(&format!("remove-owner --owner {A} --rpc http://x --threshold={bad}")).contains("a whole number from 1"), "{bad}");
+        }
+        // a registration is no transaction of a Safe: it has no threshold
+        assert!(refused("register --rpc http://x --threshold 1").contains("takes no --threshold"));
+        assert!(act("register --rpc http://x --yes").yes);
+        assert!(refused("register --rpc http://x --yes=1").contains("takes no value"));
+        assert!(refused("addresses --yes").contains("takes no --yes"));
     }
 
     /// The wallet's own Safe is given only to a build for the local check.

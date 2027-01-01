@@ -85,7 +85,7 @@ mod tests {
         let seed: [u8; 32] = bytes(&fixture["keys"]["device"]["seed"]).try_into().unwrap();
         let pays = leansphincs160::Key::new(&seed, Profile::Standard, leansphincs160::DEFAULT_KEPT_LEVEL).unwrap();
         assert_eq!(pays.public_key()[..], bytes(&fixture["keys"]["device"]["pk"])[..]);
-        Keys { pays, ..Keys::from_line(ABANDON_12.as_bytes()).unwrap() }
+        Keys { pays, ..Keys::from_text(ABANDON_12.as_bytes()).unwrap() }
     }
 
     /// The approvals of the contracts' exit test (contracts/test/flat/LeanSphincs160Exit.t.sol):
@@ -132,7 +132,7 @@ mod tests {
 
     #[test]
     fn a_vote_is_recorded_before_it_is_signed() {
-        let keys = Keys::from_line(ABANDON_12.as_bytes()).unwrap();
+        let keys = Keys::from_text(ABANDON_12.as_bytes()).unwrap();
         let folder = Folder::new();
         let records = Records::new(folder.0.join("records"));
         let context = Context { chain: 11_155_111, owner: [0x11; 20], plan: [0x33; 32], row: 3 << 64, stamp: [0x44; 32] };
@@ -157,7 +157,7 @@ mod tests {
 
     #[test]
     fn a_registration_is_signed_by_both_keys() {
-        let keys = Keys::from_line(ABANDON_12.as_bytes()).unwrap();
+        let keys = Keys::from_text(ABANDON_12.as_bytes()).unwrap();
         let first = keys.manager.public_key();
         let words = Public { first, pays: keys.material() };
         let member = member_state(first, vec![]);

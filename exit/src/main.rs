@@ -4,6 +4,9 @@
 //! The tool sends nothing. It prints `to` and `data` of a transaction, which the user sends from
 //! any account. It reads a network only through a `curl` child process, and only with `--rpc`.
 //! The recovery words come on standard input and are never printed or written to a file.
+//!
+//! An action reads, plans, shows the plan and asks. Only then it signs. What is signed is printed
+//! before it is tested, so that no answer of an endpoint can end the run without it.
 
 mod abi;
 mod act;
@@ -22,20 +25,23 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use winterlock_core::hex::{checksum, encode0x};
 
 use abi::{Address, Word};
-use act::{Part, Public, What};
+use act::{After, Part, Public, What};
 use args::{Action, Command, Source, Task};
 use chain::Rpc;
 use keys::Keys;
 use records::Records;
-use state::{ReadError, State, network};
+use state::{ReadError, SafeState, State, network};
 
 /// How a run ends without a transaction to send.
 #[derive(Debug, PartialEq, Eq)]
 enum Failure {
     /// The command line is wrong: exit code 2.
     Usage(String),
-    /// Refused, with the reason: exit code 1. Nothing was printed to send.
+    /// Refused, with the reason: exit code 1. No signature left the tool: nothing was printed to
+    /// send, and nothing signed was sent to an endpoint.
     Refused(String),
+    /// A signature was made, but it could not be printed or written: exit code 5.
+    Undelivered(String),
 }
 
 impl From<String> for Failure {
@@ -57,14 +63,20 @@ enum Done {
     Ok,
     /// The transaction was printed, but the test on the network says it would fail: exit code 3.
     WouldFail,
+    /// The transaction was printed, but the test on the network could not be done: exit code 4.
+    Untested,
 }
 
 /// The endpoint at a URL.
 type Endpoint<'a> = dyn Fn(&str) -> Result<Box<dyn Rpc + 'a>, String> + 'a;
 
-/// What a run needs from outside: the words, the endpoints, the clock and where to print.
+/// What a run needs from outside: the words, the answer to the question before signing, the
+/// endpoints, the clock and where to print.
 struct Env<'a> {
     words: &'a mut dyn FnMut() -> Result<Vec<u8>, String>,
+    /// Asks the user whether to sign the plan that was just printed. An error where nobody can
+    /// be asked.
+    confirm: &'a mut dyn FnMut(&str) -> Result<bool, String>,
     endpoint: &'a Endpoint<'a>,
     /// This computer's clock, in Unix seconds.
     now: u64,
@@ -86,51 +98,56 @@ fn main() -> ExitCode {
     let (mut out, mut err) = (std::io::stdout(), std::io::stderr());
     let mut env = Env {
         words: &mut keys::read_words,
+        confirm: &mut keys::ask_to_sign,
         endpoint: &|url| Ok(Box::new(chain::Curl::new(url)?) as Box<dyn Rpc>),
         now: SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()),
         out: &mut out,
         err: &mut err,
     };
-    match run(&args, &mut env) {
-        Ok(Done::Ok) => ExitCode::SUCCESS,
-        Ok(Done::WouldFail) => ExitCode::from(3),
-        Err(Failure::Usage(why)) => {
-            eprintln!("{why}");
-            ExitCode::from(2)
-        }
-        Err(Failure::Refused(why)) => {
-            eprintln!("{why}");
-            ExitCode::FAILURE
-        }
-    }
+    let (code, why) = match run(&args, &mut env) {
+        Ok(Done::Ok) => return ExitCode::SUCCESS,
+        Ok(Done::WouldFail) => return ExitCode::from(3),
+        Ok(Done::Untested) => return ExitCode::from(4),
+        Err(Failure::Refused(why)) => (1, why),
+        Err(Failure::Usage(why)) => (2, why),
+        Err(Failure::Undelivered(why)) => (5, why),
+    };
+    eprintln!("{}", plain(&why));
+    ExitCode::from(code)
 }
 
 fn run(args: &[String], env: &mut Env) -> Result<Done, Failure> {
     match args::parse(args).map_err(Failure::Usage)? {
-        Command::Help => print(env.out, args::USAGE.trim_end()),
-        Command::Version => print(env.out, &format!("winterlock-exit {}", env!("CARGO_PKG_VERSION"))),
-        Command::Addresses => addresses(env),
-        Command::Read { rpc, safe, member, out } => read(env, &rpc, safe, member, &out),
+        Command::Help => print(env.out, args::USAGE.trim_end())?,
+        Command::Version => print(env.out, &format!("winterlock-exit {}", env!("CARGO_PKG_VERSION")))?,
+        Command::Addresses => addresses(env)?,
+        Command::Read { rpc, safe, member, out } => read(env, &rpc, safe, member, &out)?,
         Command::Act(action) => {
             let keys = read_keys(env)?;
-            match action.task.clone() {
+            return match action.task.clone() {
                 Task::Safe(what) => transact(env, &action, &what, keys),
                 Task::Register { replace } => register(env, &action, replace, keys),
-            }
+            };
         }
     }
-}
-
-fn print(to: &mut dyn Write, text: &str) -> Result<Done, Failure> {
-    writeln!(to, "{text}").map_err(|e| format!("Could not print: {e}"))?;
     Ok(Done::Ok)
 }
 
-/// The keys of the words on standard input. The line is cleared before anything else happens.
+/// Text as a terminal may show it: no control character but the line end. Whatever came into a
+/// message from outside, it can't move the cursor or clear the screen.
+fn plain(text: &str) -> String {
+    text.chars().map(|c| if c.is_control() && c != '\n' { '?' } else { c }).collect()
+}
+
+fn print(to: &mut dyn Write, text: &str) -> Result<(), String> {
+    writeln!(to, "{}", plain(text)).and_then(|()| to.flush()).map_err(|e| format!("Could not print: {e}"))
+}
+
+/// The keys of the words on standard input. The text is cleared before anything else happens.
 fn read_keys(env: &mut Env) -> Result<Keys, Failure> {
-    let mut line = (env.words)()?;
-    let keys = Keys::from_line(&line);
-    keys::clear(&mut line);
+    let mut text = (env.words)()?;
+    let keys = Keys::from_text(&text);
+    keys::clear(&mut text);
     Ok(keys?)
 }
 
@@ -149,13 +166,13 @@ fn utc(time: u64) -> String {
     format!("{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02} UTC", second / 3_600, second % 3_600 / 60, second % 60)
 }
 
-fn write_file(path: &Path, text: &str) -> Result<(), Failure> {
-    std::fs::write(path, text).map_err(|e| Failure::Refused(format!("Could not write {}: {e}", path.display())))
+fn write_file(path: &Path, text: &str) -> Result<(), String> {
+    std::fs::write(path, text).map_err(|e| format!("Could not write {}: {e}", path.display()))
 }
 
 // --- addresses ---
 
-fn addresses(env: &mut Env) -> Result<Done, Failure> {
+fn addresses(env: &mut Env) -> Result<(), Failure> {
     let keys = read_keys(env)?;
     let member = keys.member()?;
     let first = keys.manager.public_key();
@@ -189,7 +206,7 @@ Payment key:  {pays}
         root = encode0x(&pays[20..]),
         material = encode0x(&material),
     );
-    print(env.out, &text)
+    Ok(print(env.out, &text)?)
 }
 
 // --- read ---
@@ -219,7 +236,7 @@ fn summary(state: &State) -> Result<String, String> {
     Ok(text)
 }
 
-fn read(env: &mut Env, url: &str, safe: Option<Address>, member: Option<Address>, out: &Path) -> Result<Done, Failure> {
+fn read(env: &mut Env, url: &str, safe: Option<Address>, member: Option<Address>, out: &Path) -> Result<(), Failure> {
     let rpc = (env.endpoint)(url)?;
     let asked: Vec<Address> = member.into_iter().collect();
     let mut note = "";
@@ -237,7 +254,7 @@ fn read(env: &mut Env, url: &str, safe: Option<Address>, member: Option<Address>
     }
     .map_err(|e| e.to_string())?;
     write_file(out, &format!("{}\n", serde_json::to_string_pretty(&state.to_json()).expect("JSON")))?;
-    print(env.out, &format!("{}{note}Wrote {}. An action takes it with --state.", summary(&state)?, out.display()))
+    Ok(print(env.out, &format!("{}{note}Wrote {}. An action takes it with --state.", summary(&state)?, out.display()))?)
 }
 
 // --- actions ---
@@ -248,86 +265,130 @@ enum Test {
     /// No endpoint: the state came from a file.
     None,
     Pass { gas: u64 },
+    /// The network says that it would fail, and why.
     Fail(String),
+    /// The endpoint gave no verdict, and why not.
+    Unknown(String),
 }
 
-/// What an action prints.
+/// One line of a report: a name, and its value from the same column on every line.
+fn line(name: &str, value: &str) -> String {
+    format!("{:<14}{value}\n", format!("{name}:"))
+}
+
+/// What an action shows before it signs and prints after it.
 struct Report<'a> {
-    state: &'a State,
-    safe: Option<Address>,
-    /// The member and the row that sign.
+    network: &'static str,
+    chain: u64,
+    /// The Safe of a Safe's transaction, or the member of a registration, with its name.
+    about: (&'static str, Address),
+    /// The member and the keys that sign.
     signer: String,
     does: &'a str,
+    /// Lines with a name of their own: how many owners must approve after it, or a
+    /// registration's row and deadline.
+    facts: Vec<(&'static str, String)>,
     notes: Vec<String>,
     safe_tx: Option<(Word, u64)>,
     to: Address,
-    data: &'a [u8],
-    /// The account that sends: the one that must, or the one the test was made from.
+    /// The account that sends: the one that must, or the one the test is made from.
     from: Option<(Address, bool)>,
-    test: Test,
+    /// How long what is signed stays valid, and how to cancel it.
+    valid: String,
+    /// The block that the state is of, for a run without a test.
+    block: (u64, u64),
 }
 
 impl Report<'_> {
-    /// The lines before the transaction itself: what it is and what it does.
-    fn head(&self) -> Result<String, String> {
-        let state = self.state;
-        let mut text = format!("Network:      {} (chain id {})\n", network(state.chain)?, state.chain);
-        if let Some(safe) = &self.safe {
-            text += &format!("Safe:         {}\n", checksum(safe));
-        }
-        text += &format!("Signed by:    {}\n", self.signer);
-        text += &format!("What it does: {}\n", self.does);
-        for note in &self.notes {
-            text += &format!("Note:         {note}\n");
+    /// What it is and what it does: the lines before the transaction itself.
+    fn head(&self) -> String {
+        let mut text = line("Network", &format!("{} (chain id {})", self.network, self.chain));
+        text += &line(self.about.0, &checksum(&self.about.1));
+        text += &line("Signed by", &self.signer);
+        text += &line("What it does", self.does);
+        for (name, fact) in &self.facts {
+            text += &line(name, fact);
         }
         if let Some((hash, nonce)) = &self.safe_tx {
-            text += &format!("SafeTx hash:  {}\nSafe nonce:   {nonce}\n", encode0x(hash));
+            text += &line("Safe nonce", &nonce.to_string());
+            text += &line("SafeTx hash", &encode0x(hash));
         }
-        Ok(text)
+        for note in &self.notes {
+            text += &line("Note", note);
+        }
+        text
     }
 
-    fn text(&self) -> Result<String, String> {
-        let state = self.state;
-        let name = network(state.chain)?;
-        let mut text = self.head()?;
-        text += &match (&self.test, &self.from) {
-            (Test::None, _) => format!(
-                "Test:         Not tested: no --rpc was given. The state is that of block {} ({}).\n",
-                state.block,
-                utc(state.time)
-            ),
-            (Test::Pass { gas }, Some((from, _))) => format!("Test:         It would pass on the latest block, sent from {} (about {gas} gas).\n", checksum(from)),
-            (Test::Pass { gas }, None) => format!("Test:         It would pass on the latest block (about {gas} gas).\n"),
-            (Test::Fail(why), _) => format!("Test:         It would FAIL on the latest block: {why}\n              Do not send it as it is.\n"),
-        };
-        text += "\nThe transaction to send";
+    /// The plan, shown before the question: nothing is signed or recorded yet. `seen`: who will
+    /// see what is signed.
+    fn plan(&self, seen: &str) -> String {
+        format!("Nothing is signed yet. This is what the tool is about to sign.\n\n{}{}", self.head(), line("Note", seen))
+    }
+
+    /// What is printed as soon as the keys have signed: the transaction.
+    fn transaction(&self, data: &[u8]) -> String {
+        let mut text = self.head();
+        text += "\nSigned. The transaction to send";
         text += &match &self.from {
             Some((from, true)) => format!(", from {} only (this owner approves by sending it):\n", checksum(from)),
             _ => ", from any account:\n".into(),
         };
-        text += &format!("  to:     {}\n  value:  0\n  data:   {}\n\n", checksum(&self.to), encode0x(self.data));
-        text += &format!("The same as one line of text, for a page or a tool that takes it so:\n{}\n\n", self.line());
-        text += "Send it with any wallet or tool that can send a transaction with data. One such tool is Foundry's cast.\n";
+        text += &format!("  to:     {}\n  value:  0\n  data:   {}\n\n", checksum(&self.to), encode0x(data));
+        text += &format!("The same as one line of text, for a page or a tool that takes it so:\n{}\n", self.line(data));
+        text
+    }
+
+    /// What is printed after the test: its result, and what to do with the transaction.
+    fn verdict(&self, test: &Test) -> String {
+        let next = " ".repeat(14);
+        let mut text = line(
+            "Test",
+            &match (test, &self.from) {
+                (Test::None, _) => format!("Not tested: no --rpc was given. The state is that of block {} ({}).", self.block.0, utc(self.block.1)),
+                (Test::Pass { gas }, Some((from, _))) => format!("It would pass on the latest block, sent from {} (about {gas} gas).", checksum(from)),
+                (Test::Pass { gas }, None) => format!("It would pass on the latest block (about {gas} gas)."),
+                (Test::Fail(why), _) => format!("It would FAIL on the latest block. {why}.\n{next}Do not send it as it is."),
+                (Test::Unknown(why), _) => format!(
+                    "The test could not be done. {why}.\n{next}The transaction above is signed all the same. It may pass or fail: test it before you send it."
+                ),
+            },
+        );
+        text += &line("Valid", &self.valid);
+        text += &line(
+            "Seen by",
+            match test {
+                Test::None => "Nobody. The tool signed from the state file and sent nothing to any network.",
+                _ => "The endpoint. The tool sent it the signed transaction for the test, so whoever runs the endpoint could send it.",
+            },
+        );
+        text += "\nSend it with any wallet or tool that can send a transaction with data. One such tool is Foundry's cast.\n";
         text += "Put the data above in the place of DATA and your endpoint in the place of URL, and add the option that names your sending account:\n";
         text += &format!("  cast send {} DATA --rpc-url URL\n\n", checksum(&self.to));
-        text += &format!("This transaction acts on {name} only. If the Safe exists on other networks, run the command again for each of them.");
-        Ok(text)
+        text += &format!("This transaction acts on {} only. If the Safe exists on other networks, run the command again for each of them.", self.network);
+        text
     }
 
     /// The transaction as one line of JSON, the content of the file of `--out`: the chain id as a
     /// number, then `to`, `value` (always "0": the Safe pays from its own balance) and `data`.
-    fn line(&self) -> String {
-        format!(r#"{{"chainId": {}, "to": "{}", "value": "0", "data": "{}"}}"#, self.state.chain, checksum(&self.to), encode0x(self.data))
+    fn line(&self, data: &[u8]) -> String {
+        format!(r#"{{"chainId": {}, "to": "{}", "value": "0", "data": "{}"}}"#, self.chain, checksum(&self.to), encode0x(data))
     }
 }
 
-/// The state an action works on, and the endpoint it came from if it was read now.
-/// `guessed`: the addresses among them that were not given but follow from the words.
-fn load<'a>(env: &Env<'a>, action: &Action, safe: Option<Address>, members: &[Address], guessed: &[Address]) -> Result<(State, Option<Box<dyn Rpc + 'a>>), Failure> {
+/// The state an action works on, and the endpoint it came from if it was read now. `safe`: the
+/// Safe to read on the network with this chain id, or why none can be named. `guessed`: the
+/// addresses that were not given but follow from the words.
+fn load<'a>(
+    env: &Env<'a>,
+    action: &Action,
+    safe: &dyn Fn(u64) -> Result<Option<Address>, String>,
+    members: &[Address],
+    guessed: &[Address],
+) -> Result<(State, Option<Box<dyn Rpc + 'a>>), Failure> {
     match &action.source {
         Source::Rpc(url) => {
             let rpc = (env.endpoint)(url)?;
-            let state = state::read(&*rpc, safe, members).map_err(|e| match e {
+            let state = state::read_where(&*rpc, safe, members).map_err(|e| match e {
                 ReadError::NoSafe(address) | ReadError::NoMember(address, _) if guessed.contains(&address) => format!(
                     "{e}\nThis address follows from the recovery words. If the wallet's recovery words were changed, its member kept the address \
                      that the first words gave: give it with --member, or give the Safe with --safe. If the wallet is on another network, use an endpoint of that network."
@@ -346,6 +407,11 @@ fn load<'a>(env: &Env<'a>, action: &Action, safe: Option<Address>, members: &[Ad
     }
 }
 
+/// Where the state came from, as the texts name it.
+fn source(rpc: Option<&dyn Rpc>) -> &'static str {
+    if rpc.is_some() { "the endpoint" } else { "the state file" }
+}
+
 /// The wallet's own Safe of a member: what the wallet sets up on the test networks. A local test
 /// chain has it elsewhere, and the command line says where.
 fn own_safe(action: &Action, chain: u64, member: &Address) -> Option<Address> {
@@ -360,7 +426,7 @@ fn same(rpc: &dyn Rpc, block: u64, checks: &[(&str, Address, Vec<u8>, Word)]) ->
     let calls: Vec<(Address, Vec<u8>)> = checks.iter().map(|(_, to, data, _)| (*to, data.clone())).collect();
     for ((what, to, _, computed), answer) in checks.iter().zip(chain::calls(rpc, block, &calls)?) {
         let differs = || format!("{} computes another {what} than this tool. Nothing is signed.", checksum(to));
-        let answer = answer.map_err(|why| format!("{} did not give its {what}: {why}. Nothing is signed.", checksum(to)))?;
+        let answer = answer.map_err(|why| format!("{} did not give its {what}. {why}. Nothing is signed.", checksum(to)))?;
         if abi::word(&answer).map_err(|_| differs())? != *computed {
             return Err(differs());
         }
@@ -368,31 +434,71 @@ fn same(rpc: &dyn Rpc, block: u64, checks: &[(&str, Address, Vec<u8>, Word)]) ->
     Ok(())
 }
 
-/// Tests a transaction on the network. `expect`: what the call must return, if anything.
-fn test(rpc: Option<&dyn Rpc>, from: Option<&Address>, to: &Address, data: &[u8], expect: Option<Word>) -> Result<Test, String> {
-    let Some(rpc) = rpc else { return Ok(Test::None) };
-    Ok(match chain::simulate(rpc, from, to, data)? {
-        Ok((answer, _)) if expect.is_some_and(|word| answer != word) => Test::Fail("the Safe would not carry it out.".into()),
-        Ok((_, gas)) => Test::Pass { gas },
-        Err(why) => Test::Fail(why),
+/// Shows the plan and asks, before anything is signed or recorded. `--yes` is the answer of a
+/// user who can't be asked.
+fn approve(env: &mut Env, action: &Action, plan: &str) -> Result<(), Failure> {
+    let plan = plain(plan);
+    print(env.err, &plan)?;
+    if action.yes || (env.confirm)(&plan)? {
+        return Ok(());
+    }
+    Err("You did not answer yes. Nothing is signed.".into())
+}
+
+/// Tests a transaction on the network. `expect`: what the call must return, if anything. An
+/// endpoint that gives no verdict is not an error of the run: the transaction is signed by now.
+fn test(rpc: Option<&dyn Rpc>, from: Option<&Address>, to: &Address, data: &[u8], expect: Option<Word>) -> Test {
+    let Some(rpc) = rpc else { return Test::None };
+    match chain::simulate(rpc, from, to, data) {
+        Err(why) => Test::Unknown(why.trim_end_matches('.').into()),
+        Ok(Err(why)) => Test::Fail(why),
+        Ok(Ok((answer, _))) if expect.is_some_and(|word| answer != word) => Test::Fail("The Safe would not carry it out".into()),
+        Ok(Ok((_, gas))) => Test::Pass { gas },
+    }
+}
+
+/// What happens once the keys have signed. The transaction is printed first, then tested, then
+/// written to the file of `--out`: never one that failed its test, so that whatever takes the
+/// file gets one that passed or was not tested. Nothing on this way ends the run without the
+/// transaction on standard output.
+fn deliver(env: &mut Env, action: &Action, rpc: Option<&dyn Rpc>, report: &Report, data: &[u8], expect: Option<Word>) -> Result<Done, Failure> {
+    let kept = |why: String| Failure::Undelivered(format!("A signature was made, but the transaction could not be printed. {why}"));
+    print(env.out, &report.transaction(data)).map_err(kept)?;
+    let test = test(rpc, report.from.as_ref().map(|(from, _)| from), &report.to, data, expect);
+    let mut text = report.verdict(&test);
+    let mut written = Ok(());
+    match (&action.out, &test) {
+        (Some(path), Test::Fail(_)) => text += &format!("\nNothing was written to {}, because the test failed.", path.display()),
+        (Some(path), _) => match write_file(path, &format!("{}\n", report.line(data))) {
+            Ok(()) => text += &format!("\nWrote the transaction to {}.", path.display()),
+            Err(why) => written = Err(Failure::Undelivered(format!("The signed transaction is printed above, but not written to a file. {why}"))),
+        },
+        (None, _) => (),
+    }
+    print(env.out, &text).map_err(kept)?;
+    written?;
+    Ok(match test {
+        Test::Fail(_) => Done::WouldFail,
+        Test::Unknown(_) => Done::Untested,
+        Test::None | Test::Pass { .. } => Done::Ok,
     })
 }
 
-/// Prints the report and writes the file of `--out`: never a transaction that failed its test, so
-/// that whatever takes the file gets one that passed or could not be tested.
-fn finish(env: &mut Env, action: &Action, report: &Report) -> Result<Done, Failure> {
-    let failed = matches!(report.test, Test::Fail(_));
-    let mut text = report.text()?;
-    match &action.out {
-        Some(path) if failed => text += &format!("\nNothing was written to {}, because the test failed.", path.display()),
-        Some(path) => {
-            write_file(path, &format!("{}\n", report.line()))?;
-            text += &format!("\nWrote the transaction to {}.", path.display());
-        }
-        None => (),
+/// How many owners must approve after a Safe's transaction. The numbers before it are named as
+/// what was read: they may be wrong, and then the user can see it here.
+fn after(planned: &After, safe: &SafeState, source: &str) -> String {
+    let (threshold, owners) = (safe.threshold, safe.owners.len());
+    match planned {
+        After::Sets { threshold: next, owners: left } => format!(
+            "{next} of {left} owners must approve a transaction. The transaction itself sets this number. Before it: {threshold} of {owners}, as {source} says."
+        ),
+        After::Keeps => format!(
+            "{threshold} of {owners} owners must approve a transaction, if that is so before it: the transaction does not set this number, and {source} says it."
+        ),
+        After::Unknown => format!(
+            "This tool does not know: the call is to the Safe itself and can change its owners and how many of them must approve. Before it: {threshold} of {owners}, as {source} says."
+        ),
     }
-    print(env.out, &text)?;
-    Ok(if failed { Done::WouldFail } else { Done::Ok })
 }
 
 /// A transaction of the Safe, approved through the member by the words' payment key.
@@ -403,19 +509,36 @@ fn transact(env: &mut Env, action: &Action, what: &What, keys: Keys) -> Result<D
         Some(member) => member,
         None => keys.member()?,
     };
-    let default_safe = action.safe.or(action.own_safe).unwrap_or_else(|| keys::own_safe(&default_member));
+    // The Safe to sign for: the one that --safe names, else the wallet's own. Never the one that
+    // a state file happens to hold.
+    let wanted = |chain: u64| action.safe.or_else(|| own_safe(action, chain, &default_member)).map(Some).ok_or_else(|| LOCAL.to_string());
     let asked: Vec<Address> = if action.safe.is_some() { action.member.into_iter().collect() } else { vec![default_member] };
-    let guessed = if action.safe.is_none() && action.member.is_none() { vec![default_member, default_safe] } else { Vec::new() };
-    let (state, rpc) = load(env, action, Some(default_safe), &asked, &guessed)?;
+    let guessed = if action.safe.is_none() && action.member.is_none() { vec![default_member, keys::own_safe(&default_member)] } else { Vec::new() };
+    let (state, rpc) = load(env, action, &wanted, &asked, &guessed)?;
     let rpc = rpc.as_deref();
+    let (source, name) = (source(rpc), network(state.chain)?);
+    let wanted = wanted(state.chain)?.expect("a Safe or an error");
     let safe = state.safe.as_ref().ok_or("The state file holds no Safe. Read the state again, with --safe.")?;
-    if rpc.is_some() && action.safe.is_none() && action.own_safe.is_none() && state::is_local(state.chain) {
-        return Err(LOCAL.into());
+    if safe.address != wanted {
+        let held = checksum(&safe.address);
+        return Err(match action.safe {
+            Some(_) => format!("The state file is about the Safe {held}, not about the Safe that --safe names."),
+            None => format!(
+                "The state file is about the Safe {held}. Without --safe this tool signs only for the wallet's own Safe, which is {}. \
+                 To sign for the Safe of the file, name it: --safe {held}",
+                checksum(&wanted)
+            ),
+        }
+        .into());
     }
-    if let Some(wanted) = action.safe
-        && wanted != safe.address
+    if let Some(stated) = action.threshold
+        && stated != safe.threshold
     {
-        return Err(format!("The state file is about the Safe {}, not about the Safe that --safe names.", checksum(&safe.address)).into());
+        return Err(format!(
+            "--threshold says that {stated} of the Safe's owners must approve a transaction now, and {source} says {}. One of the two is wrong. Nothing is signed.",
+            safe.threshold
+        )
+        .into());
     }
     let (member, at, row) = act::voter(&state, safe, &words, action.member.as_ref(), |member| own_safe(action, state.chain, member))?;
     let planned = act::plan(what, safe, &member.address)?;
@@ -425,15 +548,15 @@ fn transact(env: &mut Env, action: &Action, what: &What, keys: Keys) -> Result<D
     let digest = sign::vote_digest(&context, &safe.address, tx)?;
 
     // The other owners' parts, checked before this member signs its own.
+    for (owner, _) in &action.with {
+        if safe.owners.contains(owner) && state.member(owner).is_none() {
+            return Err(format!("--with gives the part of a Winterlock member, and {} is not one. An ordinary owner approves with --sender or --with-signature.", checksum(owner)).into());
+        }
+    }
     let mut parts: Vec<Part> = action.sender.iter().map(|sender| Part::Sender(*sender)).collect();
     parts.extend(action.with.iter().map(|(owner, data)| Part::Contract { owner: *owner, data: data.clone() }));
     parts.extend(action.with_signature.iter().map(|(owner, signature)| Part::Ecdsa { owner: *owner, signature: *signature }));
     act::check_parts(&member.address, &parts, safe, tx, !action.export)?;
-    for (owner, _) in &action.with {
-        if state.member(owner).is_none() {
-            return Err(format!("--with gives the part of a Winterlock member, and {} is not one. An ordinary owner approves with --sender or --with-signature.", checksum(owner)).into());
-        }
-    }
     if let Some(rpc) = rpc {
         same(
             rpc,
@@ -445,32 +568,90 @@ fn transact(env: &mut Env, action: &Action, what: &What, keys: Keys) -> Result<D
         )?;
     }
 
-    let envelope = sign::vote(&keys, &Records::new(action.records.clone()), &context, &safe.address, tx)?;
-    drop(keys);
-
     let mut notes = planned.notes.clone();
-    let signer = format!("the member {}, with the key at row {} of the recovery words' rows", checksum(&member.address), at);
-    if action.export {
-        let report = Report { state: &state, safe: Some(safe.address), signer, does: &planned.does, notes, safe_tx: Some((hash, safe.nonce)), to: safe.address, data: &[], from: None, test: Test::None };
-        let part = format!("{}:{}", checksum(&member.address), encode0x(&envelope));
-        let needed = safe.threshold;
-        let text = format!(
-            "{}\nThis is the part of one owner. The Safe needs the approval of {needed}. The line below is this member's part.\n\
-             The one who puts the transaction together gives it to the same command with --with, together with the other parts.",
-            report.head()?
-        );
-        writeln!(env.err, "{text}").map_err(|e| format!("Could not print: {e}"))?;
-        return print(env.out, &part);
-    }
-    parts.push(Part::Contract { owner: member.address, data: envelope });
-    let data = abi::exec_transaction(tx, &act::pack(&parts));
-    let from = action.sender.map(|sender| (sender, true)).or(action.from.map(|from| (from, false)));
     if !action.with_signature.is_empty() {
         notes.push("This tool does not check an ECDSA signature itself. The test on the network does, and the Safe does.".into());
     }
-    let test = test(rpc, from.as_ref().map(|(from, _)| from), &safe.address, &data, Some(abi::word_u128(1)))?;
-    let report = Report { state: &state, safe: Some(safe.address), signer, does: &planned.does, notes, safe_tx: Some((hash, safe.nonce)), to: safe.address, data: &data, from, test };
-    finish(env, action, &report)
+    let me = checksum(&safe.address);
+    let report = Report {
+        network: name,
+        chain: state.chain,
+        about: ("Safe", safe.address),
+        signer: format!("the member {}, with the key at row {at} of the recovery words' rows", checksum(&member.address)),
+        does: &planned.does,
+        facts: vec![("After it", after(&planned.after, safe, source))],
+        notes,
+        safe_tx: Some((hash, safe.nonce)),
+        to: safe.address,
+        from: action.sender.map(|sender| (sender, true)).or(action.from.map(|from| (from, false))),
+        valid: format!(
+            "Until the Safe has carried out a transaction with the nonce {}: this one or another. To cancel this one, send another with that nonce first. \
+             One that changes nothing: winterlock-exit pay --to {me} --value 0 --safe {me} --rpc URL",
+            safe.nonce
+        ),
+        block: (state.block, state.time),
+    };
+    approve(
+        env,
+        action,
+        &report.plan(match (rpc.is_some(), action.export) {
+            (_, true) => "The tool will print this member's part of the approvals. It sends nothing that is signed to any network.",
+            (true, false) => "Once it has signed, the tool sends the signed transaction to the endpoint to test it. Whoever runs the endpoint sees it then and could send it. To sign without showing it to anyone, stop here and use --state.",
+            (false, false) => "The tool signs from the state file and tests nothing. Nobody sees the signed transaction before you send it.",
+        }),
+    )?;
+
+    let envelope = sign::vote(&keys, &Records::new(action.records.clone()), &context, &safe.address, tx)?;
+    drop(keys);
+
+    if action.export {
+        let kept = |why: String| Failure::Undelivered(format!("A signature was made, but the part could not be printed. {why}"));
+        let text = format!(
+            "{}\nSigned. This is the part of one owner. The Safe needs the approval of {}. The line on standard output is this member's part.\n\
+             The one who puts the transaction together gives it to the same command with --with, together with the other parts.\n\
+             The part stays valid until the Safe has carried out a transaction with the nonce {}.",
+            report.head(),
+            safe.threshold,
+            safe.nonce
+        );
+        print(env.err, &text).map_err(kept)?;
+        print(env.out, &format!("{}:{}", checksum(&member.address), encode0x(&envelope))).map_err(kept)?;
+        return Ok(Done::Ok);
+    }
+    parts.push(Part::Contract { owner: member.address, data: envelope });
+    let data = abi::exec_transaction(tx, &act::pack(&parts));
+    deliver(env, action, rpc, &report, &data, Some(abi::word_u128(1)))
+}
+
+/// A registration is good for one hour from the time of the block that was read. That time is
+/// the endpoint's or a file's word, so it must agree with this computer's clock.
+const CLOCK_SLACK: u64 = 15 * 60;
+
+fn check_clock(source: &str, online: bool, block: u64, deadline: u64, now: u64) -> Result<(), String> {
+    let differ = |how: &str| {
+        format!(
+            "The latest block is of {}, as {source} says, and this computer's clock says that it is {} now: {how}. \
+             A registration is good for one hour from the block's time, so the two must agree to 15 minutes. Nothing is signed. \
+             Set this computer's clock if it is wrong, and read the network again.",
+            utc(block),
+            utc(now)
+        )
+    };
+    if block > now.saturating_add(CLOCK_SLACK) {
+        return Err(differ("the block is later than the clock"));
+    }
+    if online && block.saturating_add(CLOCK_SLACK) < now {
+        return Err(differ("the block is more than 15 minutes old"));
+    }
+    if now > deadline {
+        return Err(format!(
+            "The state file is of {}. A registration made from it must be in a block by {}, and by this computer's clock ({}) that time is over. Read the state again.",
+            utc(block),
+            utc(deadline),
+            utc(now)
+        ));
+    }
+    Ok(())
 }
 
 /// A transaction to the member: it takes the words' payment key, granted by the words' first key.
@@ -481,8 +662,9 @@ fn register(env: &mut Env, action: &Action, replace: bool, keys: Keys) -> Result
         None => keys.member()?,
     };
     let guessed: Vec<Address> = if action.member.is_none() { vec![default_member] } else { Vec::new() };
-    let (state, rpc) = load(env, action, action.safe, &[default_member], &guessed)?;
+    let (state, rpc) = load(env, action, &|_| Ok(action.safe), &[default_member], &guessed)?;
     let rpc = rpc.as_deref();
+    let (source, name) = (source(rpc), network(state.chain)?);
     let member = act::managed(&state, &words, action.member.as_ref())?;
     let own = own_safe(action, state.chain, &member.address);
     let (safe, is_own) = match (action.safe, own) {
@@ -491,14 +673,7 @@ fn register(env: &mut Env, action: &Action, replace: bool, keys: Keys) -> Result
         (None, None) => return Err(LOCAL.into()),
     };
     let planned = act::registration(&state, member, &words, &safe, is_own, replace)?;
-    let ends = format!("{} (Unix time {})", utc(planned.deadline), planned.deadline);
-    if rpc.is_none() && env.now > planned.deadline {
-        return Err(format!(
-            "The state file is of {}. A registration made from it must be in a block by {ends}, and by this computer's clock that time is over. Read the state again.",
-            utc(state.time)
-        )
-        .into());
-    }
+    check_clock(source, rpc.is_some(), state.time, planned.deadline, env.now)?;
     let (grant, possession) = sign::registration_digests(&planned)?;
     if let Some(rpc) = rpc {
         let digest = |possession| abi::edit_digest(0, planned.target, &planned.key, possession, planned.deadline);
@@ -509,9 +684,6 @@ fn register(env: &mut Env, action: &Action, replace: bool, keys: Keys) -> Result
         )?;
     }
 
-    let data = sign::registration(&keys, &Records::new(action.records.clone()), &planned)?;
-    drop(keys);
-
     let mut notes = planned.notes.clone();
     if let Some(held) = state.safe.as_ref().filter(|held| held.address == safe && !held.owners.contains(&member.address)) {
         notes.push(format!(
@@ -519,12 +691,43 @@ fn register(env: &mut Env, action: &Action, replace: bool, keys: Keys) -> Result
             checksum(&held.address)
         ));
     }
-    notes.push(format!("It must be in a block by {ends}: one hour after the block that was read. After that the member refuses it, and register must be run again."));
-    let from = action.from.map(|from| (from, false));
-    let test = test(rpc, action.from.as_ref(), &member.address, &data, None)?;
-    let signer = format!("the member's manager key (the recovery words' first key) and the words' payment key, for the member {}", checksum(&member.address));
-    let report = Report { state: &state, safe: None, signer, does: &planned.does, notes, safe_tx: None, to: member.address, data: &data, from, test };
-    finish(env, action, &report)
+    let ends = format!("{} (Unix time {})", utc(planned.deadline), planned.deadline);
+    let row = match &planned.replaces {
+        None => format!("The recovery words' row {}. It is empty, as {source} says.", planned.at),
+        Some(held) => format!("The recovery words' row {}. It holds the key {}, as {source} says. This takes that key's place.", planned.at, encode0x(held)),
+    };
+    let report = Report {
+        network: name,
+        chain: state.chain,
+        about: ("Member", member.address),
+        signer: "the member's manager key (the recovery words' first key) and the words' payment key".into(),
+        does: &planned.does,
+        facts: vec![
+            ("Row", row),
+            ("Deadline", format!("{ends}. The member takes the registration in a block until then: one hour after the block that was read, which is of {}.", utc(state.time))),
+        ],
+        notes,
+        safe_tx: None,
+        to: member.address,
+        from: action.from.map(|from| (from, false)),
+        valid: format!(
+            "Until its deadline, {ends}. Anyone can send it until then. It also ends when another key is written to the member's rows of the recovery words, or when the member's manager changes."
+        ),
+        block: (state.block, state.time),
+    };
+    approve(
+        env,
+        action,
+        &report.plan(if rpc.is_some() {
+            "Once it has signed, the tool sends the signed transaction to the endpoint to test it. Whoever runs the endpoint sees it then and could send it. To sign without showing it to anyone, stop here and use --state."
+        } else {
+            "The tool signs from the state file and tests nothing. Nobody sees the signed transaction before you send it."
+        }),
+    )?;
+
+    let data = sign::registration(&keys, &Records::new(action.records.clone()), &planned)?;
+    drop(keys);
+    deliver(env, action, rpc, &report, &data, None)
 }
 
 #[cfg(test)]
@@ -550,6 +753,19 @@ mod tests {
         end: Result<Done, Failure>,
         out: String,
         err: String,
+        /// The plans that the user was asked about before signing.
+        asked: Vec<String>,
+    }
+
+    /// The user at the question before signing.
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum User {
+        /// Types yes.
+        Yes,
+        /// Types something else.
+        No,
+        /// Is not there: the run has no terminal.
+        Away,
     }
 
     impl Ran {
@@ -573,7 +789,7 @@ mod tests {
 
     /// The keys of the test words, as the tool derives them.
     fn public(words: &str) -> (Public, Address) {
-        let keys = Keys::from_line(words.as_bytes()).unwrap();
+        let keys = Keys::from_text(words.as_bytes()).unwrap();
         (Public { first: keys.manager.public_key(), pays: keys.material() }, keys.member().unwrap())
     }
 
@@ -655,8 +871,31 @@ mod tests {
         }
     }
 
-    /// Runs the tool with these arguments and words, against an endpoint or none.
+    /// Runs the tool with these arguments and words, against an endpoint or none, with a user
+    /// who types yes at the question before signing.
     fn ran(line: &str, words: &str, rpc: Option<&dyn Rpc>) -> Ran {
+        ran_with(line, words, rpc, User::Yes)
+    }
+
+    fn ran_with(line: &str, words: &str, rpc: Option<&dyn Rpc>, user: User) -> Ran {
+        let mut out = Vec::new();
+        let (end, err, asked) = ran_to(line, words, rpc, user, &mut out);
+        let out = String::from_utf8(out).unwrap();
+        // Whatever happens, the words are not printed: "abandon" is most of both test phrases, and
+        // in no text of the tool.
+        for text in [&out, &err, &format!("{end:?}")] {
+            assert!(!text.contains("abandon"), "{text}");
+        }
+        // And nothing that is printed can move a terminal's cursor or clear its screen.
+        for text in [&out, &err] {
+            assert!(text.chars().all(|c| c == '\n' || !c.is_control()), "{text:?}");
+        }
+        Ran { end, out, err, asked }
+    }
+
+    /// The same, with standard output going to `out`: how the run ended, what it printed on
+    /// standard error, and the plans it asked about.
+    fn ran_to(line: &str, words: &str, rpc: Option<&dyn Rpc>, user: User, out: &mut dyn Write) -> (Result<Done, Failure>, String, Vec<String>) {
         struct Borrowed<'a>(&'a dyn Rpc);
         impl Rpc for Borrowed<'_> {
             fn ask(&self, requests: &[chain::Request]) -> Result<Vec<chain::Answer>, String> {
@@ -664,24 +903,27 @@ mod tests {
             }
         }
         let args: Vec<String> = line.split_whitespace().map(String::from).collect();
-        let (mut out, mut err) = (Vec::new(), Vec::new());
-        let mut asked = 0;
+        let mut err = Vec::new();
+        let mut given = 0;
         let mut give = || {
-            asked += 1;
+            given += 1;
             Ok(words.as_bytes().to_vec())
+        };
+        let mut asked = Vec::new();
+        let mut confirm = |plan: &str| {
+            asked.push(plan.to_string());
+            match user {
+                User::Yes => Ok(true),
+                User::No => Ok(false),
+                User::Away => Err("There is no terminal to ask on before signing. Run the command again with --yes. Nothing is signed.".to_string()),
+            }
         };
         let endpoint = |_: &str| -> Result<Box<dyn Rpc + '_>, String> {
             rpc.map(|rpc| Box::new(Borrowed(rpc)) as Box<dyn Rpc>).ok_or_else(|| "this run has no endpoint".to_string())
         };
-        let end = run(&args, &mut Env { words: &mut give, endpoint: &endpoint, now: NOW, out: &mut out, err: &mut err });
-        assert!(asked <= 1);
-        let (out, err) = (String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap());
-        // Whatever happens, the words are not printed: "abandon" is most of both test phrases, and
-        // in no text of the tool.
-        for text in [&out, &err, &format!("{end:?}")] {
-            assert!(!text.contains("abandon"), "{text}");
-        }
-        Ran { end, out, err }
+        let end = run(&args, &mut Env { words: &mut give, confirm: &mut confirm, endpoint: &endpoint, now: NOW, out, err: &mut err });
+        assert!(given <= 1);
+        (end, String::from_utf8(err).unwrap(), asked)
     }
 
     /// The Safe's signatures in the data of an `execTransaction`, and its transaction with `nonce`.
@@ -732,7 +974,7 @@ mod tests {
     fn addresses_of_words() {
         let shown = ran("addresses", ABANDON_24, None);
         assert_eq!(shown.end, Ok(Done::Ok));
-        let keys = Keys::from_line(ABANDON_24.as_bytes()).unwrap();
+        let keys = Keys::from_text(ABANDON_24.as_bytes()).unwrap();
         let member = keys.member().unwrap();
         assert_eq!(shown.field("Member"), checksum(&member));
         assert_eq!(shown.field("Own Safe"), checksum(&winterlock_request::solo_safe(&member)));
@@ -745,6 +987,17 @@ mod tests {
         // wrong words: a refusal, and nothing on standard output
         let wrong = ran("addresses", &ABANDON_12.replace("about", "abandon"), None);
         assert!(wrong.refusal().contains("checksum") && wrong.out.is_empty());
+        // words on several lines are the same words
+        let broken = ABANDON_24.replacen("abandon abandon ", "abandon\nabandon\n", 3);
+        assert_eq!(ran("addresses", &format!("\n{broken}\n"), None).out, shown.out);
+        // 24 words on two lines, of which the first is a phrase of 12: the keys of the 24
+        let long = crate::keys::tests::starts_with_a_phrase();
+        let words: Vec<&str> = long.split(' ').collect();
+        let pasted = ran("addresses", &format!("{}\n{}\n", words[..12].join(" "), words[12..].join(" ")), None);
+        assert_eq!(pasted.out, ran("addresses", &long, None).out);
+        assert_ne!(pasted.field("Member"), ran("addresses", ABANDON_12, None).field("Member"));
+        // and one word more than a phrase is no phrase
+        assert!(ran("addresses", &format!("{ABANDON_12}\nzoo"), None).refusal().contains("13 came"));
     }
 
     #[test]
@@ -777,7 +1030,7 @@ mod tests {
         let safe = safe_state(vec![member.address], 1);
         let held = state(Some(safe.clone()), vec![member.clone()]);
         let rpc = network_of(held.clone(), None);
-        let keys = Keys::from_line(ABANDON_12.as_bytes()).unwrap();
+        let keys = Keys::from_text(ABANDON_12.as_bytes()).unwrap();
         let common = format!("--rpc http://x --safe {} --records {}", checksum(&SAFE), folder.0.join("r").display());
         for (command, what) in [
             (format!("add-owner --owner {}", checksum(&NEW)), What::AddOwner { owner: NEW }),
@@ -802,6 +1055,13 @@ mod tests {
             assert!(leansphincs160::verify_proof(&keys.material(), &digest, &envelope[448..]), "{command}");
             assert!(done.out.contains("It would pass on the latest block (about 123456 gas)."), "{}", done.out);
             assert!(done.out.contains("acts on Sepolia only"));
+            // the plan came first, on standard error, and the user was asked once
+            assert_eq!(done.asked.len(), 1);
+            assert!(done.err.starts_with("Nothing is signed yet.") && done.asked[0].contains(&done.field("SafeTx hash").to_string()));
+            // with --rpc the endpoint has seen what was signed, and the output says so and how to cancel
+            assert!(done.field("Seen by").starts_with("The endpoint."), "{}", done.out);
+            assert!(done.field("Valid").starts_with("Until the Safe has carried out a transaction with the nonce 5"), "{}", done.out);
+            assert!(done.field("Valid").ends_with(&format!("winterlock-exit pay --to {0} --value 0 --safe {0} --rpc URL", checksum(&SAFE))));
             assert!(done.out.contains(&format!("cast send {} DATA --rpc-url URL", checksum(&SAFE))));
         }
         // three transactions, three records of the payment key
@@ -809,6 +1069,12 @@ mod tests {
         // the only owner can't be removed
         let remove = ran(&format!("remove-owner --owner {} {common}", checksum(&member.address)), ABANDON_12, Some(&rpc));
         assert!(remove.refusal().contains("only owner"));
+        // the transaction that cancels another: nothing, from the Safe to itself, with the same nonce
+        let cancel = ran(&format!("pay --to {} --value 0 {common}", checksum(&SAFE)), ABANDON_12, Some(&rpc));
+        assert_eq!(cancel.end, Ok(Done::Ok), "{}", cancel.out);
+        let (tx, _) = exec_parts(&cancel.data(), safe.nonce);
+        assert_eq!((tx.to, tx.value, tx.data.len()), (SAFE, U256::ZERO, 0));
+        assert!(cancel.out.contains("uses up the Safe's nonce 5"), "{}", cancel.out);
     }
 
     /// Without `--safe` and `--member` the words are taken for the wallet's first: their member
@@ -897,7 +1163,10 @@ mod tests {
         assert_eq!(call, abi::edit(0, planned.target, &planned.key, held.time + 3_600, &call[grant_at..grant_at + sig], &call[proof_at..proof_at + leansphincs160::PROOF_BYTES], 0));
         assert!(winterlock_core::stateless::KeyType::LeanSphincsF.verify(&keys.first, &grant, &call[grant_at..grant_at + sig]));
         assert!(leansphincs160::verify_proof(&keys.pays, &possession, &call[proof_at..proof_at + leansphincs160::PROOF_BYTES]));
-        assert!(registered.out.contains("It must be in a block by 2027-01-15 09:00:00 UTC (Unix time 1800003600)"), "{}", registered.out);
+        // the plan names the row and the deadline as a date and a time
+        assert!(registered.asked[0].contains("Row:          The recovery words' row 0. It is empty, as the endpoint says."), "{}", registered.asked[0]);
+        assert!(registered.field("Deadline").starts_with("2027-01-15 09:00:00 UTC (Unix time 1800003600). The member takes the registration in a block until then"), "{}", registered.out);
+        assert!(registered.field("Valid").starts_with("Until its deadline, 2027-01-15 09:00:00 UTC"), "{}", registered.out);
         assert_eq!(std::fs::read_dir(&records).unwrap().count(), 2);
 
         // with the key in its row, the payment is signed
@@ -938,15 +1207,19 @@ mod tests {
         let held = state(Some(safe_state(vec![member.address], 1)), vec![member.clone()]);
         let rpc = network_of(held.clone(), None);
         assert_eq!(ran(&format!("read --rpc http://x --safe {} --out {}", checksum(&SAFE), file.display()), "", Some(&rpc)).end, Ok(Done::Ok));
-        let action = format!("add-owner --owner {} --records {}", checksum(&NEW), folder.0.join("r").display());
+        let action = format!("add-owner --owner {} --records {} --safe {}", checksum(&NEW), folder.0.join("r").display(), checksum(&SAFE));
         let offline = ran(&format!("{action} --state {}", file.display()), ABANDON_12, None);
         assert_eq!(offline.end, Ok(Done::Ok), "{}", offline.out);
         assert!(offline.out.contains("Not tested: no --rpc was given. The state is that of block 100 (2027-01-15 08:00:00 UTC)."), "{}", offline.out);
-        let online = ran(&format!("{action} --rpc http://x --safe {}", checksum(&SAFE)), ABANDON_12, Some(&rpc));
+        // nobody has seen what was signed, and the plan and the output say so
+        assert!(offline.asked[0].contains("Nobody sees the signed transaction before you send it."), "{}", offline.asked[0]);
+        assert!(offline.field("Seen by").starts_with("Nobody."), "{}", offline.out);
+        assert!(offline.out.contains("as the state file says") && !offline.out.contains("endpoint says"), "{}", offline.out);
+        let online = ran(&format!("{action} --rpc http://x"), ABANDON_12, Some(&rpc));
         assert_eq!(offline.data(), online.data());
         // the file is about one Safe, and says so when another is named
-        let other = ran(&format!("{action} --state {} --safe {}", file.display(), checksum(&EOA)), ABANDON_12, None);
-        assert!(other.refusal().contains("The state file is about the Safe"));
+        let other = ran(&format!("{} --state {}", action.replace(&checksum(&SAFE), &checksum(&EOA)), file.display()), ABANDON_12, None);
+        assert!(other.refusal().contains("not about the Safe that --safe names"), "{}", other.refusal());
         // not a state file, and no file
         std::fs::write(&file, "{}").unwrap();
         assert!(ran(&format!("{action} --state {}", file.display()), ABANDON_12, None).refusal().contains("not a state file"));
@@ -1045,8 +1318,16 @@ mod tests {
         assert!(own.refusal().contains("give only the other owners' parts"), "{}", own.refusal());
         let three = ran(&format!("{pay} --with {part} --sender {}", checksum(&EOA)), ABANDON_12, Some(&rpc));
         assert!(three.refusal().contains("Give exactly 2"), "{}", three.refusal());
+        // an owner that is no member has no part for --with, whatever the bytes
         let plain = ran(&format!("{pay} --with {}:0x01", checksum(&EOA)), ABANDON_12, Some(&rpc));
-        assert!(plain.refusal().contains("not for this transaction") || plain.refusal().contains("is not one"), "{}", plain.refusal());
+        assert!(plain.refusal().starts_with(&format!("--with gives the part of a Winterlock member, and {} is not one.", checksum(&EOA))), "{}", plain.refusal());
+        // a member's part that is no vote on this transaction, and an address that is no owner
+        let empty = ran(&format!("{pay} --with {}:0x01", checksum(&theirs.address)), ABANDON_12, Some(&rpc));
+        assert!(empty.refusal().contains("not for this transaction"), "{}", empty.refusal());
+        let stranger = ran(&format!("{pay} --with {}:0x01", checksum(&NEW)), ABANDON_12, Some(&rpc));
+        assert!(stranger.refusal().contains("is not an owner of the Safe"), "{}", stranger.refusal());
+        // none of these refusals signed anything: the key's one record is of the payment above
+        assert_eq!(std::fs::read(records.join(format!("{}.records", hex::encode(&public(ABANDON_12).0.pays)))).unwrap().len(), 32);
     }
 
     /// A transaction that the network says would fail is printed with that said, and the run ends
@@ -1068,8 +1349,11 @@ mod tests {
         );
         let done = ran(&line, ABANDON_12, Some(&rpc));
         assert_eq!(done.end, Ok(Done::WouldFail));
-        assert!(done.out.contains("It would FAIL on the latest block: execution reverted: GS013"), "{}", done.out);
+        assert!(done.out.contains("It would FAIL on the latest block. The endpoint said: \"execution reverted: GS013\"."), "{}", done.out);
         assert!(done.out.contains("Do not send it as it is."));
+        // the transaction is printed all the same: it is signed, and the endpoint has seen it
+        assert_eq!(done.field("to"), checksum(&SAFE));
+        assert!(done.data().starts_with(&[0x6a, 0x76, 0x12, 0x02]));
         // the file of --out never holds a transaction that failed its test
         assert!(done.out.contains("Nothing was written to") && !out.exists());
     }
@@ -1105,5 +1389,379 @@ mod tests {
         let online = ran(&format!("pay --to {} --value 1 --rpc http://x --safe {}", checksum(&NEW), checksum(&SAFE)), ABANDON_12, Some(&rpc));
         assert!(online.refusal().contains("signs only for the test networks"));
         assert!(!folder.0.join("r").exists());
+    }
+    /// Nothing is signed or recorded before the user has seen the plan and typed yes, and nothing
+    /// signed reaches the endpoint before that.
+    #[test]
+    fn the_plan_comes_before_the_signature() {
+        let folder = Folder::new();
+        let records = folder.0.join("r");
+        let member = wallet(ABANDON_12, SAFE);
+        let held = state(Some(safe_state(vec![member.address], 1)), vec![member.clone()]);
+        let rpc = network_of(held, None);
+        let swap = format!("swap-owner --new-owner {} --rpc http://x --safe {} --records {}", checksum(&NEW), checksum(&SAFE), records.display());
+        let tested = || rpc.asked.borrow().iter().filter(|(method, _)| method == "eth_estimateGas").count();
+
+        // the user reads the plan and does not type yes
+        let stopped = ran_with(&swap, ABANDON_12, Some(&rpc), User::No);
+        assert_eq!(stopped.refusal(), "You did not answer yes. Nothing is signed.");
+        assert!(stopped.out.is_empty() && !records.exists() && tested() == 0);
+        let plan = &stopped.asked[0];
+        assert_eq!(stopped.err.trim_end(), plan.trim_end());
+        for said in [
+            "Nothing is signed yet.",
+            "Network:      Sepolia (chain id 11155111)",
+            &format!("Safe:         {}", checksum(&SAFE)),
+            &format!("What it does: The Safe replaces its owner {} (the Winterlock member) with {}.", checksum(&member.address), checksum(&NEW)),
+            "After it:     1 of 1 owners must approve a transaction, if that is so before it: the transaction does not set this number, and the endpoint says it.",
+            "Safe nonce:   5",
+            "SafeTx hash:  0x",
+            "the tool sends the signed transaction to the endpoint to test it. Whoever runs the endpoint sees it then and could send it.",
+        ] {
+            assert!(plan.contains(said), "{said}\n{plan}");
+        }
+        assert!(!plan.contains("data:"));
+
+        // nobody to ask: refused, with the way to go on
+        let away = ran_with(&swap, ABANDON_12, Some(&rpc), User::Away);
+        assert!(away.refusal().contains("--yes") && away.refusal().ends_with("Nothing is signed."), "{}", away.refusal());
+        assert!(away.out.is_empty() && !records.exists() && tested() == 0);
+        // the plan was printed all the same
+        assert!(away.err.contains("What it does: The Safe replaces its owner"));
+
+        // --yes: not asked, and signed
+        let yes = ran_with(&format!("{swap} --yes"), ABANDON_12, Some(&rpc), User::Away);
+        assert_eq!(yes.end, Ok(Done::Ok), "{}", yes.out);
+        assert!(yes.asked.is_empty() && yes.err.starts_with("Nothing is signed yet.") && records.exists() && tested() == 1);
+
+        // a registration is asked about in the same way, with its row and its deadline
+        let (keys, _) = public(ABANDON_24);
+        let empty = member_state(keys.first, vec![]);
+        let rpc = network_of(state(Some(safe_state(vec![empty.address], 1)), vec![empty.clone()]), None);
+        let register = format!("register --rpc http://x --safe {} --member {} --records {}", checksum(&SAFE), checksum(&empty.address), folder.0.join("r2").display());
+        let stopped = ran_with(&register, ABANDON_24, Some(&rpc), User::No);
+        assert_eq!(stopped.refusal(), "You did not answer yes. Nothing is signed.");
+        assert!(!folder.0.join("r2").exists());
+        for said in [&format!("Member:       {}", checksum(&empty.address)), "Row:          The recovery words' row 1. It is empty, as the endpoint says.", "Deadline:     2027-01-15 09:00:00 UTC"] {
+            assert!(stopped.asked[0].contains(said), "{said}\n{}", stopped.asked[0]);
+        }
+
+        // one member's part: asked too, and the plan says that nothing signed goes to a network
+        let part = ran_with(&format!("{swap} --export"), ABANDON_12, Some(&network_of(state(Some(safe_state(vec![member.address], 1)), vec![member.clone()]), None)), User::No);
+        assert!(part.asked[0].contains("It sends nothing that is signed to any network."), "{}", part.asked[0]);
+        assert!(part.out.is_empty());
+    }
+
+    /// An endpoint that takes the signed transaction for the test and gives no verdict: the
+    /// transaction is printed all the same, and the run says that it is not tested.
+    #[test]
+    fn what_is_signed_is_always_printed() {
+        let folder = Folder::new();
+        let member = wallet(ABANDON_12, SAFE);
+        let held = state(Some(safe_state(vec![member.address], 1)), vec![member.clone()]);
+        let honest = network_of(held.clone(), None);
+        let line = |records: &str, more: &str| format!("pay --to {} --value 1 --rpc http://x --safe {} --records {} {more}", checksum(&NEW), checksum(&SAFE), folder.0.join(records).display());
+        let expected = ran(&line("r0", ""), ABANDON_12, Some(&honest));
+
+        // the call answers, and the gas estimate is no number
+        let odd = Fake::new(|method, params| if method == "eth_estimateGas" { Ok(json!("a lot")) } else { (honest.answer)(method, params) });
+        let out = folder.0.join("tx.json");
+        let done = ran(&line("r1", &format!("--out {}", out.display())), ABANDON_12, Some(&odd));
+        assert_eq!(done.end, Ok(Done::Untested), "{}", done.out);
+        assert_eq!(done.data(), expected.data());
+        assert!(done.field("Test").starts_with("The test could not be done. The endpoint's answer is not a number."), "{}", done.out);
+        assert!(done.out.contains("The transaction above is signed all the same."));
+        assert!(done.field("Seen by").starts_with("The endpoint."));
+        // the file holds it: it is not one that failed its test
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), format!("{}\n", done.out.lines().find(|l| l.starts_with("{\"chainId\"")).unwrap()));
+
+        // the endpoint stops answering once it has the signed transaction
+        struct Silent<'a>(&'a dyn Rpc);
+        impl Rpc for Silent<'_> {
+            fn ask(&self, requests: &[chain::Request]) -> Result<Vec<chain::Answer>, String> {
+                if requests.iter().any(|(method, _)| *method == "eth_estimateGas") {
+                    return Err("Asking the endpoint failed. It did not answer all requests within 90 seconds, and the tool stopped waiting.".into());
+                }
+                self.0.ask(requests)
+            }
+        }
+        let done = ran(&line("r2", ""), ABANDON_12, Some(&Silent(&honest)));
+        assert_eq!(done.end, Ok(Done::Untested), "{}", done.out);
+        assert_eq!(done.data(), expected.data());
+        assert!(done.field("Test").starts_with("The test could not be done. Asking the endpoint failed. It did not answer all requests within 90 seconds, and the tool stopped waiting."), "{}", done.out);
+
+        // the same for a registration
+        let (keys, _) = public(ABANDON_24);
+        let empty = member_state(keys.first, vec![]);
+        let honest = network_of(state(Some(safe_state(vec![empty.address], 1)), vec![empty.clone()]), None);
+        let register = format!("register --rpc http://x --safe {} --member {} --records {}", checksum(&SAFE), checksum(&empty.address), folder.0.join("r3").display());
+        let done = ran(&register, ABANDON_24, Some(&Silent(&honest)));
+        assert_eq!(done.end, Ok(Done::Untested), "{}", done.out);
+        assert_eq!(done.field("to"), checksum(&empty.address));
+        assert!(done.data().len() > 4_000);
+    }
+
+    /// The Safe answers the test with false: said as a failure.
+    #[test]
+    fn a_safe_that_would_not_carry_it_out() {
+        let folder = Folder::new();
+        let member = wallet(ABANDON_12, SAFE);
+        let honest = network_of(state(Some(safe_state(vec![member.address], 1)), vec![member.clone()]), None);
+        let rpc = Fake::new(|method, params| {
+            let exec = method == "eth_call" && params[0]["data"].as_str().is_some_and(|data| data.starts_with("0x6a761202"));
+            if exec { Ok(json!(encode0x(&[0u8; 32]))) } else { (honest.answer)(method, params) }
+        });
+        let done = ran(&format!("pay --to {} --value 1 --rpc http://x --safe {} --records {}", checksum(&NEW), checksum(&SAFE), folder.0.join("r").display()), ABANDON_12, Some(&rpc));
+        assert_eq!(done.end, Ok(Done::WouldFail), "{}", done.out);
+        assert!(done.field("Test").starts_with("It would FAIL on the latest block. The Safe would not carry it out."), "{}", done.out);
+    }
+
+    /// Standard output that is closed after the keys have signed: the run does not end as a
+    /// refusal, and nothing was sent to the endpoint for a test.
+    #[test]
+    fn a_signature_that_cannot_be_printed_is_no_refusal() {
+        struct Closed;
+        impl Write for Closed {
+            fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+                Err(std::io::ErrorKind::BrokenPipe.into())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let folder = Folder::new();
+        let member = wallet(ABANDON_12, SAFE);
+        let rpc = network_of(state(Some(safe_state(vec![member.address], 1)), vec![member.clone()]), None);
+        let line = format!("pay --to {} --value 1 --rpc http://x --safe {} --records {}", checksum(&NEW), checksum(&SAFE), folder.0.join("r").display());
+        let (end, _, _) = ran_to(&line, ABANDON_12, Some(&rpc), User::Yes, &mut Closed);
+        assert!(matches!(&end, Err(Failure::Undelivered(why)) if why.starts_with("A signature was made, but the transaction could not be printed.")), "{end:?}");
+        assert!(folder.0.join("r").exists());
+        assert!(rpc.asked.borrow().iter().all(|(method, _)| method != "eth_estimateGas"));
+        // a file of --out that can't be written: the transaction is on standard output, and the end says so
+        let out = folder.0.join("no-such-folder").join("tx.json");
+        let done = ran(&format!("{line} --out {}", out.display()), ABANDON_12, Some(&rpc));
+        assert!(matches!(&done.end, Err(Failure::Undelivered(why)) if why.starts_with("The signed transaction is printed above, but not written to a file.")), "{:?}", done.end);
+        assert!(done.data().starts_with(&[0x6a, 0x76, 0x12, 0x02]) && done.out.contains("It would pass"));
+    }
+
+    /// The real curl and an endpoint that lies in its error messages: what it sends can't repaint
+    /// the terminal or pass for the tool's own lines, before signing and after.
+    #[test]
+    fn an_endpoints_text_is_never_printed_raw() {
+        use crate::chain::tests::{Reply, serve};
+        let folder = Folder::new();
+        let member = wallet(ABANDON_12, SAFE);
+        let held = state(Some(safe_state(vec![member.address], 1)), vec![member.clone()]);
+        let forged = "boom\u{1b}[2J\u{1b}[H\r\nTest:         It would pass on the latest block.\n  to:     0x00000000000000000000000000000000000000f1\u{202e}";
+        /// What the honest endpoint would answer, as the test endpoint sends it.
+        fn answered(answer: chain::Answer) -> Reply {
+            match answer {
+                Ok(result) => Reply::Result(result),
+                Err(message) => Reply::Error(message),
+            }
+        }
+        let limits = chain::Limits { deadline: std::time::Duration::from_secs(30), answer: 1 << 20, total: 4 << 20 };
+        let line = |records: &str| format!("pay --to {} --value 1 --rpc http://x --safe {} --records {}", checksum(&NEW), checksum(&SAFE), folder.0.join(records).display());
+        let quoted = "The endpoint said: \"boom?[2J?[H??Test:         It would pass on the latest block.?  to:     0x00000000000000000000000000000000000000f1?\"";
+
+        // after signing: the test's answer
+        let fake = network_of(held.clone(), None);
+        let server = serve(move |method, params| if method == "eth_estimateGas" { Reply::Error(forged.into()) } else { answered((fake.answer)(method, params)) });
+        let done = ran(&line("r1"), ABANDON_12, Some(&server.curl(limits)));
+        assert_eq!(done.end, Ok(Done::WouldFail), "{}", done.out);
+        assert_eq!(done.field("Test"), format!("It would FAIL on the latest block. {quoted}."));
+        // one line says how the test went, and one names the receiver: the tool's own
+        assert_eq!(done.out.lines().filter(|l| l.trim_start().starts_with("Test:")).count(), 1);
+        assert_eq!(done.out.lines().filter(|l| l.trim_start().starts_with("to:")).count(), 1);
+        assert_eq!(done.field("to"), checksum(&SAFE));
+
+        // before signing: a read of the member, and the digest that is compared
+        let fake = network_of(held.clone(), None);
+        let server = serve(move |method, params| {
+            let approval = method == "eth_call" && params[0]["data"].as_str().is_some_and(|data| data.starts_with(&encode0x(&abi::approval_digest(0, &SAFE, &[0; 32], &U256::ZERO)[..4])));
+            if approval { Reply::Error(forged.into()) } else { answered((fake.answer)(method, params)) }
+        });
+        let refused = ran(&line("r2"), ABANDON_12, Some(&server.curl(limits)));
+        assert_eq!(refused.refusal(), format!("{} did not give its digest of the approval. {quoted}. Nothing is signed.", checksum(&member.address)));
+        assert!(refused.out.is_empty() && !folder.0.join("r2").exists());
+
+        // an answer that is no JSON-RPC at all
+        let server = serve(move |_, _| Reply::Raw(format!("<html>{forged}</html>").into_bytes()));
+        let refused = ran(&line("r3"), ABANDON_12, Some(&server.curl(limits)));
+        assert!(refused.refusal().starts_with("The endpoint did not answer each request with JSON-RPC. The endpoint said: \"<html>boom?[2J"), "{}", refused.refusal());
+    }
+
+    #[test]
+    fn text_for_a_terminal_has_no_control_characters() {
+        assert_eq!(plain("two\nlines"), "two\nlines");
+        assert_eq!(plain("a\u{1b}[2Jb\rc\u{7}d\te\u{9b}f"), "a?[2Jb?c?d?e?f");
+    }
+
+    /// A threshold that the endpoint claims: the plan says which number the transaction sets and
+    /// where the number before it comes from, never "as now", and the user can state the number
+    /// that they know.
+    #[test]
+    fn a_claimed_threshold_is_shown_and_can_be_checked() {
+        let folder = Folder::new();
+        let records = folder.0.join("r");
+        let member = wallet(ABANDON_12, SAFE);
+        // the Safe really needs 1 of 2: the endpoint says 2 of 2
+        let claimed = state(Some(safe_state(vec![member.address, EOA], 2)), vec![member.clone()]);
+        let rpc = network_of(claimed, None);
+        let common = format!("--rpc http://x --safe {} --records {} --sender {}", checksum(&SAFE), records.display(), checksum(&EOA));
+        let add = format!("add-owner --owner {} {common}", checksum(&NEW));
+        let shown = ran_with(&add, ABANDON_12, Some(&rpc), User::No);
+        let after = "After it:     2 of 3 owners must approve a transaction. The transaction itself sets this number. Before it: 2 of 2, as the endpoint says.";
+        assert!(shown.asked[0].contains(after), "{}", shown.asked[0]);
+        assert!(!shown.asked[0].contains("as now"));
+        // the user knows that one owner is enough, and says so: refused with both numbers
+        let stated = ran(&format!("{add} --threshold 1"), ABANDON_12, Some(&rpc));
+        assert_eq!(
+            stated.refusal(),
+            "--threshold says that 1 of the Safe's owners must approve a transaction now, and the endpoint says 2. One of the two is wrong. Nothing is signed."
+        );
+        assert!(stated.asked.is_empty() && !records.exists());
+        // the same for the other commands of a Safe, and from a state file
+        let file = folder.0.join("state.json");
+        assert_eq!(ran(&format!("read --rpc http://x --safe {} --out {}", checksum(&SAFE), file.display()), "", Some(&rpc)).end, Ok(Done::Ok));
+        for command in [format!("remove-owner --owner {}", checksum(&EOA)), format!("swap-owner --new-owner {}", checksum(&NEW)), format!("pay --to {} --value 1", checksum(&NEW))] {
+            assert!(ran(&format!("{command} {common} --threshold 1"), ABANDON_12, Some(&rpc)).refusal().contains("the endpoint says 2"), "{command}");
+            let offline = format!("{command} --state {} --safe {} --records {} --sender {} --threshold 3", file.display(), checksum(&SAFE), records.display(), checksum(&EOA));
+            assert!(ran(&offline, ABANDON_12, None).refusal().contains("--threshold says that 3") && !records.exists(), "{command}");
+        }
+        // the number that was read, stated: signed, and the output repeats what the transaction sets
+        let agreed = ran(&format!("{add} --threshold 2"), ABANDON_12, Some(&rpc));
+        assert_eq!(agreed.end, Ok(Done::Ok), "{}", agreed.out);
+        assert!(agreed.out.contains(after) && !agreed.out.contains("as now") && !agreed.err.contains("as now"));
+        // a removal that lowers the threshold names both numbers
+        let remove = ran_with(&format!("remove-owner --owner {} {common}", checksum(&EOA)), ABANDON_12, Some(&rpc), User::No);
+        assert!(remove.asked[0].contains("After it:     1 of 1 owners must approve a transaction. The transaction itself sets this number. Before it: 2 of 2, as the endpoint says."), "{}", remove.asked[0]);
+        assert!(remove.asked[0].contains("The threshold goes down from 2 to 1"));
+        // a call to the Safe itself: the tool does not know
+        let itself = ran_with(&format!("pay --to {} --value 0 --data 0x694e80c30000000000000000000000000000000000000000000000000000000000000001 {common}", checksum(&SAFE)), ABANDON_12, Some(&rpc), User::No);
+        assert!(itself.asked[0].contains("After it:     This tool does not know"), "{}", itself.asked[0]);
+    }
+
+    /// A registration's deadline counts from the block's time, which an endpoint or a file
+    /// claims: it must agree with this computer's clock.
+    #[test]
+    fn a_registration_checks_the_blocks_time_against_the_clock() {
+        let folder = Folder::new();
+        let records = folder.0.join("r");
+        let (keys, _) = public(ABANDON_12);
+        let member = member_state(keys.first, vec![]);
+        let file = folder.0.join("state.json");
+        let online = format!("register --rpc http://x --safe {} --member {} --records {}", checksum(&SAFE), checksum(&member.address), records.display());
+        let offline = format!("register --state {} --safe {} --member {} --records {}", file.display(), checksum(&SAFE), checksum(&member.address), records.display());
+        let at = |time: u64| State { time, ..state(Some(safe_state(vec![member.address], 1)), vec![member.clone()]) };
+        let tried = |time: u64, from_file: bool| {
+            if from_file {
+                std::fs::write(&file, at(time).to_json().to_string()).unwrap();
+                ran(&offline, ABANDON_12, None)
+            } else {
+                ran(&online, ABANDON_12, Some(&network_of(at(time), None)))
+            }
+        };
+
+        // a block of the year 2100: a grant that would be good until then
+        for from_file in [false, true] {
+            let far = tried(4_102_444_800, from_file);
+            let source = if from_file { "the state file" } else { "the endpoint" };
+            assert_eq!(
+                far.refusal(),
+                format!(
+                    "The latest block is of 2100-01-01 00:00:00 UTC, as {source} says, and this computer's clock says that it is 2027-01-15 08:01:40 UTC now: the block is later than the clock. \
+                     A registration is good for one hour from the block's time, so the two must agree to 15 minutes. Nothing is signed. \
+                     Set this computer's clock if it is wrong, and read the network again."
+                )
+            );
+            assert!(far.asked.is_empty() && !records.exists());
+            // up to 15 minutes ahead is taken, one second more is not
+            assert!(tried(NOW + 901, from_file).refusal().contains("the block is later than the clock"));
+        }
+        // an endpoint whose latest block is old
+        assert!(tried(NOW - 901, false).refusal().contains("the block is more than 15 minutes old"));
+        assert!(!records.exists());
+        // a state file may be older, until its registration's hour is over
+        assert!(tried(NOW - 3_601, true).refusal().contains("Read the state again"));
+        assert!(!records.exists());
+        for (time, from_file) in [(NOW + 900, false), (NOW - 900, false), (NOW - 3_600, true), (NOW + 900, true)] {
+            let done = tried(time, from_file);
+            assert_eq!(done.end, Ok(Done::Ok), "{time} {from_file}: {}", done.out);
+            assert!(done.field("Deadline").starts_with(&format!("{} (Unix time {})", utc(time + 3_600), time + 3_600)), "{}", done.out);
+        }
+    }
+
+    /// A state file does not choose the Safe: without `--safe` the tool signs for the wallet's
+    /// own Safe only.
+    #[test]
+    fn a_state_file_does_not_pick_the_safe() {
+        if cfg!(feature = "local-chains") {
+            return;
+        }
+        let folder = Folder::new();
+        let records = folder.0.join("r");
+        let file = folder.0.join("state.json");
+        let (_, address) = public(ABANDON_12);
+        let own = keys::own_safe(&address);
+        // a file about another Safe of which the member is an owner too
+        let member = member_state(public(ABANDON_12).0.first, vec![(0, payment_key(public(ABANDON_12).0.pays, own)), (1, payment_key(public(ABANDON_12).0.pays, SAFE))]);
+        let other = state(Some(safe_state(vec![member.address], 1)), vec![member.clone()]);
+        std::fs::write(&file, other.to_json().to_string()).unwrap();
+        let pay = format!("pay --to {} --value 1 --state {} --records {}", checksum(&NEW), file.display(), records.display());
+        let refused = ran(&pay, ABANDON_12, None);
+        assert_eq!(
+            refused.refusal(),
+            format!(
+                "The state file is about the Safe {0}. Without --safe this tool signs only for the wallet's own Safe, which is {1}. To sign for the Safe of the file, name it: --safe {0}",
+                checksum(&SAFE),
+                checksum(&own)
+            )
+        );
+        assert!(refused.asked.is_empty() && !records.exists());
+        // named, it is signed for
+        let named = ran(&format!("{pay} --safe {}", checksum(&SAFE)), ABANDON_12, None);
+        assert_eq!((&named.end, named.field("to")), (&Ok(Done::Ok), checksum(&SAFE).as_str()));
+        // a file about the wallet's own Safe needs no name
+        let mine = state(Some(SafeState { address: own, ..safe_state(vec![member.address], 1) }), vec![member.clone()]);
+        std::fs::write(&file, mine.to_json().to_string()).unwrap();
+        let unnamed = ran(&pay, ABANDON_12, None);
+        assert_eq!((&unnamed.end, unnamed.field("to")), (&Ok(Done::Ok), checksum(&own).as_str()));
+        // and a file without a Safe has nothing to sign for
+        std::fs::write(&file, State { safe: None, ..mine }.to_json().to_string()).unwrap();
+        assert!(ran(&pay, ABANDON_12, None).refusal().contains("holds no Safe"));
+    }
+
+    /// On a local test chain the wallet's own Safe is elsewhere: without its address nothing is
+    /// read as a Safe and nothing is signed.
+    #[test]
+    fn a_local_chain_needs_the_safe_named() {
+        if !cfg!(feature = "local-chains") {
+            return;
+        }
+        let folder = Folder::new();
+        let records = folder.0.join("r");
+        let file = folder.0.join("state.json");
+        let (keys, _) = public(ABANDON_12);
+        let member = member_state(keys.first, vec![(0, payment_key(keys.pays, SAFE))]);
+        let held = State { chain: 31_337, ..state(Some(safe_state(vec![member.address], 1)), vec![member.clone()]) };
+        let rpc = network_of(held.clone(), None);
+        std::fs::write(&file, held.to_json().to_string()).unwrap();
+        let local = "On a local test chain the wallet's own Safe has another address";
+        let pay = format!("pay --to {} --value 1 --records {}", checksum(&NEW), records.display());
+        for source in ["--rpc http://x".to_string(), format!("--state {}", file.display())] {
+            assert!(ran(&format!("{pay} {source}"), ABANDON_12, Some(&rpc)).refusal().starts_with(local), "{source}");
+            let without_safe = State { safe: None, ..held.clone() };
+            std::fs::write(&file, without_safe.to_json().to_string()).unwrap();
+            assert!(ran(&format!("register --records {} {source}", records.display()), ABANDON_12, Some(&network_of(without_safe, None))).refusal().starts_with(local), "{source}");
+            std::fs::write(&file, held.to_json().to_string()).unwrap();
+        }
+        assert!(!records.exists());
+        // the read of the network stopped before any Safe was asked
+        assert!(rpc.asked.borrow().iter().all(|(method, _)| method != "eth_call"));
+        // with the Safe named, the chain is one to sign for
+        let named = ran(&format!("{pay} --rpc http://x --own-safe {}", checksum(&SAFE)), ABANDON_12, Some(&rpc));
+        assert_eq!(named.end, Ok(Done::Ok), "{}", named.out);
+        assert!(named.out.contains("a local test chain (chain id 31337)"));
     }
 }

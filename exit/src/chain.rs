@@ -1,8 +1,13 @@
 //! Reads from a network, through JSON-RPC. This program opens no connection itself: each set of
 //! requests goes to one `curl` child process, and only when the user gave `--rpc`.
+//!
+//! An endpoint is not trusted with the terminal or with this computer's memory and time: its text
+//! is printed only through `said`, and a set of requests has one deadline and limits of size.
 
-use std::io::Write;
+use std::io::{Read, Write};
 use std::process::{Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use winterlock_core::hex;
@@ -11,7 +16,7 @@ use crate::abi::Address;
 
 /// One JSON-RPC request: the method and its parameters.
 pub type Request = (&'static str, Value);
-/// Its result, or the endpoint's error for it as a sentence.
+/// Its result, or the endpoint's error for it: its words as `said` gives them.
 pub type Answer = Result<Value, String>;
 
 /// An endpoint that answers JSON-RPC requests, in the order they were asked.
@@ -19,19 +24,79 @@ pub trait Rpc {
     fn ask(&self, requests: &[Request]) -> Result<Vec<Answer>, String>;
 }
 
+/// Text that did not come from this tool, such as an endpoint's error message, made fit to print
+/// and marked as someone else's words: printable ASCII only, anything else as a question mark, on
+/// one line, at most 200 characters, between double quotes after the name of who said it. So it
+/// can't clear the screen or pass for a line of the tool's own.
+pub fn said(who: &str, text: &str) -> String {
+    const MOST: usize = 200;
+    let clean: String = text
+        .chars()
+        .take(MOST)
+        .map(|c| match c {
+            '"' => '\'',
+            ' ' => ' ',
+            c if c.is_ascii_graphic() => c,
+            _ => '?',
+        })
+        .collect();
+    let cut = if text.chars().nth(MOST).is_some() { " (cut here)" } else { "" };
+    format!("{who} said: \"{clean}\"{cut}")
+}
+
+/// The limits of one set of requests.
+#[derive(Clone, Copy, Debug)]
+pub struct Limits {
+    /// For all requests together. curl is stopped when it is over.
+    pub deadline: Duration,
+    /// The most bytes of one answer.
+    pub answer: usize,
+    /// The most bytes of all answers together.
+    pub total: usize,
+}
+
+/// A block's header with the hashes of its transactions is the largest honest answer: tens of
+/// kilobytes. The largest set is a member's 38 reads, a few hundred bytes each.
+const LIMITS: Limits = Limits { deadline: Duration::from_secs(90), answer: 1 << 20, total: 4 << 20 };
+
 /// The endpoint at a URL, asked through `curl`.
+#[derive(Debug)]
 pub struct Curl {
     url: String,
+    limits: Limits,
+}
+
+/// Whether the part of a URL after `http://` names this computer and nothing else: 127.0.0.1,
+/// localhost or [::1], then a port or none, then the path.
+fn this_computer(rest: &str) -> bool {
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let port = |port: &str| !port.is_empty() && port.len() <= 5 && port.bytes().all(|b| b.is_ascii_digit());
+    if let Some(after) = authority.strip_prefix("[::1]") {
+        return after.is_empty() || after.strip_prefix(':').is_some_and(port);
+    }
+    match authority.split_once(':') {
+        Some((host, after)) => matches!(host, "127.0.0.1" | "localhost") && port(after),
+        None => matches!(authority, "127.0.0.1" | "localhost"),
+    }
 }
 
 impl Curl {
-    /// Only http and https, and no character that could end the URL's line in curl's configuration.
+    /// https, or http to this computer only: what goes over http to another computer, anyone on
+    /// the way can read and change. And no character that could end the URL's line in curl's
+    /// configuration.
     pub fn new(url: &str) -> Result<Curl, String> {
         let lower = url.to_ascii_lowercase();
-        if !(lower.starts_with("http://") || lower.starts_with("https://")) || url.chars().any(|c| c.is_control() || c == ' ') {
-            return Err("--rpc takes the URL of a JSON-RPC endpoint, which starts with http:// or https://.".into());
+        if url.chars().any(|c| c.is_control() || c == ' ') || !(lower.starts_with("http://") || lower.starts_with("https://")) {
+            return Err("--rpc takes the URL of a JSON-RPC endpoint, which starts with https://.".into());
         }
-        Ok(Curl { url: url.into() })
+        if let Some(rest) = lower.strip_prefix("http://")
+            && !this_computer(rest)
+        {
+            return Err("--rpc takes an https:// URL. http:// is taken only for an endpoint on this computer (127.0.0.1, localhost or [::1]): \
+                        on the way to another computer, anyone could read and change what is sent."
+                .into());
+        }
+        Ok(Curl { url: url.into(), limits: LIMITS })
     }
 }
 
@@ -40,27 +105,39 @@ fn quoted(value: &str) -> String {
     format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-/// curl's configuration for these requests: one POST each, over one connection.
-fn configuration(url: &str, bodies: &[String]) -> String {
-    let mut out = String::new();
+/// curl's configuration for these requests: one POST each, over one connection, and no request
+/// after one that failed.
+fn configuration(url: &str, bodies: &[String], limits: &Limits) -> String {
+    // fail-early counts for all requests. So does -q, which comes on the command line.
+    let mut out = String::from("fail-early\n");
+    let seconds = limits.deadline.as_secs().max(1);
     for (n, body) in bodies.iter().enumerate() {
         if n > 0 {
             out.push_str("next\n");
         }
         // globoff: the URL is one address, also with brackets or braces in it.
-        out.push_str("silent\nshow-error\ngloboff\nmax-time = 60\nproto = \"=http,https\"\n");
+        out.push_str("silent\nshow-error\ngloboff\nproto = \"=http,https\"\n");
+        out.push_str(&format!("connect-timeout = {}\nmax-time = {seconds}\nmax-filesize = {}\n", seconds.min(20), limits.answer));
         out.push_str("header = \"Content-Type: application/json\"\n");
         out.push_str(&format!("url = {}\ndata = {}\n", quoted(url), quoted(body)));
     }
     out
 }
 
-/// What the endpoint sent back for `count` requests: one JSON object each, one after another.
-fn answers(output: &[u8], count: usize) -> Result<Vec<Answer>, String> {
+/// What the endpoint sent back for `count` requests: one JSON object each, one after another,
+/// none larger than `most` bytes.
+fn answers(output: &[u8], count: usize, most: usize) -> Result<Vec<Answer>, String> {
     let mut out = Vec::new();
-    for (n, reply) in serde_json::Deserializer::from_slice(output).into_iter::<Value>().enumerate() {
+    let mut stream = serde_json::Deserializer::from_slice(output).into_iter::<Value>();
+    let mut before = 0;
+    while let Some(reply) = stream.next() {
         let reply = reply.map_err(|_| not_json(output))?;
-        if reply["id"] != json!(n) {
+        let size = stream.byte_offset() - before;
+        before = stream.byte_offset();
+        if size > most {
+            return Err(too_large(&format!("one answer has more than {most} bytes")));
+        }
+        if reply["id"] != json!(out.len()) {
             return Err(not_json(output));
         }
         out.push(match (reply.get("result"), reply.get("error")) {
@@ -75,18 +152,22 @@ fn answers(output: &[u8], count: usize) -> Result<Vec<Answer>, String> {
     Ok(out)
 }
 
-fn not_json(output: &[u8]) -> String {
-    let shown: String = String::from_utf8_lossy(output).chars().filter(|c| !c.is_control()).take(200).collect();
-    format!("The endpoint did not answer each request with JSON-RPC. It sent: {shown}")
+fn too_large(what: &str) -> String {
+    format!("The endpoint sent more than this tool reads: {what}. The tool stopped reading.")
 }
 
-/// A JSON-RPC error as one line: its message, and the text of a revert where the data holds one.
-fn refusal(error: &Value) -> String {
+fn not_json(output: &[u8]) -> String {
+    format!("The endpoint did not answer each request with JSON-RPC. {}", said("The endpoint", &String::from_utf8_lossy(&output[..output.len().min(800)])))
+}
+
+/// A JSON-RPC error as the endpoint's words: its message, and the text of a revert where the
+/// data holds one.
+pub fn refusal(error: &Value) -> String {
     let message = error["message"].as_str().unwrap_or("an error without a message");
     let reason = error["data"].as_str().and_then(hex::decode).and_then(|data| revert_text(&data));
     match reason {
-        Some(reason) if !message.contains(&reason) => format!("{message}: {reason}"),
-        _ => message.into(),
+        Some(reason) if !message.contains(&reason) => said("The endpoint", &format!("{message}: {reason}")),
+        _ => said("The endpoint", message),
     }
 }
 
@@ -98,14 +179,29 @@ fn revert_text(data: &[u8]) -> Option<String> {
     (text.len() <= 200 && text.iter().all(|b| b.is_ascii_graphic() || *b == b' ')).then(|| String::from_utf8_lossy(text).into_owned())
 }
 
+/// Reads `from` to its end, or to one byte more than `most`: then it stops, and closing the pipe
+/// stops the program that writes to it.
+fn capped(mut from: impl Read, most: usize) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut chunk = [0u8; 16 * 1024];
+    while out.len() <= most {
+        match from.read(&mut chunk) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => out.extend_from_slice(&chunk[..n.min(most + 1 - out.len())]),
+        }
+    }
+    out
+}
+
 impl Rpc for Curl {
     fn ask(&self, requests: &[Request]) -> Result<Vec<Answer>, String> {
+        let limits = self.limits;
         let bodies: Vec<String> = requests
             .iter()
             .enumerate()
             .map(|(id, (method, params))| json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }).to_string())
             .collect();
-        let failed = |why: String| format!("Asking the endpoint failed: {why}");
+        let failed = |why: &str| format!("Asking the endpoint failed. {why}");
         // -q first: only this configuration, not a .curlrc of the user.
         let mut child = Command::new("curl")
             .args(["-q", "--config", "-"])
@@ -114,15 +210,38 @@ impl Rpc for Curl {
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| format!("--rpc needs the program curl, which could not be started: {e}"))?;
-        // curl reads all of its configuration before it sends anything, so this can't block on its output
-        let mut stdin = child.stdin.take().expect("piped");
-        stdin.write_all(configuration(&self.url, &bodies).as_bytes()).map_err(|e| failed(e.to_string()))?;
+        let (mut stdin, stdout, stderr) = (child.stdin.take().expect("piped"), child.stdout.take().expect("piped"), child.stderr.take().expect("piped"));
+        // Both pipes are read while curl runs, so it never waits for this program to read.
+        let answers_read = thread::spawn(move || capped(stdout, limits.total));
+        let errors_read = thread::spawn(move || capped(stderr, 4_000));
+        // curl reads all of its configuration before it sends anything.
+        let written = stdin.write_all(configuration(&self.url, &bodies, &limits).as_bytes());
         drop(stdin);
-        let output = child.wait_with_output().map_err(|e| failed(e.to_string()))?;
-        if !output.status.success() {
-            return Err(failed(String::from_utf8_lossy(&output.stderr).trim().into()));
+        // One deadline for all requests together: curl's own limit is for each of them.
+        let started = Instant::now();
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break Some(status),
+                Ok(None) if started.elapsed() < limits.deadline + Duration::from_secs(1) => thread::sleep(Duration::from_millis(5)),
+                _ => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break None;
+                }
+            }
+        };
+        let output = answers_read.join().unwrap_or_default();
+        let errors = errors_read.join().unwrap_or_default();
+        if output.len() > limits.total {
+            return Err(too_large(&format!("the answers have more than {} bytes together", limits.total)));
         }
-        answers(&output.stdout, requests.len())
+        let Some(status) = status else {
+            return Err(failed(&format!("It did not answer all requests within {} seconds, and the tool stopped waiting.", limits.deadline.as_secs())));
+        };
+        if !status.success() || written.is_err() {
+            return Err(failed(&said("curl", String::from_utf8_lossy(&errors).trim())));
+        }
+        answers(&output, requests.len(), limits.answer)
     }
 }
 
@@ -189,8 +308,12 @@ pub fn simulate(rpc: &dyn Rpc, from: Option<&Address>, to: &Address, data: &[u8]
 pub mod tests {
     use super::*;
     use std::cell::RefCell;
+    use std::net::{TcpListener, TcpStream};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
-    /// An endpoint that answers from a function, and keeps what it was asked.
+    /// An endpoint that answers from a function, and keeps what it was asked. The function gives
+    /// a result, or the message of the endpoint's error as the endpoint would send it.
     pub struct Fake<F: Fn(&str, &Value) -> Answer> {
         pub answer: F,
         pub asked: RefCell<Vec<(String, Value)>>,
@@ -208,43 +331,238 @@ pub mod tests {
                 .iter()
                 .map(|(method, params)| {
                     self.asked.borrow_mut().push((method.to_string(), params.clone()));
-                    (self.answer)(method, params)
+                    // an error's message goes the way that `answers` takes it
+                    (self.answer)(method, params).map_err(|message| refusal(&json!({ "message": message })))
                 })
                 .collect())
         }
     }
 
+    /// What the endpoint of `serve` does with a request.
+    pub enum Reply {
+        Result(Value),
+        /// A JSON-RPC error with this message.
+        Error(String),
+        /// These bytes as the body, whatever they are.
+        Raw(Vec<u8>),
+        /// No answer.
+        Hang,
+        /// The connection is closed without an answer.
+        Close,
+    }
+
+    /// An endpoint on this computer for the real `curl`: a thread that answers each request from
+    /// a function, one connection at a time. It ends with the test process.
+    pub struct Server {
+        pub url: String,
+        /// How many requests came.
+        pub requests: Arc<AtomicUsize>,
+    }
+
+    impl Server {
+        pub fn curl(&self, limits: Limits) -> Curl {
+            Curl { limits, ..Curl::new(&self.url).unwrap() }
+        }
+    }
+
+    /// One request's body from a connection, or nothing at its end.
+    fn request(stream: &mut TcpStream) -> Option<Vec<u8>> {
+        let mut head = Vec::new();
+        let mut byte = [0u8];
+        while !head.ends_with(b"\r\n\r\n") {
+            if stream.read(&mut byte).ok()? == 0 {
+                return None;
+            }
+            head.push(byte[0]);
+        }
+        let head = String::from_utf8_lossy(&head).to_ascii_lowercase();
+        let length: usize = head.lines().find_map(|line| line.strip_prefix("content-length:"))?.trim().parse().ok()?;
+        let mut body = vec![0; length];
+        stream.read_exact(&mut body).ok()?;
+        Some(body)
+    }
+
+    pub fn serve(reply: impl Fn(&str, &Value) -> Reply + Send + 'static) -> Server {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let requests = Arc::new(AtomicUsize::new(0));
+        let seen = requests.clone();
+        thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                while let Some(body) = request(&mut stream) {
+                    seen.fetch_add(1, Ordering::SeqCst);
+                    let asked: Value = serde_json::from_slice(&body).unwrap();
+                    let body = match reply(asked["method"].as_str().unwrap(), &asked["params"]) {
+                        Reply::Result(result) => json!({ "jsonrpc": "2.0", "id": asked["id"], "result": result }).to_string().into_bytes(),
+                        Reply::Error(message) => json!({ "jsonrpc": "2.0", "id": asked["id"], "error": { "code": 3, "message": message } }).to_string().into_bytes(),
+                        Reply::Raw(bytes) => bytes,
+                        Reply::Hang => {
+                            thread::sleep(Duration::from_secs(20));
+                            break;
+                        }
+                        Reply::Close => break,
+                    };
+                    let head = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n", body.len());
+                    if stream.write_all(head.as_bytes()).and_then(|()| stream.write_all(&body)).is_err() {
+                        break;
+                    }
+                }
+            }
+        });
+        Server { url, requests }
+    }
+
+    const TEST_LIMITS: Limits = Limits { deadline: Duration::from_secs(20), answer: 1 << 20, total: 4 << 20 };
+
+    /// https, and http only to this computer.
     #[test]
-    fn only_http_urls() {
-        assert!(Curl::new("https://rpc.example/v1/key").is_ok() && Curl::new("http://127.0.0.1:8545").is_ok());
+    fn only_https_and_http_to_this_computer() {
+        for good in ["https://rpc.example/v1/key", "HTTPS://rpc.example", "http://127.0.0.1:8545", "http://localhost", "http://localhost:8545/path?x=1", "http://[::1]:8545/", "http://[::1]"] {
+            assert!(Curl::new(good).is_ok(), "{good}");
+        }
         for bad in ["", "rpc.example", "file:///etc/passwd", "-K /tmp/x", "https://a b", "https://a\nurl = \"x\"", "ftp://x"] {
-            assert!(Curl::new(bad).is_err(), "{bad:?}");
+            assert!(Curl::new(bad).unwrap_err().contains("starts with https://"), "{bad:?}");
+        }
+        for other in [
+            "http://rpc.example",
+            "http://rpc.example:8545/",
+            "http://127.0.0.1.example.org/",
+            "http://localhost.example.org",
+            "http://localhost@example.org/",
+            "http://127.0.0.1:80@example.org/",
+            "http://127.0.0.1\\@example.org/",
+            "http://127.0.0.2",
+            "http://[::2]:8545",
+            "http://[::1]example.org",
+            "http://127.0.0.1:port",
+            "http://",
+        ] {
+            assert!(Curl::new(other).unwrap_err().contains("only for an endpoint on this computer"), "{other}");
         }
     }
 
     #[test]
     fn a_configuration_keeps_each_value_in_its_quotes() {
-        let text = configuration("http://h/?a=\"b\\", &[r#"{"method":"eth_chainId"}"#.into(), "{}".into()]);
+        let text = configuration("http://h/?a=\"b\\", &[r#"{"method":"eth_chainId"}"#.into(), "{}".into()], &LIMITS);
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines.iter().filter(|l| **l == "next").count(), 1);
         assert!(lines.contains(&r#"url = "http://h/?a=\"b\\""#));
         assert!(lines.contains(&r#"data = "{\"method\":\"eth_chainId\"}""#));
         assert_eq!(lines.iter().filter(|l| l.starts_with("proto = ")).count(), 2);
         assert_eq!(lines.iter().filter(|l| **l == "globoff").count(), 2);
+        // no request after one that failed, and each with its limits of time and size
+        assert_eq!(lines[0], "fail-early");
+        for limit in ["connect-timeout = 20", "max-time = 90", "max-filesize = 1048576"] {
+            assert_eq!(lines.iter().filter(|l| **l == limit).count(), 2, "{limit}");
+        }
     }
 
     #[test]
     fn answers_come_in_the_order_of_the_requests() {
         let output = br#"{"jsonrpc":"2.0","id":0,"result":"0xaa36a7"}
             {"jsonrpc":"2.0","id":1,"error":{"code":3,"message":"execution reverted","data":"0x08c379a0000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000054753303133000000000000000000000000000000000000000000000000000000"}}"#;
-        let read = answers(output, 2).unwrap();
+        let read = answers(output, 2, 1 << 20).unwrap();
         assert_eq!(read[0], Ok(json!("0xaa36a7")));
-        assert_eq!(read[1], Err("execution reverted: GS013".into()));
+        assert_eq!(read[1], Err("The endpoint said: \"execution reverted: GS013\"".into()));
         // one answer too few, another order, and no JSON at all
-        assert!(answers(output, 3).is_err());
-        assert!(answers(br#"{"id":1,"result":"0x"}{"id":0,"result":"0x"}"#, 2).is_err());
-        assert!(answers(b"<html>busy</html>", 1).unwrap_err().contains("<html>busy</html>"));
-        assert!(answers(br#"{"id":0}"#, 1).is_err());
+        assert!(answers(output, 3, 1 << 20).is_err());
+        assert!(answers(br#"{"id":1,"result":"0x"}{"id":0,"result":"0x"}"#, 2, 1 << 20).is_err());
+        assert!(answers(b"<html>busy</html>", 1, 1 << 20).unwrap_err().contains("The endpoint said: \"<html>busy</html>\""));
+        assert!(answers(br#"{"id":0}"#, 1, 1 << 20).is_err());
+        // an answer of more bytes than one may have
+        let large = format!(r#"{{"id":0,"result":"0x{}"}}{{"id":1,"result":"0x"}}"#, "00".repeat(600));
+        assert!(answers(large.as_bytes(), 2, 2_000).is_ok());
+        assert!(answers(large.as_bytes(), 2, 1_000).unwrap_err().contains("one answer has more than 1000 bytes"));
+    }
+
+    /// An endpoint's text can't move the cursor, clear the screen, take several lines or close
+    /// its own quotation.
+    #[test]
+    fn an_endpoints_words_are_plain_and_marked() {
+        assert_eq!(said("The endpoint", "execution reverted"), "The endpoint said: \"execution reverted\"");
+        let forged = "x\u{1b}[2J\u{1b}[H\r\nTest:         It would pass on the latest block.\n  to: 0x01 \"quoted\" \u{202e}\u{7f}\t\u{0}\u{e9}";
+        let shown = said("The endpoint", forged);
+        assert_eq!(shown, "The endpoint said: \"x?[2J?[H??Test:         It would pass on the latest block.?  to: 0x01 'quoted' ?????\"");
+        assert!(shown.chars().all(|c| c == ' ' || c.is_ascii_graphic()));
+        assert_eq!(shown.matches('"').count(), 2);
+        let long = said("curl", &"a".repeat(500));
+        assert_eq!(long, format!("curl said: \"{}\" (cut here)", "a".repeat(200)));
+        assert!(!said("curl", &"a".repeat(200)).contains("cut"));
+        // the message and the text of a revert of a JSON-RPC error
+        let error = json!({ "message": "bad\u{1b}]0;title\u{7}", "data": "0x" });
+        assert_eq!(refusal(&error), "The endpoint said: \"bad?]0;title?\"");
+        assert_eq!(refusal(&json!({ "code": 3 })), "The endpoint said: \"an error without a message\"");
+        assert!(not_json("\u{1b}[2J<html>".repeat(300).as_bytes()).contains("(cut here)"));
+    }
+
+    /// The real curl against an endpoint on this computer: answers in order, and an error's
+    /// message with terminal codes in it comes back plain.
+    #[test]
+    fn curl_asks_and_reads() {
+        let server = serve(|method, params| match method {
+            "eth_chainId" => Reply::Result(json!("0xaa36a7")),
+            "eth_call" if params[0]["data"] == "0x01" => Reply::Error("reverted \u{1b}[2J\u{1b}[1;1H\nTest: It would pass".into()),
+            _ => Reply::Result(json!("0x1234")),
+        });
+        let rpc = server.curl(TEST_LIMITS);
+        let read = rpc.ask(&[("eth_chainId", json!([])), ("eth_call", json!([{ "data": "0x01" }])), ("eth_call", json!([{ "data": "0x02" }]))]).unwrap();
+        assert_eq!(read[0], Ok(json!("0xaa36a7")));
+        assert_eq!(read[1], Err("The endpoint said: \"reverted ?[2J?[1;1H?Test: It would pass\"".into()));
+        assert_eq!(read[2], Ok(json!("0x1234")));
+        assert_eq!(server.requests.load(Ordering::SeqCst), 3);
+    }
+
+    /// An endpoint that does not answer: the tool stops waiting at the deadline of the whole set.
+    #[test]
+    fn curl_stops_at_the_deadline() {
+        let server = serve(|method, _| if method == "eth_chainId" { Reply::Result(json!("0x1")) } else { Reply::Hang });
+        let rpc = server.curl(Limits { deadline: Duration::from_secs(2), ..TEST_LIMITS });
+        let started = Instant::now();
+        let stopped = rpc.ask(&[("eth_chainId", json!([])), ("eth_call", json!([])), ("eth_call", json!([]))]).unwrap_err();
+        assert!(stopped.starts_with("Asking the endpoint failed."), "{stopped}");
+        assert!(started.elapsed() < Duration::from_secs(6), "{:?}", started.elapsed());
+        // the request after the one that got no answer was not sent
+        assert_eq!(server.requests.load(Ordering::SeqCst), 2);
+    }
+
+    /// No request is sent after one that failed.
+    #[test]
+    fn curl_stops_at_the_first_failed_request() {
+        let server = serve(|_, _| Reply::Close);
+        let rpc = server.curl(TEST_LIMITS);
+        let failed = rpc.ask(&[("eth_chainId", json!([])), ("eth_call", json!([])), ("eth_call", json!([]))]).unwrap_err();
+        assert!(failed.starts_with("Asking the endpoint failed. curl said: \"curl: ("), "{failed}");
+        assert_eq!(server.requests.load(Ordering::SeqCst), 1);
+    }
+
+    /// Answers that are too large, one alone or all together, are not read to their end.
+    #[test]
+    fn curl_reads_no_more_than_the_limits() {
+        let large = |id: u64, bytes: usize| Reply::Raw(format!(r#"{{"jsonrpc":"2.0","id":{id},"result":"0x{}"}}"#, "00".repeat(bytes)).into_bytes());
+        // one answer of 300,000 bytes where one may have 100,000: curl refuses it
+        let server = serve(move |_, _| large(0, 150_000));
+        let one = server.curl(Limits { answer: 100_000, ..TEST_LIMITS }).ask(&[("eth_call", json!([]))]).unwrap_err();
+        assert!(one.starts_with("Asking the endpoint failed.") || one.contains("one answer has more than 100000 bytes"), "{one}");
+        // four answers of 60,000 bytes where all together may have 150,000
+        let count = Arc::new(AtomicUsize::new(0));
+        let next = count.clone();
+        let server = serve(move |_, _| large(next.fetch_add(1, Ordering::SeqCst) as u64, 30_000));
+        let requests: Vec<Request> = (0..4).map(|_| ("eth_call", json!([]))).collect();
+        let all = server.curl(Limits { total: 150_000, ..TEST_LIMITS }).ask(&requests).unwrap_err();
+        assert_eq!(all, "The endpoint sent more than this tool reads: the answers have more than 150000 bytes together. The tool stopped reading.");
+        // within the limits the same answers are read
+        let next = Arc::new(AtomicUsize::new(0));
+        let server = serve(move |_, _| large(next.fetch_add(1, Ordering::SeqCst) as u64, 30_000));
+        assert_eq!(server.curl(TEST_LIMITS).ask(&requests).unwrap().len(), 4);
+    }
+
+    #[test]
+    fn a_pipe_is_read_to_its_limit_and_no_further() {
+        assert_eq!(capped(&[7u8; 100][..], 100).len(), 100);
+        assert_eq!(capped(&[7u8; 101][..], 100).len(), 101);
+        assert_eq!(capped(&[7u8; 100_000][..], 100).len(), 101);
+        assert!(capped(&[][..], 100).is_empty());
     }
 
     #[test]
@@ -267,7 +585,7 @@ pub mod tests {
         });
         assert_eq!(latest(&rpc).unwrap(), (84_532, 16, 0x6553f100));
         let read = calls(&rpc, 16, &[([1; 20], vec![0]), ([2; 20], vec![1])]).unwrap();
-        assert_eq!(read, vec![Ok(vec![0x12, 0x34]), Err("execution reverted".into())]);
+        assert_eq!(read, vec![Ok(vec![0x12, 0x34]), Err("The endpoint said: \"execution reverted\"".into())]);
         assert_eq!(codes(&rpc, 16, &[[1; 20]]).unwrap(), vec![vec![0x36, 0x3d]]);
         // every read names the block
         let asked = rpc.asked.borrow();
@@ -282,6 +600,9 @@ pub mod tests {
         assert_eq!(simulate(&passes, None, &[2; 20], &[3]).unwrap(), Ok((vec![1], 21_000)));
         assert!(passes.asked.borrow()[2].1[0].get("from").is_none());
         let fails = Fake::new(|_, _| Err("execution reverted: GS026".into()));
-        assert_eq!(simulate(&fails, Some(&[1; 20]), &[2; 20], &[3]).unwrap(), Err("execution reverted: GS026".into()));
+        assert_eq!(simulate(&fails, Some(&[1; 20]), &[2; 20], &[3]).unwrap(), Err("The endpoint said: \"execution reverted: GS026\"".into()));
+        // an answer that is no number is not a verdict: the test could not be done
+        let odd = Fake::new(|method, _| Ok(if method == "eth_call" { json!("0x01") } else { json!("a lot") }));
+        assert!(simulate(&odd, None, &[2; 20], &[3]).is_err());
     }
 }

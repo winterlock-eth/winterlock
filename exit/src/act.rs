@@ -28,16 +28,27 @@ pub enum What {
     Pay { to: Address, value: U256, data: Vec<u8> },
 }
 
-/// A Safe transaction, what it does in one sentence, and what the user should know before it is sent.
+/// How many of a Safe's owners must approve after a transaction, as far as the transaction says.
+/// The numbers before it come from an endpoint or a state file, so this tool never calls them
+/// "as now": it says what the transaction sets, and what was read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum After {
+    /// The transaction sets the threshold itself: this many of this many owners.
+    Sets { threshold: u64, owners: usize },
+    /// The transaction changes neither the number of owners nor the threshold.
+    Keeps,
+    /// A call to the Safe itself, which this tool does not read: it can change both.
+    Unknown,
+}
+
+/// A Safe transaction, what it does in one sentence, and what the user should know before it is
+/// signed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Planned {
     pub tx: SafeTx,
     pub does: String,
+    pub after: After,
     pub notes: Vec<String>,
-}
-
-fn owners(n: usize) -> String {
-    if n == 1 { "1 owner".into() } else { format!("{n} owners") }
 }
 
 /// Whether a Safe of this version asks a member in a way that the member answers
@@ -70,7 +81,7 @@ fn check_new_owner(safe: &SafeState, owner: &Address) -> Result<(), String> {
 /// The Safe transaction of `what`, signed through `member`: no fee, and the Safe's current nonce.
 pub fn plan(what: &What, safe: &SafeState, member: &Address) -> Result<Planned, String> {
     if !from_14(&safe.version) {
-        return Err(format!("This Safe has version {}. A Winterlock member approves only for Safe 1.4.1 and later.", safe.version));
+        return Err(format!("This Safe has version {}. A Winterlock member approves only for a Safe of version 1.4.0 or later.", safe.version));
     }
     if !safe.owners.contains(member) {
         return Err(format!(
@@ -80,34 +91,30 @@ pub fn plan(what: &What, safe: &SafeState, member: &Address) -> Result<Planned, 
         ));
     }
     let (n, threshold) = (safe.owners.len(), safe.threshold);
-    let approve = |t: u64| format!("{t} of them must approve a transaction");
     let mut notes = Vec::new();
     let locks = "If nobody holds the key of that address, or the address is wrong, the Safe is locked for good.";
-    let (to, value, data, does) = match what {
+    let (to, value, data, does, after) = match what {
         What::AddOwner { owner } => {
             check_new_owner(safe, owner)?;
             notes.push(format!("Check the address {}. To leave Winterlock step by step: add the new owner, send a test transaction that the new owner approves, and only then remove this member with remove-owner.", checksum(owner)));
-            let does = format!("The Safe adds the owner {}. It then has {}, and {}, as now.", checksum(owner), owners(n + 1), approve(threshold));
-            (safe.address, U256::ZERO, abi::add_owner(owner, threshold), does)
+            let does = format!("The Safe adds the owner {}.", checksum(owner));
+            (safe.address, U256::ZERO, abi::add_owner(owner, threshold), does, After::Sets { threshold, owners: n + 1 })
         }
         What::RemoveOwner { owner } => {
             let prev = previous(safe, owner).ok_or_else(|| format!("{} is not an owner of this Safe.", checksum(owner)))?;
             if n == 1 {
                 return Err("This is the Safe's only owner. A Safe can't be left without an owner: use swap-owner, or add-owner first.".into());
             }
-            let left = (n - 1) as u64;
-            let next = threshold.min(left);
-            let after = if next == threshold {
-                format!("{}, as now", approve(next))
-            } else {
-                format!("{}: the threshold goes down from {threshold}, because fewer owners are left", approve(next))
-            };
+            let next = threshold.min((n - 1) as u64);
+            if next != threshold {
+                notes.push(format!("The threshold goes down from {threshold} to {next}, because fewer owners are left."));
+            }
             if owner == member {
                 notes.push("This removes the Winterlock member itself. After this transaction your recovery words approve nothing for this Safe.".into());
                 notes.push("Only the owners that are left can approve then. Remove the member only after one of them has approved a transaction of this Safe. If their keys are lost or their addresses are wrong, the Safe is locked for good.".into());
             }
-            let does = format!("The Safe removes its owner {}. It then has {}, and {after}.", checksum(owner), owners(n - 1));
-            (safe.address, U256::ZERO, abi::remove_owner(&prev, owner, next), does)
+            let does = format!("The Safe removes its owner {}.", checksum(owner));
+            (safe.address, U256::ZERO, abi::remove_owner(&prev, owner, next), does, After::Sets { threshold: next, owners: n - 1 })
         }
         What::SwapOwner { new_owner } => {
             check_new_owner(safe, new_owner)?;
@@ -116,7 +123,7 @@ pub fn plan(what: &What, safe: &SafeState, member: &Address) -> Result<Planned, 
             notes.push(format!("{} takes the member's place at once. {locks}", checksum(new_owner)));
             notes.push("The safer way has three steps: add-owner, then a test transaction that the new owner approves, then remove-owner.".into());
             let does = format!("The Safe replaces its owner {} (the Winterlock member) with {}.", checksum(member), checksum(new_owner));
-            (safe.address, U256::ZERO, abi::swap_owner(&prev, member, new_owner), does)
+            (safe.address, U256::ZERO, abi::swap_owner(&prev, member, new_owner), does, After::Keeps)
         }
         What::Pay { to, value, data } => {
             if *to == NONE {
@@ -136,14 +143,20 @@ pub fn plan(what: &What, safe: &SafeState, member: &Address) -> Result<Planned, 
                 let function = data.get(..4).map_or("none".into(), encode0x);
                 format!("The Safe calls {} with {} bytes of data (function {function}) and {sends}.", checksum(to), data.len())
             };
-            if *to == safe.address {
+            let itself = *to == safe.address;
+            if itself && data.is_empty() {
+                notes.push(format!(
+                    "The Safe sends this to itself, which changes nothing. It uses up the Safe's nonce {}: any other transaction signed for that nonce can't be carried out afterwards.",
+                    safe.nonce
+                ));
+            } else if itself {
                 notes.push("This is a call to the Safe itself. Such a call can change its owners, its threshold, its modules or its guard.".into());
             }
-            (*to, *value, data.clone(), does)
+            (*to, *value, data.clone(), does, if itself && !data.is_empty() { After::Unknown } else { After::Keeps })
         }
     };
     let tx = SafeTx { to, value, data, operation: Operation::Call, nonce: U256::from_u64(safe.nonce), ..Default::default() };
-    Ok(Planned { tx, does, notes })
+    Ok(Planned { tx, does, after, notes })
 }
 
 // --- the member and the row that sign ---
@@ -242,6 +255,9 @@ pub fn vote_context(chain: u64, member: &MemberState, at: u8, row: &Row) -> Cont
 pub struct Registration {
     pub member: Address,
     pub target: u128,
+    /// The row's number among the words' rows, and the key that it holds now, if any.
+    pub at: u8,
+    pub replaces: Option<Word>,
     pub key: Key,
     pub deadline: u64,
     /// The body of the grant and of the possession: abi.encode(target, head, key, deadline).
@@ -292,6 +308,7 @@ pub fn registration(state: &State, member: &MemberState, words: &Public, safe: &
         ));
     }
     let mut notes = Vec::new();
+    let mut replaces = None;
     let at = if own {
         let held = member.row(0);
         if !held.is_empty() && !replace {
@@ -303,6 +320,7 @@ pub fn registration(state: &State, member: &MemberState, words: &Public, safe: &
         }
         if !held.is_empty() {
             notes.push(format!("This replaces the key that the row holds now ({}). That key approves nothing afterwards.", encode0x(&held.key.material)));
+            replaces = Some(held.key.material);
         }
         0
     } else {
@@ -319,6 +337,8 @@ pub fn registration(state: &State, member: &MemberState, words: &Public, safe: &
     Ok(Registration {
         member: member.address,
         target,
+        at,
+        replaces,
         key,
         deadline,
         body: abi::edit_body(target, &member.head, &key, deadline),
@@ -467,13 +487,24 @@ mod tests {
         }
     }
 
+    /// `addOwnerWithThreshold` sets the threshold again. The tool gives it the number that was
+    /// read, says that the transaction sets it, and never calls it "as now": the number read
+    /// may be wrong.
     #[test]
-    fn add_owner_keeps_the_threshold() {
+    fn add_owner_sets_the_threshold_that_was_read_and_says_so() {
         let safe = safe_state(vec![me(), EOA], 2);
         let planned = plan(&What::AddOwner { owner: NEW }, &safe, &me()).unwrap();
         assert_eq!((planned.tx.to, planned.tx.value), (SAFE, U256::ZERO));
         assert_eq!(planned.tx.data, abi::add_owner(&NEW, 2));
-        assert!(planned.does.contains("It then has 3 owners, and 2 of them must approve a transaction, as now."), "{}", planned.does);
+        assert_eq!(planned.does, format!("The Safe adds the owner {}.", checksum(&NEW)));
+        assert_eq!(planned.after, After::Sets { threshold: 2, owners: 3 });
+        // a Safe that really needs 1 of 2, read as 2 of 2: the plan shows the 2 that it would set
+        let claimed = safe_state(vec![me(), EOA], 2);
+        assert_eq!(plan(&What::AddOwner { owner: NEW }, &claimed, &me()).unwrap().after, After::Sets { threshold: 2, owners: 3 });
+        for what in [What::AddOwner { owner: NEW }, What::RemoveOwner { owner: EOA }, What::SwapOwner { new_owner: NEW }] {
+            let planned = plan(&what, &safe_state(vec![me(), EOA, OTHER], 2), &me()).unwrap();
+            assert!(!planned.does.contains("as now") && planned.notes.iter().all(|note| !note.contains("as now")), "{planned:?}");
+        }
         for (bad, why) in [(NONE, "can't be an owner"), (SENTINEL, "can't be an owner"), (SAFE, "its own owner"), (EOA, "already"), (me(), "already")] {
             let refused = plan(&What::AddOwner { owner: bad }, &safe, &me()).unwrap_err();
             assert!(refused.contains(why), "{refused}");
@@ -486,7 +517,8 @@ mod tests {
         let safe = safe_state(vec![NEW, me(), EOA], 2);
         let first = plan(&What::RemoveOwner { owner: NEW }, &safe, &me()).unwrap();
         assert_eq!(first.tx.data, abi::remove_owner(&SENTINEL, &NEW, 2));
-        assert!(first.does.ends_with("It then has 2 owners, and 2 of them must approve a transaction, as now."), "{}", first.does);
+        assert_eq!(first.does, format!("The Safe removes its owner {}.", checksum(&NEW)));
+        assert_eq!(first.after, After::Sets { threshold: 2, owners: 2 });
         assert!(first.notes.is_empty());
         let last = plan(&What::RemoveOwner { owner: EOA }, &safe, &me()).unwrap();
         assert_eq!(last.tx.data, abi::remove_owner(&me(), &EOA, 2));
@@ -494,7 +526,8 @@ mod tests {
         let pair = safe_state(vec![EOA, me()], 2);
         let itself = plan(&What::RemoveOwner { owner: me() }, &pair, &me()).unwrap();
         assert_eq!(itself.tx.data, abi::remove_owner(&EOA, &me(), 1));
-        assert!(itself.does.contains("1 owner, and 1 of them must approve a transaction: the threshold goes down from 2"), "{}", itself.does);
+        assert_eq!(itself.after, After::Sets { threshold: 1, owners: 1 });
+        assert!(itself.notes[0].contains("The threshold goes down from 2 to 1"), "{:?}", itself.notes);
         assert!(itself.notes.iter().any(|n| n.contains("your recovery words approve nothing")));
         assert!(itself.notes.iter().any(|n| n.contains("locked for good")));
 
@@ -508,7 +541,7 @@ mod tests {
         let safe = safe_state(vec![EOA, me()], 1);
         let planned = plan(&What::SwapOwner { new_owner: NEW }, &safe, &me()).unwrap();
         assert_eq!(planned.tx.data, abi::swap_owner(&EOA, &me(), &NEW));
-        assert_eq!(planned.tx.to, SAFE);
+        assert_eq!((planned.tx.to, &planned.after), (SAFE, &After::Keeps));
         assert!(planned.notes.iter().any(|n| n.contains("locked for good")));
         assert!(planned.notes.iter().any(|n| n.contains("add-owner, then a test transaction")));
         for bad in [NONE, SENTINEL, SAFE, EOA, me()] {
@@ -528,9 +561,15 @@ mod tests {
         let transfer = format!("0xa9059cbb{}{:064x}", encode(&word_address(&OTHER)), 2500);
         let token = pay(NEW, 0, &transfer).unwrap();
         assert!(token.does.contains(&format!("to transfer 2500 of the token's smallest units to {}", checksum(&OTHER))), "{}", token.does);
-        // a call to the Safe itself is allowed, and said
+        assert_eq!((&eth.after, &call.after, &token.after), (&After::Keeps, &After::Keeps, &After::Keeps));
+        // a call to the Safe itself is allowed, and said: the tool does not know what it sets
         let itself = pay(SAFE, 0, "0x694e80c30000000000000000000000000000000000000000000000000000000000000002").unwrap();
         assert!(itself.notes[0].contains("a call to the Safe itself"));
+        assert_eq!(itself.after, After::Unknown);
+        // nothing to itself: the way to use up a nonce, which cancels what was signed for it
+        let cancel = pay(SAFE, 0, "").unwrap();
+        assert_eq!((cancel.tx.to, cancel.tx.value, cancel.tx.data.len(), &cancel.after), (SAFE, U256::ZERO, 0, &After::Keeps));
+        assert!(cancel.notes[0].contains("uses up the Safe's nonce 5"), "{:?}", cancel.notes);
         assert!(pay(NEW, 0, "0x01").unwrap().notes.is_empty());
         assert!(pay(NONE, 1, "").unwrap_err().contains("zero address"));
     }
@@ -539,7 +578,8 @@ mod tests {
     fn refuses_an_old_safe_and_a_member_that_is_no_owner() {
         let mut safe = safe_state(vec![me()], 1);
         assert!(plan(&What::AddOwner { owner: NEW }, &safe, &OTHER).unwrap_err().contains("is not an owner of the Safe"));
-        for (version, ok) in [("1.3.0", false), ("1.2.0", false), ("0.1.0", false), ("1.4.1", true), ("1.5.0", true), ("1.4.1+L2", true)] {
+        // as FlatSafeOwner._safeFrom14: every version but those that start with 0., 1.0., 1.1., 1.2. and 1.3.
+        for (version, ok) in [("1.3.0", false), ("1.2.0", false), ("0.1.0", false), ("1.0.0", false), ("1.1.1", false), ("1.4.0", true), ("1.4.1", true), ("1.5.0", true), ("1.4.1+L2", true), ("2.0.0", true)] {
             safe.version = version.into();
             assert_eq!(plan(&What::AddOwner { owner: NEW }, &safe, &me()).is_ok(), ok, "{version}");
         }
@@ -609,6 +649,7 @@ mod tests {
         let held = state(None, vec![member.clone()]);
         let own_row = registration(&held, &member, &WORDS_KEYS, &SAFE, true, false).unwrap();
         assert_eq!((own_row.member, own_row.target, own_row.deadline), (me(), WORDS, held.time + 3_600));
+        assert_eq!((own_row.at, own_row.replaces), (0, None));
         assert_eq!(own_row.key, Key { profile: Profile::LeanSphincs160.id(), material: PAYS, scope: SAFE, start: 0, height: 0, rights: 8 });
         assert_eq!(own_row.body, abi::edit_body(WORDS, &member.head, &own_row.key, held.time + 3_600));
         assert_eq!(own_row.context, Context { chain: held.chain, owner: me(), plan: member.plan, row: 0, stamp: member.manager.stamp });
@@ -619,7 +660,7 @@ mod tests {
         // a shared Safe: the first empty row after the own Safe's
         let busy = member_state(FIRST, vec![(0, payment_key(PAYS, SAFE)), (1, payment_key([0x99; 32], EOA)), (3, payment_key(PAYS, EOA))]);
         let shared = registration(&state(None, vec![busy.clone()]), &busy, &WORDS_KEYS, &OTHER, false, false).unwrap();
-        assert_eq!((shared.target, shared.key.scope), (WORDS + 2, OTHER));
+        assert_eq!((shared.target, shared.at, shared.replaces, shared.key.scope), (WORDS + 2, 2, None, OTHER));
         assert!(shared.notes[0].contains("extension does not know this row"));
         // registered already, for this Safe or for any
         for safe in [SAFE, EOA] {
@@ -638,7 +679,7 @@ mod tests {
         let refused = registration(&held, &half, &WORDS_KEYS, &SAFE, true, false).unwrap_err();
         assert!(refused.contains("--replace") && refused.contains(&encode0x(&[0x99; 32])), "{refused}");
         let replaced = registration(&held, &half, &WORDS_KEYS, &SAFE, true, true).unwrap();
-        assert_eq!(replaced.target, WORDS);
+        assert_eq!((replaced.target, replaced.replaces), (WORDS, Some([0x99; 32])));
         assert!(replaced.notes[0].contains("replaces the key"));
     }
 

@@ -32,6 +32,18 @@ pub fn network(chain: u64) -> Result<&'static str, String> {
     }
 }
 
+/// Whether a text is a Safe's version as Safe's releases write it: three numbers with points
+/// between them, and after them nothing or a short tail such as `+L2`. A version comes from an
+/// endpoint or a state file and is printed, so nothing else passes for one.
+pub fn is_version(text: &str) -> bool {
+    let (numbers, tail) = text.split_at(text.find(['+', '-']).unwrap_or(text.len()));
+    let number = |part: &str| !part.is_empty() && part.len() <= 4 && part.bytes().all(|b| b.is_ascii_digit());
+    numbers.split('.').count() == 3
+        && numbers.split('.').all(number)
+        && tail.len() <= 12
+        && tail.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'))
+}
+
 /// Whether the wallet's own Safe has another address here than on the test networks: a local
 /// chain's Safe factory is compiled there, and its proxy code differs.
 pub fn is_local(chain: u64) -> bool {
@@ -130,9 +142,15 @@ impl core::fmt::Display for ReadError {
 /// Reads the Safe, every owner of it that is a member, and the members of `asked`, all at the
 /// latest block. An address of `asked` that is no member is an error.
 pub fn read(rpc: &dyn Rpc, safe: Option<Address>, asked: &[Address]) -> Result<State, ReadError> {
+    read_where(rpc, &|_| Ok(safe), asked)
+}
+
+/// As `read`, for a Safe whose address depends on the network: `safe` gives it for the chain id,
+/// or says why none can be named there.
+pub fn read_where(rpc: &dyn Rpc, safe: &dyn Fn(u64) -> Result<Option<Address>, String>, asked: &[Address]) -> Result<State, ReadError> {
     let (chain, block, time) = chain::latest(rpc)?;
     network(chain)?;
-    let safe = safe.map(|address| read_safe(rpc, block, address)).transpose()?;
+    let safe = safe(chain)?.map(|address| read_safe(rpc, block, address)).transpose()?;
     let mut candidates: Vec<Address> = asked.to_vec();
     for owner in safe.iter().flat_map(|s| &s.owners) {
         if !candidates.contains(owner) {
@@ -159,7 +177,7 @@ fn read_safe(rpc: &dyn Rpc, block: u64, address: Address) -> Result<SafeState, R
     let read = |answer: &Result<Vec<u8>, String>| answer.clone().map_err(|_| not_a_safe());
     Ok(SafeState {
         address,
-        version: abi::text(&read(version)?).map_err(|_| not_a_safe())?,
+        version: abi::text(&read(version)?).ok().filter(|version| is_version(version)).ok_or_else(not_a_safe)?,
         owners: abi::addresses(&read(owners)?).map_err(|_| not_a_safe())?,
         threshold: abi::uint(&read(threshold)?).map_err(|_| not_a_safe())?,
         nonce: abi::uint(&read(nonce)?).map_err(|_| not_a_safe())?,
@@ -179,7 +197,7 @@ fn read_member(rpc: &dyn Rpc, block: u64, address: Address, genesis: Word) -> Re
     let calls: Vec<(Address, Vec<u8>)> = calls.into_iter().map(|data| (address, data)).collect();
     let mut answers = Vec::new();
     for answer in chain::calls(rpc, block, &calls)? {
-        answers.push(answer.map_err(|why| format!("The member {} did not answer a read: {why}", hex::checksum(&address)))?);
+        answers.push(answer.map_err(|why| format!("The member {} did not answer a read. {why}.", hex::checksum(&address)))?);
     }
     let unexpected = |e: &str| format!("{e} (the member {})", hex::checksum(&address));
     let mut rows = Vec::new();
@@ -314,7 +332,7 @@ fn read_state(value: &Value) -> Option<State> {
             let s = object(value, &["address", "version", "owners", "threshold", "nonce"])?;
             Some(SafeState {
                 address: address(&s["address"])?,
-                version: s["version"].as_str()?.into(),
+                version: s["version"].as_str().filter(|version| is_version(version))?.into(),
                 owners: s["owners"].as_array()?.iter().map(address).collect::<Option<_>>()?,
                 threshold: s["threshold"].as_u64()?,
                 nonce: s["nonce"].as_u64()?,
@@ -483,6 +501,39 @@ pub mod tests {
         assert_eq!(network(31_337).is_ok(), cfg!(feature = "local-chains"));
         assert_eq!(is_local(31_338), cfg!(feature = "local-chains"));
         assert!(!is_local(11_155_111));
+    }
+
+    /// A version is printed, so it must look like one: no other text passes, from an endpoint
+    /// or from a state file.
+    #[test]
+    fn a_version_is_three_numbers_and_a_short_tail() {
+        for good in ["1.4.1", "1.3.0", "1.5.0", "1.4.1+L2", "1.3.0-rc.1", "10.20.30", "0.1.0"] {
+            assert!(is_version(good), "{good}");
+        }
+        for bad in ["", "1.4", "1.4.1.0", "1..1", "v1.4.1", "1.4.x", "1.4.1 ", "1.4.1\u{1b}[2J", "1.4.1+\u{1b}[2J", "1.4.1+a b", "1.4.1+0123456789abc", "12345.1.1", "1.4.1\n"] {
+            assert!(!is_version(bad), "{bad:?}");
+        }
+        let one = member_state([0x11; 32], vec![]);
+        let held = state(Some(safe_state(vec![one.address], 1)), vec![one.clone()]);
+        // an endpoint whose Safe answers VERSION() with other text: not a Safe to this tool
+        let odd = State { safe: Some(SafeState { version: "\u{1b}[2JIt-would-pass".into(), ..safe_state(vec![one.address], 1) }), ..held.clone() };
+        assert_eq!(read(&endpoint(odd.clone()), Some(SAFE), &[]).unwrap_err(), ReadError::NoSafe(SAFE));
+        // and a state file with it is no state file
+        assert!(State::from_json(&odd.to_json()).is_err());
+        assert!(State::from_json(&held.to_json()).is_ok());
+    }
+
+    /// A member that does not answer a read: the endpoint's words come marked as its own.
+    #[test]
+    fn a_failed_read_quotes_the_endpoint() {
+        let one = member_state([0x11; 32], vec![]);
+        let honest = endpoint(state(None, vec![one.clone()]));
+        let rpc = Fake::new(|method, params| {
+            let plan_call = method == "eth_call" && params[0]["data"] == hex::encode0x(&abi::plan_hash());
+            if plan_call { Err("busy\u{1b}[2J\nTest: It would pass".into()) } else { (honest.answer)(method, params) }
+        });
+        let refused = read(&rpc, None, &[one.address]).unwrap_err().to_string();
+        assert!(refused.ends_with("did not answer a read. The endpoint said: \"busy?[2J?Test: It would pass\"."), "{refused}");
     }
 
     #[test]
