@@ -336,6 +336,16 @@ def a_yes_before_the_question_is_not_taken_with_words_from_a_file(tool, folder, 
     terminal = Terminal(["sh", "-c", f"exec {command} < '{os.path.join(folder, 'words')}'"])
     terminal.send("no\nno\n")
     answers_only_after_the_question(terminal, folder)
+    # A yes without Enter from before the question is thrown away too. Enter alone is no yes.
+    rmtree(os.path.join(folder, "records"))
+    terminal = Terminal(["sh", "-c", f"exec {command} < '{os.path.join(folder, 'words')}'"])
+    terminal.send("yes")
+    terminal.expect("What was typed before the question is not taken.")
+    terminal.expect(QUESTION)
+    terminal.send("\n")
+    code = terminal.end()
+    check(code == 1 and not signed(folder), f"Exit code {code}, or a yes from before the question counted", terminal.shown())
+    check("You did not answer yes. Nothing is signed." in terminal.shown(), "No refusal", terminal.shown())
 
 
 def the_question_needs_a_terminal_that_can_be_emptied(tool, folder, member):
