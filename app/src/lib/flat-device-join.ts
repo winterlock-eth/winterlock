@@ -26,6 +26,7 @@ import { PHONE_STEP } from './flat-phone'
 import { ASKS_AGAIN, flatRelayUrl, grantFlat, heldRefusal } from './flat-relay'
 import { assertWalletProfile } from './browser-profile'
 import { type Core, Refused, recordStatelessThen } from './keylog'
+import { OwnNotSent } from './own-manage'
 import { assertUnlocked, keyOf } from './sealed'
 import { askPhone } from './signer-exchange'
 import { type PaymentType, type SignerRequest, checkReply, signerRequest } from './signer-request'
@@ -213,7 +214,7 @@ export function addDevice(env: Env, manager: Core, local: Local, code: string, r
   return navigator.locks.request(FLAT_VAULT_LOCK, { mode: 'exclusive' }, async () => {
     const { db, core } = env
     const { client, chain, relayer, testnet } = local
-    if (relayer !== flatRelayUrl()) throw new Error('The configured relayer changed.')
+    if (!local.own && relayer !== flatRelayUrl()) throw new Error('The configured relayer changed.')
     const k = await managing(env, local)
     const invite = readInvite(code)
     if (invite.chain !== chain || invite.manager !== k.manager) throw new Refused(JOIN_REFUSED.other)
@@ -228,7 +229,8 @@ export function addDevice(env: Env, manager: Core, local: Local, code: string, r
     const now = await standing(local, invite, wallet)
     if (now.there.stamp !== stamp) {
       if (now.devices.some(d => d.block === invite.block) || !sameHead(now.head, head)) throw new Refused(JOIN_REFUSED.moved)
-      if (deadline < now.time + ANSWER_LEFT) throw new Refused(JOIN_REFUSED.stale)
+      // a look at the chain for the own account asks for no time to spare: what was handed out can land until its deadline
+      if (deadline < now.time + (local.own === 'check' ? 0n : ANSWER_LEFT)) throw new Refused(JOIN_REFUSED.stale)
       const intent = { ctx, op: 1, body: editBody(row, head, key, deadline) }
       const digest = await core.call<Uint8Array>('flatOperationDigest', intent)
       if (await client.readContract({ ...now.member, functionName: 'editDigest', args: [0n, row, key, false, deadline] }) !== bytesToHex(digest))
@@ -238,6 +240,8 @@ export function addDevice(env: Env, manager: Core, local: Local, code: string, r
       let grant: Hex
       const approved = approvals.get(db)
       if (approved?.digest === bytesToHex(digest)) grant = approved.grant
+      // for the own account, a look at the chain signs nothing
+      else if (local.own === 'check') throw new OwnNotSent()
       else if (k.holder === 'phone') {
         step(PHONE_STEP)
         // the phone shows the key's words, and its reply's proof is checked against this request

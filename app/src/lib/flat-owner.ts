@@ -3,7 +3,7 @@
 import {
   type Address, type Hex, type TransactionReceipt, bytesToHex, createWalletClient,
   encodeAbiParameters, encodeFunctionData, getAddress, hexToBytes,
-  type Transport, http, isAddressEqual, keccak256, parseAbi, parseAbiParameters, parseEventLogs, publicActions, toHex,
+  type Transport, http, isAddressEqual, isHash, keccak256, parseAbi, parseAbiParameters, parseEventLogs, publicActions, toHex,
   zeroAddress, zeroHash,
 } from 'viem'
 import { hasVerifiedQuorum } from './signing-quorum'
@@ -26,7 +26,7 @@ import { signFlatTree } from './flat-tree'
 import { EMPTY_HEAD, type Key, flatBootstrap, grantStamps } from './flat-bootstrap'
 import { checkCoApproval, parseFlatRequest } from './flat-request'
 import { historyFloor, logBlocks } from './flat-chain-params'
-import { type Execution, type FlatOutcome, FlatWaitingError, confirmation, consumedNonce, executionOf, finalBlock, isNotice, outcomeId } from './flat-receipt'
+import { type Execution, type FlatOutcome, FlatWaitingError, confirmation, executionOf, finalBlock, isNotice, outcomeId, usedNonce } from './flat-receipt'
 import { ASKS_AGAIN, type FlatQuote, deliverFlat, flatRelayUrl, flatTxJson, grantFlat, heldRefusal, sponsorFlat, withFlatRefund } from './flat-relay'
 import { type Core, Refused, recordStatelessThen } from './keylog'
 import { askWords } from './words-ask'
@@ -366,7 +366,10 @@ async function connectTestnet(chain: number | undefined) {
   return { chain, client, account, send, relayer, testnet: true }
 }
 
-export type Local = Awaited<ReturnType<typeof connectFlat>>
+/** `own`: the connection of a management flow run for the person's own account (lib/own-manage.ts):
+ * no relayer is asked, and `send` hands the call out in place of sending it. 'check': the flow
+ * signs nothing new. */
+export type Local = Awaited<ReturnType<typeof connectFlat>> & { own?: 'send' | 'check' }
 
 export async function checkedCode(local: Local, address: Address, expected: string) {
   const code = await local.client.getCode({ address })
@@ -1705,6 +1708,8 @@ function pendingView(saved: PendingPayment) {
   return { safe: saved.safe, cosigner: saved.cosigner, receiver: tx.refundReceiver, to: tx.to, value: tx.value, nonce: tx.nonce, hash: saved.hash, total: mostPaid(tx),
     intent: intentOf(saved),
     original: saved.original && { hash: saved.original.hash, to: saved.original.safeTx.to, value: BigInt(saved.original.safeTx.value), intent: intentOf(saved.original) },
+    // signed for a relayer that this build doesn't name: it can't be handed in again from here
+    ...(saved.url !== undefined && saved.url !== flatRelayUrl() ? { elsewhere: true as const } : {}),
     // on chain, waiting for its block to be final
     included: saved.included && { transaction: saved.included.transaction, block: BigInt(saved.included.block), status: saved.included.status } }
 }
@@ -1733,15 +1738,36 @@ const notFound = (e: unknown) =>
  * transaction is behind or inconsistent: the hint stays, and the check fails. */
 async function recheckIncluded(local: Local, saved: PendingPayment & { included: Included }) {
   const { included } = saved
-  const run = await executionOf(local, saved.safe, BigInt(saved.safeTx.nonce), included.transaction)
+  const run = await executionOf(local, saved.safe, included.winner, included.transaction)
     .catch(e => { if (notFound(e)) return undefined; throw e })
-  if (run?.safeHash === included.winner) return run
+  if (run) return run
   const block = await local.client.getBlock({ blockNumber: BigInt(included.block) })
     .catch(e => { if (notFound(e)) return undefined; throw e })
   if (block?.hash === included.blockHash)
     throw new Error(`The RPC did not return the transaction in block ${included.block}. The approval is still pending. Check again.`)
   return undefined
 }
+
+/** The person names the chain transaction that ran a waiting payment: their own account sent it,
+ * so nobody told the wallet its hash, and a search of the chain's logs may not reach it. The
+ * transaction is read from the chain, which needs no history: the Safe's own event in it has to
+ * name this payment, or the payment that this one cancels (flat-receipt.ts, executionOf). It is
+ * kept with the approval as the transaction seen, and the usual check goes on from it. */
+export function noteOwnTransaction(env: Env, local: Local, expected: Hex, transaction: Hex) {
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, () => overSaved(env.db, async () => {
+    const saved = await pendingPayment(env.db, local, expected)
+    if (!saved) throw new Error('Review the pending transaction again.')
+    if (!isHash(transaction)) throw new Error(NOT_A_HASH)
+    if (await local.client.getChainId() !== saved.chain) throw new Error('The chain changed.')
+    for (const hash of saved.original ? [saved.hash, saved.original.hash] : [saved.hash]) {
+      const run = await executionOf(local, saved.safe, hash, transaction).catch(e => { if (notFound(e)) return undefined; throw e })
+      if (run) return void await noteIncluded(env.db, saved, run)
+    }
+    throw new Error(NOT_THIS_PAYMENT)
+  }))
+}
+export const NOT_A_HASH = 'That isn’t a transaction hash: it has 0x and 64 more characters.'
+export const NOT_THIS_PAYMENT = 'This transaction didn’t run this payment on this network. Check the hash.'
 
 /** Records the outcome once `run`'s block is final, and an earlier payment's outcome is recorded.
  * Until then the approval stays pending with a hint to the transaction, and this returns undefined. */
@@ -1768,6 +1794,56 @@ export async function flatPayment(env: Env, local: Local, intent: FlatIntent | S
     const { state, approval, signed } = await approvePayment(env, local, intent, step, quote, tree, { reviewed, site })
     return sendApproval(env, local, state, approval, signed, step)
   })
+}
+
+/** Whether a saved payment's route is still this build's: the relayer it was signed for. One signed
+ * without a fee is no relayer's. Whoever has a payment's bytes can send it, whichever relayer it
+ * names (ownSendCall), and a cancellation for the own account asks none (signOwnCancel). */
+const sameRoute = (saved: Held, local: Local) => saved.url === undefined || saved.url === local.relayer
+
+/** A payment for the person's own account to send, their own choice at its review: it names no fee
+ * and no relayer, and nothing here sends it. Signed and saved like any payment, it waits as the
+ * pending one until its nonce is used; ownSendCall hands out its bytes. Returns its Safe
+ * transaction hash. */
+export async function signOwnPayment(env: Env, local: Local, intent: FlatIntent | SafeTx, step = stepNone, tree?: FlatTree, reviewed?: Hex | FlatAccount) {
+  await refuseWhilePhoneAsks()
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
+    const { state, approval, signed } = await approvePayment(env, local, intent, step, undefined, tree, { reviewed, own: true })
+    await saveApproval(env, local, state, approval, signed, step)
+    return approval.hash
+  })
+}
+
+/** What the person's own account sends to run a saved payment: a call to the Safe with no value.
+ * `fee`: what the Safe pays the receiver its payment names, whoever sends it (a payment signed
+ * for a relayer); none where it was signed without one. */
+export interface OwnCall {
+  chain: number
+  to: Address
+  data: Hex
+  /** the payment's Safe transaction hash */
+  hash: Hex
+  fee?: { total: bigint; receiver: Address }
+}
+
+/** The call that runs the saved payment `expected`, for the person's own account to send in place
+ * of a relayer: their own choice, each time. Checked first as a resend is (checkSaved): its nonce is
+ * open, the key that signed is registered as it was, the Safe can pay, and the call simulates.
+ * Nothing is sent from here and no key signs. From here on the signed bytes are out of this
+ * browser: whoever has them can send them until the nonce is used. */
+export async function ownSendCall(env: Env, local: Local, expected: Hex, step = stepNone): Promise<OwnCall> {
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, () => overSaved(env.db, async () => {
+    const saved = await pendingPayment(env.db, local, expected)
+    if (!saved) throw new Error('No matching pending payment.')
+    // Whichever relayer this build names: the bytes go to the person, and a fee they name is paid
+    // to the account they were signed for.
+    if (await local.client.getChainId() !== saved.chain) throw new Error('The chain changed.')
+    step('Checking the saved payment')
+    if ((await checkSaved(env, local, saved, step, true)).included) throw new Error('This transaction is on the chain already. Check its receipt.')
+    const tx = fromService(saved.safeTx)
+    const total = mostPaid(tx)
+    return { chain: saved.chain, to: saved.safe, data: approvedInput(saved), hash: saved.hash, ...(total ? { fee: { total, receiver: tx.refundReceiver } } : {}) }
+  }))
 }
 
 /** Keep signed bytes local until the user chooses to send them. Even a
@@ -1847,8 +1923,8 @@ export function sendFlatRequest(env: Env, local: Local, request: FlatRequest, st
 }
 
 async function approvePayment(env: Env, local: Local, input: FlatIntent | SafeTx, step: typeof stepNone, quote?: FlatQuote, tree?: FlatTree,
-  options: { original?: PendingPayment; reviewed?: Hex | FlatAccount; request?: FlatRequest; hold?: true; site?: string } = {}) {
-  const { original, reviewed, request, hold, site } = options
+  options: { original?: PendingPayment; reviewed?: Hex | FlatAccount; request?: FlatRequest; hold?: true; site?: string; own?: true } = {}) {
+  const { original, reviewed, request, hold, site, own } = options
   const co = request?.approval
   if (hold || request) await requireNoPayment(env.db)
   const { client, chain } = local
@@ -1865,13 +1941,16 @@ async function approvePayment(env: Env, local: Local, input: FlatIntent | SafeTx
   } else if (reviewed && reviewed !== registration) throw new Error('Review the current signing key.')
   if (nonce !== intent.nonce) throw new Error('The Safe nonce changed. Review the payment again.')
   if (original && (!cancel || original.original || original.registration !== registration || original.safe !== safe ||
-      BigInt(original.safeTx.nonce) !== nonce || intentOf(original).kind === 'cancel' || original.url !== local.relayer))
+      BigInt(original.safeTx.nonce) !== nonce || intentOf(original).kind === 'cancel' || (!own && !sameRoute(original, local))))
     throw new Error('Review the current signed payment before cancelling.')
   if (cancel && (hold || (!tree && !original))) throw new Error('Only a pending payment or a D6 payment nonce can be cancelled.')
   if (!tree && state.tree && nonce < BigInt(state.tree.start + 2))
     throw new Error('Review the D6 payment before signing.')
   if (request && intent.kind !== 'eth') throw new Error('Imported requests are ETH payments.')
-  if (local.relayer !== quote?.url || flatRelayUrl() !== quote?.url || (quote && (quote.chain !== chain || quote.safe !== safe || quote.registration !== registration)))
+  // Without a quote where a relayer is configured, the payment names no fee and no relayer sends
+  // it: only as the person's own choice (`own`), never because a quote is missing.
+  if ((own ? !!quote : local.relayer !== quote?.url || flatRelayUrl() !== quote?.url) ||
+      (quote && (quote.chain !== chain || quote.safe !== safe || quote.registration !== registration)))
     throw new Error('The relayer or wallet changed. Review the payment again.')
   const base = intentTx(intent, safe)
   const tx = quote ? withFlatRefund(base, quote) : base
@@ -1925,6 +2004,21 @@ export async function cancelPendingFlat(env: Env, local: Local, expected: Hex, s
   })
 }
 
+/** The cancellation of the pending payment `expected`, for the person's own account to send
+ * (signOwnPayment): it names no fee. It takes the payment's record, keeping it inside, as any
+ * cancellation does. Returns its Safe transaction hash. */
+export async function signOwnCancel(env: Env, local: Local, expected: Hex, step = stepNone, tree?: FlatTree) {
+  await refuseWhilePhoneAsks()
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
+    const saved = await pendingPayment(env.db, local, expected)
+    if (!saved) throw new Error('Review the current signed payment before cancelling.')
+    const intent: FlatIntent = { kind: 'cancel', nonce: BigInt(saved.safeTx.nonce) }
+    const { state, approval, signed } = await approvePayment(env, local, intent, step, undefined, tree, { original: saved, own: true })
+    await saveApproval(env, local, state, approval, signed, step, saved)
+    return approval.hash
+  })
+}
+
 export function retirePendingFlat(env: Env, manager: Core, local: Local, reviewed: FlatAccount, expected: Hex, step = stepNone) {
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
     const [saved, second] = await savedPayments(env.db, local)
@@ -1941,7 +2035,8 @@ function signerRow(saved: PendingPayment, owner: Address) {
   return BigInt(toHex(envelope.slice(0, 32)))
 }
 
-async function sendApproval(env: Env, local: Local, state: FlatAccount, approval: Held, at: { block: bigint; head: GroupHead },
+/** Saves a signed approval as the pending payment, sealed, before anything else is done with it. */
+async function saveApproval(env: Env, local: Local, state: FlatAccount, approval: Held, at: { block: bigint; head: GroupHead },
   step: typeof stepNone, original?: PendingPayment) {
   const { safe, registration } = state
   assertUnlocked(env.db)
@@ -1954,6 +2049,11 @@ async function sendApproval(env: Env, local: Local, state: FlatAccount, approval
   // Even eth_call would disclose the signed bytes. Seal before simulation.
   await writeStrict(env.db, 'settings', [{ key: slot ?? PAYMENT, value }], original ? 'put' : 'add')
   step(PAYMENT_SAVED)
+}
+
+async function sendApproval(env: Env, local: Local, state: FlatAccount, approval: Held, at: { block: bigint; head: GroupHead },
+  step: typeof stepNone, original?: PendingPayment) {
+  await saveApproval(env, local, state, approval, at, step, original)
   return overSaved(env.db, () => finishPayment(env, local, step, false, approval.hash))
 }
 
@@ -2077,11 +2177,10 @@ export async function resolveFlatPayment(env: Env, local: Local, expected: Hex, 
       let floor = 0n
       try { floor = walletFloor(k) } catch {}
       const start = BigInt(saved.block) > floor ? BigInt(saved.block) : floor
-      run = await consumedNonce(local, safe, intended, start, blockNumber)
+      run = await usedNonce(local, safe, intended, saved.original ? [saved.hash, saved.original.hash] : [saved.hash], start, blockNumber)
     }
     const winner = run
     const match = winner.safeHash === saved.hash ? saved : saved.original?.hash === winner.safeHash ? saved.original : undefined
-    if (match && approvedInput(match) !== winner.input) throw new Error('The transaction does not match the saved signatures. Check the receipt.')
     await unchanged()
     const outcome = await recordFinal(env, local, saved, winner, {
       status: !match ? 'superseded' : outcomeOf(match, winner.receipt, winner.success),
@@ -2102,47 +2201,71 @@ export async function resumeFlatPayment(env: Env, local: Local, step = stepNone,
  * simulated or delivered (lib/submit-strip.ts). */
 export const PAYMENT_SAVED = 'Preparing the signed transaction'
 
+/** What stands before a saved payment's bytes go out, to a relayer or to the person's own account.
+ * Where its nonce is used, the transaction that ran it, or a refusal where another outcome did.
+ * Else, with `missing` (nobody is known to have the bytes): the nonce is open, the key that signed
+ * is registered as it was, the Safe can pay, and the call simulates. `saved` comes back without its
+ * hint where the transaction seen earlier left the chain. */
+async function checkSaved(env: Env, local: Local, pending: PendingPayment, step: typeof stepNone, missing: boolean):
+  Promise<{ saved: PendingPayment; included?: { hash: Hex; payment: bigint } }> {
+  let saved = pending
+  const { safe, hash } = saved
+  const tx = fromService(saved.safeTx)
+  const intent = intentOf(saved)
+  const data = approvedInput(saved)
+  const k = await stored(env.db)
+  const { state, blockNumber } = await signingState(local, k, saved.cosigner)
+  if (state.safe !== safe) throw new Error('The pending payment belongs to another Safe.')
+  if (state.nonce > tx.nonce) {
+    // A transaction seen earlier needs no history; otherwise search for it.
+    const winner = (saved.included && await recheckIncluded(local, saved as PendingPayment & { included: Included })) ||
+      await usedNonce(local, safe, tx.nonce, saved.original ? [hash, saved.original.hash] : [hash], BigInt(saved.block), blockNumber)
+    if (winner.safeHash !== hash || !winner.success)
+      throw new Error('Another outcome used this nonce. Check the chain without retrying.')
+    return { saved, included: { hash: winner.receipt.transactionHash, payment: winner.refund } }
+  }
+  if (!missing) return { saved }
+  if (state.nonce !== tx.nonce || state.registration !== saved.registration || tx.value + mostPaid(tx) > state.balance ||
+      blockNumber < BigInt(saved.block)) throw new Error('The Safe or registration changed. The payment remains pending.')
+  if (signerRow(saved, state.owner) === DEVICE + 1n) {
+    if (!state.tree || (saved.treeStamp && saved.treeStamp !== state.tree.stamp))
+      throw new Error('The saved tree changed. The payment remains pending.')
+    await validateTree(local, k, state.tree, tx.nonce)
+  }
+  if (browserWallet) await checkIntentTarget(env.db, local, state, intent, tx.refundReceiver)
+  await checkIntentLive(local, state, intent, blockNumber)
+  // The nonce is open: a transaction seen earlier left the chain.
+  if (saved.included) saved = await noteIncluded(env.db, saved)
+  step('Simulating the saved transaction')
+  await simulatePayment(local, safe, data)
+  assertUnlocked(env.db)
+  return { saved }
+}
+
+/** A payment signed without a fee where a relayer is configured: no relayer sends it. */
+export const OWN_SEND_WAITS = 'This transaction waits for you to send it from your own account.'
+
 async function finishPayment(env: Env, local: Local, step: typeof stepNone, resume: boolean, expected?: Hex) {
   const found = await pendingPayment(env.db, local, expected)
   if (!found) throw new Error('No matching pending payment.')
   let saved = found
   const { safe, hash, signatures, url } = saved
   const { client } = local
-  if (url !== local.relayer || url !== flatRelayUrl() || await client.getChainId() !== saved.chain) throw new Error('The relayer or chain changed.')
+  // signed for the person's own account to send (signOwnPayment): nothing here sends it
+  const own = !url && !!local.relayer
+  if ((!own && (url !== local.relayer || url !== flatRelayUrl())) || await client.getChainId() !== saved.chain) throw new Error('The relayer or chain changed.')
   const tx = fromService(saved.safeTx)
   const intent = intentOf(saved)
   const data = approvedInput(saved)
   const recover = async (missing: boolean) => {
-    const k = await stored(env.db)
-    const { state, blockNumber } = await signingState(local, k, saved.cosigner)
-    if (state.safe !== safe) throw new Error('The pending payment belongs to another Safe.')
-    if (state.nonce > tx.nonce) {
-      // A transaction seen earlier needs no history; otherwise search for it.
-      const winner = (saved.included && await recheckIncluded(local, saved as PendingPayment & { included: Included })) ||
-        await consumedNonce(local, safe, tx.nonce, BigInt(saved.block), blockNumber)
-      if (winner.input !== data || winner.safeHash !== hash || !winner.success)
-        throw new Error('Another outcome used this nonce. Check the chain without retrying.')
-      return { hash: winner.receipt.transactionHash, payment: winner.refund }
-    }
-    if (!missing) return
-    if (state.nonce !== tx.nonce || state.registration !== saved.registration || tx.value + mostPaid(tx) > state.balance ||
-        blockNumber < BigInt(saved.block)) throw new Error('The Safe or registration changed. The payment remains pending.')
-    if (signerRow(saved, state.owner) === DEVICE + 1n) {
-      if (!state.tree || (saved.treeStamp && saved.treeStamp !== state.tree.stamp))
-        throw new Error('The saved tree changed. The payment remains pending.')
-      await validateTree(local, k, state.tree, tx.nonce)
-    }
-    if (browserWallet) await checkIntentTarget(env.db, local, state, intent, tx.refundReceiver)
-    await checkIntentLive(local, state, intent, blockNumber)
-    // The nonce is open: a transaction seen earlier left the chain.
-    if (saved.included) saved = await noteIncluded(env.db, saved)
-    step('Simulating the saved transaction')
-    await simulatePayment(local, safe, data)
-    assertUnlocked(env.db)
+    const checked = await checkSaved(env, local, saved, step, missing)
+    saved = checked.saved
+    return checked.included
   }
 
   if (resume) step('Checking the saved payment')
   let included = !resume || !url ? await recover(true) : undefined
+  if (!included && own) throw new Error(OWN_SEND_WAITS)
   if (!included) {
     step(url ? `Checking delivery through the ${local.testnet ? '' : 'local '}relayer` : 'Sending the simulated transaction')
     included = url
@@ -2165,9 +2288,9 @@ async function finishPayment(env: Env, local: Local, step: typeof stepNone, resu
     included = found
     receipt = await client.getTransactionReceipt({ hash: included.hash })
   }
-  const sent = await client.getTransaction({ hash: included.hash })
-  if (receipt.status !== 'success' || receipt.transactionHash !== included.hash || sent.to?.toLowerCase() !== safe.toLowerCase() ||
-      sent.value !== 0n || sent.input !== data) throw new Error('The transaction does not match the signed payment.')
+  // The Safe's own event for this payment, in a transaction that went through: whoever sent it, and
+  // however it reached the Safe.
+  if (receipt.status !== 'success' || receipt.transactionHash !== included.hash) throw new Error('The transaction does not match the signed payment.')
   checkSuccess(receipt, safe, hash, included.payment)
   const status = outcomeOf(saved, receipt, true)
   // Before its block is final the payment stays pending, with this transaction as a hint

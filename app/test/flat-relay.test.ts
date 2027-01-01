@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { getAddress, toHex, zeroAddress } from 'viem'
-import { LOW_ETH, LowEth, RelaySlowError, deliverFlat, flatRelayUrl, quoteFlat, withFlatRefund } from '../src/lib/flat-relay'
+import { LOW_ETH, LowEth, RelaySlowError, deliverFlat, flatRelayUrl, quoteFlat, withFlatRefund, RelayAwayError, relayerFailed } from '../src/lib/flat-relay'
 import { safeTx, toService } from '../src/lib/safe'
 
 const url = 'http://127.0.0.1:8547'
@@ -46,9 +46,19 @@ it('says in plain words when the relayer or the network is slow, and what was se
   slow()
   const sent = await deliverFlat({ url, chain: chainId, safe, hash, registration: wallet.registration }, tx, '0x12').catch(e => e)
   expect(sent.message).toBe('The network is taking longer than usual. What you approved can still go through. Try again in a minute.')
-  // any other failure stays as it is
-  fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'))
-  await expect(quoteFlat(chainId, wallet, tx)).rejects.toThrow('Failed to fetch')
+  // no answer at all: said in plain words, with the browser's own as the cause
+  const raw = new TypeError('Failed to fetch')
+  fetch.mockRejectedValueOnce(raw)
+  const away = await quoteFlat(chainId, wallet, tx).catch(e => e)
+  expect(away).toBeInstanceOf(RelayAwayError)
+  expect(away.message).toBe('The relayer can’t be reached right now. Check your connection, or try again in a minute.')
+  expect(away.cause).toBe(raw)
+  expect(relayerFailed(away)).toBe(true)
+  // any other failure of the request stays as it is, and counts as the relayer's too
+  const other = new Error('lost response')
+  fetch.mockRejectedValueOnce(other)
+  expect(await quoteFlat(chainId, wallet, tx).catch(e => e)).toBe(other)
+  expect(relayerFailed(other)).toBe(true)
 })
 
 it('allows direct execution only without a configured relay and restricts HTTP to loopback', async () => {

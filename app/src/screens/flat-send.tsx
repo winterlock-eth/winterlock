@@ -17,8 +17,9 @@ import { detailPage } from '../lib/activity'
 import { exactUnits } from '../lib/amounts'
 import { short } from '../lib/chain'
 import type { Env } from '../lib/flows'
-import { type FlatAccount, connectFlat, flatPayment, lastFlatOutcome, readFlat, readPendingFlat, requireNextPayment, requireReviewedAccount, resolveFlatPayment } from '../lib/flat-owner'
-import { LowEth } from '../lib/flat-relay'
+import { type FlatAccount, connectFlat, flatPayment, lastFlatOutcome, readFlat, readPendingFlat, requireNextPayment, requireReviewedAccount, resolveFlatPayment, signOwnPayment } from '../lib/flat-owner'
+import { LowEth, relayerFailed } from '../lib/flat-relay'
+import { relayerConfigured } from '../lib/own-send'
 import { flatTokenBalances, listedToken } from '../lib/flat-tokens'
 import { type TransferReview, reviewTransfer } from '../lib/flat-transfer'
 import { quotesFor } from '../lib/prices'
@@ -38,6 +39,9 @@ import { type ResultPhase, SendResult } from './send-result'
 import { useJoinedOwnState } from './switcher'
 import { knownLabel } from './token'
 import { CHECKING, RECHECK_MS, descriptions } from './wallet-send'
+
+/** The review's step for a payment the person's own account sends: no fee is asked for. */
+export const CHECKING_OWN = 'Checking the recipient and available balance'
 
 export const TEXTS = {
   unlisted: 'This wallet sends ETH and its listed tokens only.',
@@ -79,11 +83,12 @@ export const keyOf = (r: Pick<SendReview, 'to' | 'token' | 'amount' | 'nonce'>) 
 
 /** What johba's review signs, as a review of ours: the transfer, its nonce, the relayer's fee in
  * ETH, `less` where the fee came out of Max. The checks are added after. */
-export function sendReviewOf(fr: Pick<TransferReview, 'intent' | 'quote' | 'tree'> & { wallet?: Pick<FlatAccount, 'holder'> }, less: boolean): Omit<SendReview, 'check' | 'listed'> {
+export function sendReviewOf(fr: Pick<TransferReview, 'intent' | 'quote' | 'tree'> & { wallet?: Pick<FlatAccount, 'holder'> }, less: boolean, own = false): Omit<SendReview, 'check' | 'listed'> {
   const { intent, quote } = fr
   if (intent.kind !== 'eth' && intent.kind !== 'erc20') throw new Error(TEXTS.again)
   const fee = quote ? { total: quote.total, coin: 'ETH' as const, receiver: quote.receiver } : null
-  const at = { nonce: Number(intent.nonce), fee, less, key: fr.tree ? TEXTS.d6 : fr.wallet?.holder ? TEXTS.phone : TEXTS.device }
+  // for the person's own account to send: the hold only signs it
+  const at = { nonce: Number(intent.nonce), fee, less, key: fr.tree ? TEXTS.d6 : fr.wallet?.holder ? TEXTS.phone : TEXTS.device, ...(own ? { own: true, sends: false } : {}) }
   return intent.kind === 'eth'
     ? { to: intent.to, amount: intent.value, decimals: 18, unit: 'ETH', ...at }
     : { to: intent.to, token: intent.token.address, amount: intent.amount, decimals: intent.token.decimals, unit: intent.token.symbol, ...at }
@@ -153,8 +158,9 @@ async function overReview(pay: (step: (label: string) => void) => Promise<unknow
 export function flatPort(env: Env, at: { wallet: FlatAccount; chain: number; own: OwnAccounts }, reviews: Map<string, TransferReview>, sent: (s: Sent) => void): SendPort {
   const { wallet, chain } = at
   const safe = wallet.safe
-  /** johba's review of `amount` (as typed) of `token` to `to`, on the wallet as it reads now */
-  async function flatReview(to: Address, amount: string, token: Address | null, max: boolean) {
+  /** johba's review of `amount` (as typed) of `token` to `to`, on the wallet as it reads now; `own`,
+   * for the person's own account to send: no relayer is asked, and nothing comes out of Max */
+  async function flatReview(to: Address, amount: string, token: Address | null, max: boolean, own: boolean) {
     const local = await connectFlat()
     const current = await readFlat(env, local)
     // one payment blocks the next until it is in a block (#281, #364)
@@ -162,9 +168,9 @@ export function flatPort(env: Env, at: { wallet: FlatAccount; chain: number; own
     requireReviewedAccount(wallet, current)
     const listed = token === null ? undefined : listedToken(chain, token)
     if (token !== null && !listed) throw new Error(TEXTS.unlisted)
-    const review = (text: string) => reviewTransfer(env.db, local, current, to, text, listed)
+    const review = (text: string) => (own ? reviewTransfer(env.db, local, current, to, text, listed, true) : reviewTransfer(env.db, local, current, to, text, listed))
     if (!max || listed) return { fr: await review(amount), less: false }
-    return { fr: await maxEth(current.balance, review), less: true }
+    return { fr: await maxEth(current.balance, review), less: !own }
   }
   return {
     chain,
@@ -179,11 +185,16 @@ export function flatPort(env: Env, at: { wallet: FlatAccount; chain: number; own
     rows: () => safeRows(chain, safe),
     token: (t) => safeToken(chain, safe, t),
     quotes: () => quotesFor(env.db, chain),
+    // in a build with a relayer: where it refused the review or didn't answer, or its fee is more
+    // than the wallet's ETH, the person's own account can send in its place
+    ownAfter: (refusal?: unknown) => relayerConfigured() && (refusal === undefined || relayerFailed(refusal) || refusal instanceof LowEth),
     async review(ask, step) {
-      step(CHECKING)
-      const { fr, less } = await flatReview(ask.to, ask.amount, ask.token, ask.max && ask.balance !== null)
-      if (!fr.quote) throw new Error(TEXTS.noQuote)
-      const r = await withChecks(env, { chain, safe, own: at.own }, sendReviewOf(fr, less))
+      step(ask.own ? CHECKING_OWN : CHECKING)
+      const own = !!ask.own
+      if (own && !relayerConfigured()) throw new Error(TEXTS.again)
+      const { fr, less } = await flatReview(ask.to, ask.amount, ask.token, ask.max && ask.balance !== null, own)
+      if (!fr.quote !== own) throw new Error(TEXTS.noQuote)
+      const r = await withChecks(env, { chain, safe, own: at.own }, sendReviewOf(fr, less, own))
       reviews.set(keyOf(r), fr)
       return r
     },
@@ -192,7 +203,19 @@ export function flatPort(env: Env, at: { wallet: FlatAccount; chain: number; own
     async sign(r, step) {
       const fr = reviews.get(keyOf(r))
       reviews.delete(keyOf(r))
-      if (!fr) throw new Error(TEXTS.again)
+      if (!fr || !fr.quote !== !!r.own) throw new Error(TEXTS.again)
+      if (r.own) {
+        // signed and saved, it waits on the pending screen, where its bytes are handed out
+        // (screens/own-send.tsx): nothing sends it from here
+        try {
+          await signOwnPayment(env, await connectFlat(), fr.intent, step, fr.tree, fr.wallet)
+        } catch (e) {
+          // the phone's request was closed: the same review can ask again
+          if (e instanceof PhoneCancelled) reviews.set(keyOf(r), fr)
+          throw e
+        }
+        return go(sendWaiting(chain, safe))
+      }
       const pay = (step?: (label: string) => void) => {
         const run = connectFlat().then((local) => flatPayment(env, local, fr.intent, step, fr.quote, fr.tree, fr.wallet))
         run.catch(() => {})

@@ -16,7 +16,7 @@
 // Each vote is sealed before it is posted (teamVote), so one whose answer was lost goes again as
 // the same bytes. The wallet's own pending payment isn't used: one doesn't block the other.
 
-import { type Address, type Hex, TransactionNotFoundError, getAddress } from 'viem'
+import { type Address, type Hex, TransactionNotFoundError, TransactionReceiptNotFoundError, getAddress } from 'viem'
 import { readCtx } from './account-networks'
 import { writeStrict } from './db'
 import { type FlatIntent, checkIntentLive, checkIntentTarget } from './flat-intent'
@@ -207,11 +207,11 @@ export async function teamStanding(env: Env, local: Local, safe: Address, tx: Sa
   }
   // sent, it may be in a block before the relayer says so
   if ((rec?.status === 'sent' || rec?.status === 'included') && rec.txHash) {
-    const run = await executionOf(local, getAddress(safe), tx.nonce, rec.txHash).catch((e: unknown) => {
-      if (rec.status === 'sent' && e instanceof TransactionNotFoundError) return undefined
+    const run = await executionOf(local, getAddress(safe), hash, rec.txHash).catch((e: unknown) => {
+      if (rec.status === 'sent' && (e instanceof TransactionNotFoundError || e instanceof TransactionReceiptNotFoundError)) return undefined
       throw e
     })
-    if (run && run.safeHash.toLowerCase() === hash.toLowerCase()) return ran(run)
+    if (run) return ran(run)
   }
   const nonce = await client.readContract({ address: safe, abi: SAFE_ABI, functionName: 'nonce' })
   // the relayer's word that it is on its way, until it says included: the nonce can be used by then.

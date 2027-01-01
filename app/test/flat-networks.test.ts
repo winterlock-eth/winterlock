@@ -10,7 +10,7 @@ import {
 } from '../src/lib/flat-networks'
 import { LEAN160_PINS } from '../src/lib/flat-lean160'
 import { HOSTED_RELAYER, RelayError, flatRelayUrl, flatRelayerTerms, forgetHeldRefusals, grantFlat, heldRefusal, quoteFlat, removeFlat, retryAfterOf, sponsorFlat } from '../src/lib/flat-relay'
-import { refusalText, retryText, termsText } from '../src/lib/flat-refusals'
+import { orOwnAccount, refusalText, retryText, termsText } from '../src/lib/flat-refusals'
 import { MULTISEND, safeTx } from '../src/lib/safe'
 import { DEFAULT_HANDLER } from '../src/lib/safe-settings'
 import { PROXY_CREATION_CODE, SAFE_141, SAFE_141_CODE } from '../src/lib/solo'
@@ -178,6 +178,12 @@ describe('the hosted relayer’s answers', () => {
     expect(say(503, 'setup_pending', {}, 30)).toBe('Your last request was sent and isn’t confirmed yet. Try again in 30 seconds.')
     expect(say(503, 'setup_overtaken', { chainId: 84532 }, 30)).toBe('Another transaction changed your wallet first, so this one failed. Try again in 30 seconds.')
     expect(say(429, 'removal_failed_often', { chainId: 84532, resetsAt: '2026-12-16T00:00:00.000Z' }, 9000)).toBe('Too many removals for this wallet failed today. Try again after 00:00 your time.')
+    // the relayer's daily limits on free management calls: a removal can always go out from the own account
+    expect(say(429, 'removals_daily_cap', { chainId: 84532, resetsAt: '2026-12-16T00:00:00.000Z' }, 9000))
+      .toBe('The relayer sends no more free key removals on Base Sepolia today. Try again after 00:00 your time, or send it from your own account.')
+    expect(say(429, 'changes_daily_cap', { chainId: 84532, resetsAt: '2026-12-16T00:00:00.000Z' }, 9000))
+      .toBe('The relayer sends no more free changes of recovery words on Base Sepolia today. Try again after 00:00 your time.')
+    expect(orOwnAccount('Try again after 00:00 your time.')).toBe('Try again after 00:00 your time, or send it from your own account.')
     expect(say(503, 'setup_not_sent', {}, 30)).toBe('The relayer couldn’t send your request. Try again in 30 seconds.')
     expect(say(413, 'setup_too_large')).toBe('This setup is too large for the relayer.')
     expect(say(422, 'setup_too_much_gas')).toBe('This setup needs more gas than the relayer allows on Base Sepolia.')
@@ -360,6 +366,8 @@ describe('the hosted relayer’s answers', () => {
     // a page of another origin can't read the header unless the relayer exposes it
     expect(retryAfterOf(null, 429, 'setup_daily_cap', { resetsAt: '2026-12-16T00:00:00.000Z' }, now)).toBe(9000)
     expect(retryAfterOf(null, 429, 'removal_failed_often', { resetsAt: '2026-12-16T00:00:00.000Z' }, now)).toBe(9000)
+    expect(retryAfterOf(null, 429, 'removals_daily_cap', { resetsAt: '2026-12-16T00:00:00.000Z' }, now)).toBe(9000)
+    expect(retryAfterOf(null, 429, 'changes_daily_cap', { resetsAt: '2026-12-16T00:00:00.000Z' }, now)).toBe(9000)
     expect(retryAfterOf(null, 429, 'rate_limited', {}, now)).toBe(60)
     expect(retryAfterOf(null, 503, 'busy_node_calls', {}, now)).toBe(60)
     expect(retryAfterOf(null, 503, 'setup_pending', {}, now)).toBe(30)

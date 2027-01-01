@@ -39,6 +39,9 @@ function resetText(r: Refusal, o: Options) {
   return Number.isFinite(when) ? ` They reset at ${(o.time ?? clockTime)(new Date(when))} your time.` : ''
 }
 
+/** A sentence's end with the other way: "Try again after 01:00 your time, or send it from your own account." */
+export const orOwnAccount = (text: string) => `${text.replace(/\.$/, '')}, or send it from your own account.`
+
 /** The sentence for a refusal on `network`. */
 export function refusalText(r: Refusal, network: string, o: Options = {}): string {
   const again = retryText(r.retryAfter, o)
@@ -49,6 +52,10 @@ export function refusalText(r: Refusal, network: string, o: Options = {}): strin
     case 'setup_pending': return `Your last request was sent and isn’t confirmed yet. ${again}`
     case 'setup_overtaken': return `Another transaction changed your wallet first, so this one failed. ${again}`
     case 'removal_failed_often': return `Too many removals for this wallet failed today. ${again}`
+    // the removal's screen always offers the own account (screens/devices.tsx)
+    case 'removals_daily_cap': return `The relayer sends no more free key removals on ${network} today. ${orOwnAccount(again)}`
+    // the other way is said where the screen offers it for the network (screens/change-words.tsx)
+    case 'changes_daily_cap': return `The relayer sends no more free changes of recovery words on ${network} today. ${again}`
     case 'words_too_often': return `Your words were changed too often on ${network} today. ${again}`
     case 'setup_not_sent': return `The relayer couldn’t send your request. ${again}`
     case 'setup_too_large': return 'This setup is too large for the relayer.'

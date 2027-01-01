@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Send a signed transaction yourself · Winterlock</title>
+  <meta name="description" content="Send a transaction that your Winterlock wallet signed from an ordinary account of your own, in place of a relayer. The page shows what it does first.">
+  <meta property="og:title" content="Send a signed transaction yourself · Winterlock">
+  <meta property="og:description" content="Send a transaction that your Winterlock wallet signed from an ordinary account of your own, in place of a relayer. The page shows what it does first.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%232E5590%22 d=%22M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z%22/%3E%3Cpath fill=%22%23F0A23A%22 d=%22M17.33 13.8H21.53L20.07 18.2H15.87Z%22/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../design/tokens.css">
+  <link rel="stylesheet" href="../design/base.css">
+  <link rel="stylesheet" href="../design/components.css">
+  <meta name="referrer" content="no-referrer">
+  <style>
+    /* Page-local layout. Tokens only. */
+
+    /* What the script hides stays hidden, whatever the element's own display is. */
+    [data-send-show][hidden] {
+      display: none;
+    }
+
+    /* What a transaction is and does: a name over each fact; side by side where there is room. */
+    .send-facts {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: var(--space-1) var(--space-5);
+      margin: 0;
+    }
+
+    .send-facts dt {
+      font-size: var(--text-label);
+      font-weight: var(--weight-semibold);
+      line-height: var(--leading-label);
+      color: var(--text-muted);
+    }
+
+    .send-facts dd {
+      margin: 0 0 var(--space-3);
+      min-width: 0;
+    }
+
+    @media (min-width: 48em) {
+      .send-facts {
+        grid-template-columns: max-content 1fr;
+      }
+
+      .send-facts dt {
+        padding-block-start: var(--space-1);
+      }
+    }
+
+    /* An address or a hash: every character, broken anywhere. */
+    .send-mono {
+      font-family: var(--font-mono);
+      font-size: var(--text-mono);
+      overflow-wrap: anywhere;
+    }
+
+    .send-does {
+      margin: 0;
+      padding-inline-start: var(--space-4);
+      overflow-wrap: anywhere;
+    }
+
+    .send-does li + li {
+      margin-block-start: var(--space-2);
+    }
+
+    /* A line the person must not miss: a change of owners, a failure, a time that is over. */
+    .send-warn {
+      color: var(--text-danger);
+      font-weight: var(--weight-semibold);
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap site-header__inner">
+      <a class="brand" href="../">
+        <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/>
+          <path class="mark__light" d="M17.33 13.8H21.53L20.07 18.2H15.87Z"/>
+        </svg>
+        <span>Winterlock</span>
+      </a>
+      <button type="button" class="site-header__toggle" aria-expanded="false" aria-controls="site-menu" aria-label="Menu">
+        <span class="site-header__lines" aria-hidden="true">
+          <span></span>
+          <span></span>
+        </span>
+      </button>
+      <div class="site-header__menu" id="site-menu">
+        <nav class="site-nav" aria-label="Site">
+          <a href="../wallet/">Wallet</a>
+          <a href="../security/">Security</a>
+          <a href="../compare/">Compare</a>
+          <a href="../check/">Check</a>
+          <a href="../docs/">Docs</a>
+        </nav>
+        <div class="site-header__actions">
+          <a class="btn btn--primary" href="../wallet/">Get the wallet</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="stratum stratum--snow stratum--flush stratum--grain" aria-labelledby="page-title">
+      <div class="wrap stack">
+        <p class="t-label">Sending page</p>
+        <h1 id="page-title">Send a signed transaction yourself</h1>
+        <p class="t-lead">A Winterlock wallet signs its transactions with its own keys. A relayer usually sends them to the network. Here an ordinary account of yours sends one instead, through another wallet in this browser, and pays the network fee.</p>
+        <noscript><div class="note note--pending"><p>This page needs its script to read and send a transaction. Without scripts, copy the address and the data from your Winterlock wallet into a wallet that can send a transaction with data.</p></div></noscript>
+      </div>
+    </section>
+
+    <section class="stratum stratum--snow" aria-labelledby="h-transaction">
+      <div class="wrap stack stack--lg">
+        <h2 id="h-transaction" class="sr-only">The transaction</h2>
+        <div class="note note--danger" role="alert" data-send-show="problem" hidden>
+          <p class="note__title">This page can’t send that.</p>
+          <p data-send="problem"></p>
+        </div>
+
+        <div class="stack stack--lg" data-send-show="empty">
+          <form class="stack" data-send="paste-form">
+            <label class="field">
+              <span class="field__label">The transaction, as text</span>
+              <textarea class="input input--mono" data-send="paste" rows="5" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="{&quot;chainId&quot;: …, &quot;to&quot;: &quot;0x…&quot;, &quot;value&quot;: &quot;0&quot;, &quot;data&quot;: &quot;0x…&quot;}"></textarea>
+              <span class="field__hint">In your Winterlock wallet, open the waiting transaction. Under “Send it yourself”, choose “Prepare it for my account”, then “Copy all as text”. Paste the text here. A link to this page that holds a transaction works too.</span>
+            </label>
+            <div><button type="submit" class="btn btn--primary">Read it</button></div>
+          </form>
+          <details class="disclosure">
+            <summary class="disclosure__summary"><span>Or enter its parts</span></summary>
+            <div class="disclosure__body">
+              <form class="stack" data-send="parts-form">
+                <label class="field">
+                  <span class="field__label">Network</span>
+                  <select class="input" data-send="parts-network">
+                    <option value="84532">Base Sepolia (test network)</option>
+                    <option value="421614">Arbitrum Sepolia (test network)</option>
+                    <option value="11155111">Sepolia (test network)</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span class="field__label">To</span>
+                  <input class="input input--mono" data-send="parts-to" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="0x…">
+                  <span class="field__hint">The address your wallet shows under “To”: the Safe, or its signer contract.</span>
+                </label>
+                <label class="field">
+                  <span class="field__label">Data</span>
+                  <textarea class="input input--mono" data-send="parts-data" rows="4" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="0x…"></textarea>
+                </label>
+                <div><button type="submit" class="btn btn--secondary">Read it</button></div>
+              </form>
+            </div>
+          </details>
+        </div>
+
+        <div class="stack stack--lg" data-send-show="read" hidden>
+          <div class="stack">
+            <h2>What this transaction does</h2>
+            <dl class="send-facts">
+              <dt>Network</dt>
+              <dd data-send="network"></dd>
+              <dt data-send="target-kind">The Safe</dt>
+              <dd class="send-mono" data-send="target"></dd>
+              <dt>What it does</dt>
+              <dd><ul class="send-does" data-send="does"></ul></dd>
+              <dt data-send-show="fee" hidden>Fee from the Safe</dt>
+              <dd data-send-show="fee" data-send="fee" hidden></dd>
+              <dt data-send-show="deadline" hidden>Time</dt>
+              <dd data-send-show="deadline" data-send="deadline" hidden></dd>
+              <dt>Size</dt>
+              <dd data-send="size"></dd>
+            </dl>
+            <div class="note note--pending">
+              <p>Continue only with a transaction that you made yourself, in your Winterlock wallet or with its tools. This page can read what a transaction does. It can’t know whether you meant it.</p>
+            </div>
+          </div>
+
+          <div class="stack" data-send-show="over" hidden>
+            <div class="note note--danger" role="alert">
+              <p class="note__title">The time for this transaction is over.</p>
+              <p>The network refuses it now. Sign it again in your Winterlock wallet, and send the new one.</p>
+            </div>
+          </div>
+
+          <div class="stack" data-send-show="wallets" hidden>
+            <h2>Choose the wallet to send from</h2>
+            <p>The account you choose sends the transaction and pays the network fee. It sends no ETH with it.</p>
+            <div class="cluster" data-send="wallet-list"></div>
+            <div class="note" data-send-show="no-wallet" hidden>
+              <p class="note__title">No wallet found in this browser.</p>
+              <p>Install or unlock a wallet for an ordinary account, then load this page again. Or copy the address and the data from your Winterlock wallet into any wallet that can send a transaction with data.</p>
+            </div>
+          </div>
+
+          <div class="stack" data-send-show="connected" hidden>
+            <h2>Check and send</h2>
+            <dl class="send-facts">
+              <dt>Wallet</dt>
+              <dd data-send="wallet-name"></dd>
+              <dt>Account</dt>
+              <dd class="send-mono" data-send="account"></dd>
+            </dl>
+            <ul class="send-does" data-send="checks"></ul>
+            <p role="status" data-send="status"></p>
+            <div class="cluster">
+              <button type="button" class="btn btn--primary" data-send="send" disabled>Send from this account</button>
+              <button type="button" class="btn btn--quiet" data-send="other-wallet">Choose another wallet</button>
+            </div>
+          </div>
+
+          <div class="stack" data-send-show="sent" hidden>
+            <h2>Sent</h2>
+            <dl class="send-facts">
+              <dt>Transaction hash</dt>
+              <dd class="send-mono" data-send="hash"></dd>
+            </dl>
+            <p role="status" data-send="outcome"></p>
+          </div>
+
+          <div><button type="button" class="btn btn--quiet" data-send="another">Read another transaction</button></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="stratum stratum--dusk stratum--grain" aria-labelledby="h-limits">
+      <div class="wrap columns">
+        <div class="stack">
+          <h2 id="h-limits">What this page sends</h2>
+          <p>A Safe’s signed transaction, and the management calls of a Winterlock signer contract, alone or as a batch. Nothing else, and never ETH from the account that sends. For now it sends only on the test networks Base Sepolia, Arbitrum Sepolia and Sepolia.</p>
+          <p>Before the button works, the page asks the network through your wallet whether the target is a Safe made by one of Safe’s own factories (version 1.4.1 or 1.5.0) or a Winterlock signer contract, and whether the transaction would succeed. For a Safe it also asks whether what the transaction does inside the Safe would succeed, and whether the Safe holds the ETH for what it sends and for a fee it signed. It asks all of this again when you press the button, and sends only if every answer is still good.</p>
+          <p>The signatures are inside the transaction. Sending it from another account changes nothing in what it does. If it was signed with a relayer’s fee, the Safe pays that fee to the relayer’s account, whoever sends it.</p>
+        </div>
+        <div class="stack">
+          <h2 id="h-keeps">What this page keeps</h2>
+          <p>Nothing. A link to this page holds the transaction after the “#”, a part of a link that a browser sends to no server. The page stores nothing on this device and asks no server of ours for anything.</p>
+          <p>Your other wallet talks to the network, as it does for any transaction.</p>
+          <p>This page sends from an ordinary account only.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="page-end stratum--dusk" data-v="V-17"></div>
+
+  <footer class="stratum stratum--conifer stratum--grain site-footer">
+    <div class="wrap">
+      <div class="site-footer__grid">
+        <div class="stack stack--sm">
+          <a class="brand" href="../">
+            <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+              <path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/>
+              <path class="mark__light" d="M17.33 13.8H21.53L20.07 18.2H15.87Z"/>
+            </svg>
+            <span>Winterlock</span>
+          </a>
+          <p class="t-small t-muted">Post-quantum Ethereum wallet built on Safe</p>
+        </div>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>
+          <a href="../hardware-wallet/">Hardware wallet</a>
+          <a href="../board/">Board diagnostics</a>
+          <a href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Telegram</a>
+          <a href="https://github.com/winterlock-eth/winterlock/blob/main/SECURITY.md" rel="noopener noreferrer">Security policy</a>
+          <a href="https://pq.ethereum.org" rel="noopener noreferrer">Source: Ethereum PQ roadmap</a>
+        </nav>
+        <div class="stack stack--sm" id="contact">
+          <p class="t-small">Managing a treasury or DAO? We can review your Safe and help plan your signer migration.</p>
+          <div class="cluster">
+            <a class="btn btn--secondary" href="https://cal.com/winterlock/30min" rel="noopener noreferrer">Book a 30-minute call</a>
+            <a class="btn btn--quiet" href="https://forum.safefoundation.org/t/post-quantum-owners-for-safe-hash-based-signers-winterlock/7165" rel="noopener noreferrer">Discuss on the Safe forum</a>
+          </div>
+        </div>
+      </div>
+      <div class="site-footer__base">
+        <p class="t-small t-muted">Winterlock is an independent community initiative and is not affiliated with Safe or the Safe Ecosystem Foundation. This page loads nothing from other servers: no trackers, no external fonts or scripts.</p>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../design/visuals/kit.js"></script>
+  <script src="../design/visuals/mountain.js"></script>
+  <script src="send.js"></script>
+</body>
+</html>

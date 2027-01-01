@@ -18,6 +18,18 @@ const flatOwnerMocks = vi.hoisted(() => ({
   resolveFlatPayment: null as ((...args: unknown[]) => Promise<unknown>) | null,
   readPendingFlat: null as ((...args: unknown[]) => Promise<unknown>) | null,
 }))
+/** how often Home read its Safe (lib/safe-view.ts): once as it opens, and once more with each read again */
+const homeReads = vi.hoisted(() => ({ n: 0 }))
+vi.mock('../src/lib/safe-view', async (orig) => {
+  const mod = await orig<typeof import('../src/lib/safe-view')>()
+  return {
+    ...mod,
+    safeView: (...args: Parameters<typeof mod.safeView>) => {
+      homeReads.n++
+      return mod.safeView(...args)
+    },
+  }
+})
 vi.mock('../src/lib/flat-owner', async (orig) => {
   const mod = await orig<typeof import('../src/lib/flat-owner')>()
   return {
@@ -48,7 +60,7 @@ import { ActivityScreen } from '../src/screens/activity'
 import { hasLocalWallet } from '../src/screens/intro'
 import { Receive } from '../src/screens/receive'
 import { Home, route } from '../src/screens/router'
-import { OwnWaitingContext, SafeScreen, TxPagesContext, reviewPage } from '../src/screens/safe-home'
+import { OwnWaitingContext, SafeScreen, TxPagesContext, notOwn, reviewPage } from '../src/screens/safe-home'
 import { FlatSend, TEXTS as FLAT_SEND_TEXTS } from '../src/screens/flat-send'
 import { type PendingTransfer, RECHECK_MS } from '../src/screens/wallet-send'
 import { SecurityPage } from '../src/screens/security'
@@ -256,7 +268,7 @@ describe('an existing wallet', () => {
     const { own } = shell('/', { pending: PENDING })
     expect(own.type).toBe(OwnWaitingContext.Provider)
     const read = own.props.value as (db: IDBDatabase) => Promise<unknown[]>
-    expect(await read({} as IDBDatabase)).toEqual([{ chain: CHAIN, safe: SAFE, nonce: 3n, d: { kind: 'eth', to: TO, value: 10n ** 15n }, href: `${HOME}/send/waiting` }])
+    expect(await read({} as IDBDatabase)).toEqual([{ chain: CHAIN, safe: SAFE, nonce: 3n, d: { kind: 'eth', to: TO, value: 10n ** 15n }, href: `${HOME}/send/waiting`, hashes: [PENDING.hash] }])
     expect(await (shell('/').own.props.value as typeof read)({} as IDBDatabase)).toEqual([])
   })
 
@@ -284,6 +296,20 @@ describe('an existing wallet', () => {
     expect(ownWaiting({ chain: CHAIN, account }, cancel)).toMatchObject({ nonce: 3n, d: { kind: 'eth', to: TO, value: 10n ** 15n } })
   })
 
+  it('a queue’s entry for the payment that waits here, or for the one its cancellation replaces, is that payment: counted and listed once', () => {
+    const CANCEL = `0x${'CD'.repeat(32)}` as const
+    const cancel = { ...PENDING, hash: CANCEL, to: SAFE, value: 0n, intent: { kind: 'cancel', nonce: 3n }, original: { hash: PENDING.hash, to: TO, value: 10n ** 15n, intent: PENDING.intent } } as PendingTransfer
+    expect(ownWaiting({ chain: CHAIN, account }, PENDING as PendingTransfer).hashes).toEqual([PENDING.hash])
+    const own = [ownWaiting({ chain: CHAIN, account }, cancel)]
+    expect(own[0].hashes).toEqual([CANCEL, PENDING.hash])
+    // the relayer's queue lists the payment it holds, its cancellation, and a team's transaction
+    const queue = [{ hash: PENDING.hash }, { hash: CANCEL.toLowerCase() as `0x${string}` }, { hash: `0x${'ef'.repeat(32)}` as const }]
+    expect(notOwn(queue, own)).toEqual([queue[2]])
+    // nothing waits here, or what waits names no hash (the play page's): the queue as it is
+    expect(notOwn(queue, [])).toEqual(queue)
+    expect(notOwn(queue, [{ }])).toEqual(queue)
+  })
+
   it('a site’s call that waits is the call as the decoder reads it, never a transfer of 0 ETH; a cancellation with no payment kept, a cancellation', () => {
     const data = `0x095ea7b3${TO.slice(2).toLowerCase().padStart(64, '0')}${(5n).toString(16).padStart(64, '0')}` as const
     const callIntent = { kind: 'call', nonce: 3n, to: TOKEN, value: 0n, data }
@@ -296,7 +322,7 @@ describe('an existing wallet', () => {
     const cancelCall = { ...PENDING, to: SAFE, value: 0n, intent: { kind: 'cancel', nonce: 3n }, original: { hash: PENDING.hash, to: TOKEN, value: 0n, intent: callIntent } } as PendingTransfer
     expect(ownWaiting({ chain: CHAIN, account }, cancelCall).d.kind).toBe('allowance')
     const alone = { ...PENDING, to: SAFE, value: 0n, intent: { kind: 'cancel', nonce: 3n } } as PendingTransfer
-    expect(ownWaiting({ chain: CHAIN, account }, alone)).toEqual({ chain: CHAIN, safe: SAFE, nonce: 3n, d: { kind: 'cancel' }, href: `${HOME}/send/waiting` })
+    expect(ownWaiting({ chain: CHAIN, account }, alone)).toEqual({ chain: CHAIN, safe: SAFE, nonce: 3n, d: { kind: 'cancel' }, href: `${HOME}/send/waiting`, hashes: [PENDING.hash] })
   })
 
   it('Home’s Review opens one in the queue on the wallet’s network straight to its transaction; on another network, the waiting screen (Q243)', () => {
@@ -583,16 +609,21 @@ describe('WalletShell auto-check for pending transfers', () => {
     const { db } = await freshDb()
     const root = doc.body.appendChild(doc.createElement('div'))
     const env = { db, core: {} as never }
-    await act(() =>
-      render(
-        h(WalletContext.Provider, { value: { env } }, h(WalletShell, { path, wallet, reload })),
-        root as never,
-      ),
-    )
-    await act(() => new Promise((r) => setTimeout(r, 20)))
+    /** the shell over `wallet`, as the host shows it after each read of the wallet */
+    const show = async (wallet: ShellWallet) => {
+      await act(() =>
+        render(
+          h(WalletContext.Provider, { value: { env } }, h(WalletShell, { path, wallet, reload })),
+          root as never,
+        ),
+      )
+      await act(() => new Promise((r) => setTimeout(r, 20)))
+    }
+    await show(wallet)
     return {
       env,
       reload,
+      show,
       unmount: async () => {
         await act(() => render(null, root as never))
         db.close()
@@ -666,6 +697,37 @@ describe('WalletShell auto-check for pending transfers', () => {
     } finally {
       await unmount()
     }
+  })
+
+  it('Home reads again where the wallet as read shows that what waits changed without a check from here (a delivery recorded its own outcome)', async () => {
+    const resolve = vi.fn(async () => { throw new Error('not asked') })
+    flatOwnerMocks.connectFlat = async () => ({ chain: CHAIN })
+    flatOwnerMocks.resolveFlatPayment = resolve
+    // a cancellation just saved: the Safe's nonce hasn't moved and no block has it, so nothing checks it
+    const waiting: ShellWallet = { account: { ...account, nonce: 3n }, chain: CHAIN, pending: { ...PENDING, nonce: 3n, included: undefined }, send: h('main', null) as VNode, siteBar: null, asks: null }
+    homeReads.n = 0
+    const { reload, show, unmount } = await mountShell(waiting, vi.fn(), `/safe/${CHAIN}/${SAFE}`)
+    try {
+      await until(() => expect(homeReads.n).toBe(1))
+      // the wallet read again with the same payment waiting: Home stays as it is
+      await show({ ...waiting, pending: { ...waiting.pending! } })
+      await act(() => new Promise((r) => setTimeout(r, 100)))
+      expect(homeReads.n).toBe(1)
+      // its transaction is in a block: the Safe's nonce moved, and Home's queue is read again
+      await show({ ...waiting, pending: { ...waiting.pending!, included: { transaction: TX_HASH, block: 7n, status: 'cancelled' as const } } })
+      await until(() => expect(homeReads.n).toBeGreaterThanOrEqual(2))
+      const inBlock = homeReads.n
+      // read again without it, its outcome recorded by its own delivery: once more
+      await show({ ...waiting, account: { ...account, nonce: 4n }, pending: undefined })
+      await until(() => expect(homeReads.n).toBeGreaterThan(inBlock))
+      // and a payment that comes to wait
+      const gone = homeReads.n
+      await show({ ...waiting, account: { ...account, nonce: 4n }, pending: { ...PENDING, nonce: 4n, included: undefined } })
+      await until(() => expect(homeReads.n).toBeGreaterThan(gone))
+    } finally {
+      await unmount()
+    }
+    expect(reload.mock.calls.length).toBeLessThanOrEqual(1)
   })
 
   it('stops after six reads that failed in a row, the wallet not read again; on the pending screen it leaves the check to that screen', async () => {

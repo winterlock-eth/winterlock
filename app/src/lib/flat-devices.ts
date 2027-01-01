@@ -12,11 +12,12 @@ import { FLAT_DEADLINE_WINDOW, blockTime } from './flat-deadline'
 import { LEAN160_ID } from './flat-lean160'
 import {
   type WordsPublic, BLOCK_ROWS, DEVICE_BLOCKS, type Env, FLAT_VAULT_LOCK, type Local, NO_WORDS, NotShownError, OWNER_ABI, RIGHTS, TEAM_RIGHTS, WORDS_ROW, addresses, blockRow, checkedMember, context, deviceRow, editBody, openManager,
-  readMember, registrationBlocks, stored, whenShown,
+  readMember, registrationBlocks, sendFlatBatch, stored, whenShown,
 } from './flat-owner'
 import { PHONE_STEP } from './flat-phone'
 import { ASKS_AGAIN, flatRelayUrl, heldRefusal, removeFlat } from './flat-relay'
 import { type Core, Refused, recordStatelessThen } from './keylog'
+import { mayOwnSign } from './own-manage'
 import { assertUnlocked } from './sealed'
 import { askPhone } from './signer-exchange'
 import { GUARDIAN_ROW, MAX_REMOVED, type PaymentType, signerRequest, signerStatements } from './signer-request'
@@ -238,7 +239,7 @@ export function removeDevice(env: Env, manager: Core, local: Local, reviewed: Pa
   return navigator.locks.request(FLAT_VAULT_LOCK, { mode: 'exclusive' }, async () => {
     const { db, core } = env
     const { client, chain, relayer, testnet } = local
-    if (relayer !== flatRelayUrl()) throw new Error('The configured relayer changed.')
+    if (!local.own && relayer !== flatRelayUrl()) throw new Error('The configured relayer changed.')
     const k = await stored(db)
     if ('joined' in k) throw new Refused(NO_WORDS)
     if (k.enrolling) throw new Error('Confirm the wallet setup first.')
@@ -268,6 +269,9 @@ export function removeDevice(env: Env, manager: Core, local: Local, reviewed: Pa
       if (relayer && testnet) heldRefusal('/flat/remove', true, chain)
       let signed = signedRemovals.get(db)
       if (signed?.at !== at || signed.deadline < time + REMOVAL_LEFT) {
+        // for the own account, a look at the chain signs nothing: the keys changed since (a part of
+        // it landed, and more keys are left), or what was handed out hasn't been sent
+        mayOwnSign(local, !!signed && signed.at !== at)
         const deadline = time + FLAT_DEADLINE_WINDOW
         const { plan, stamp } = root
         const ctx = context(chain, owner, plan, 0n, stamp)
@@ -319,6 +323,13 @@ export function removeDevice(env: Env, manager: Core, local: Local, reviewed: Pa
           if (receipt.status !== 'success' || receipt.transactionHash !== hash) throw new Error('Unexpected removal receipt.')
           landed = receipt.blockNumber
         }
+      } else if (local.own) {
+        // for the own account: the part as one call, which the flow hands out (OwnCallReady)
+        const calls = part.map(({ row }, i) => ({ to: owner, value: 0n, data: encodeFunctionData({
+          abi: OWNER_ABI, functionName: 'edit', args: [0n, row, NO_KEY, { deadline, proof: proofs[i] }, '0x', 0n],
+        }) }))
+        if (calls.length === 1) await local.send(owner, calls[0].data)
+        else await sendFlatBatch(local, calls)
       } else for (const [i, { row }] of part.entries()) await local.send(owner, encodeFunctionData({
         abi: OWNER_ABI, functionName: 'edit', args: [0n, row, NO_KEY, { deadline, proof: proofs[i] }, '0x', 0n],
       }))

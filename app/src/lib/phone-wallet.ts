@@ -196,7 +196,13 @@ export async function phoneAction(env: Env, local: Local, action: Action): Promi
       }
       if (wallet.nonce > nonce) {
         const winner = await consumedNonce(local, a.safe, nonce, BigInt(p.block), wallet.blockNumber)
-        const matched = p.proof && winner.success && winner.input === execution(a, p, p.proof)
+        // the Safe's event names the transaction it ran by its hash, whoever sent it
+        const t = payment(p, a.safe)
+        const hash = await local.client.readContract({
+          address: a.safe, abi: SAFE_ABI, functionName: 'getTransactionHash',
+          args: [t.to, t.value, t.data, t.operation, t.safeTxGas, t.baseGas, t.gasPrice, t.gasToken, t.refundReceiver, t.nonce],
+        })
+        const matched = p.proof && winner.success && winner.safeHash === hash
         record.last = { status: matched ? (p.cancel ? 'cancelled' : 'paid') : 'other', transaction: winner.receipt.transactionHash }
         delete record.pending
         await save()
