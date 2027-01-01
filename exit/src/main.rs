@@ -78,8 +78,9 @@ struct Env<'a> {
     /// be asked.
     confirm: &'a mut dyn FnMut(&str) -> Result<bool, String>,
     endpoint: &'a Endpoint<'a>,
-    /// This computer's clock, in Unix seconds.
-    now: u64,
+    /// This computer's clock, in Unix seconds: read when a check needs the time, not at the
+    /// start, which may be long before the words are typed.
+    now: &'a dyn Fn() -> u64,
     out: &'a mut dyn Write,
     err: &'a mut dyn Write,
 }
@@ -100,20 +101,37 @@ fn main() -> ExitCode {
         words: &mut keys::read_words,
         confirm: &mut keys::ask_to_sign,
         endpoint: &|url| Ok(Box::new(chain::Curl::new(url)?) as Box<dyn Rpc>),
-        now: SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()),
+        now: &|| SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()),
         out: &mut out,
         err: &mut err,
     };
-    let (code, why) = match run(&args, &mut env) {
-        Ok(Done::Ok) => return ExitCode::SUCCESS,
-        Ok(Done::WouldFail) => return ExitCode::from(3),
-        Ok(Done::Untested) => return ExitCode::from(4),
-        Err(Failure::Refused(why)) => (1, why),
-        Err(Failure::Usage(why)) => (2, why),
-        Err(Failure::Undelivered(why)) => (5, why),
-    };
-    eprintln!("{}", plain(&why));
-    ExitCode::from(code)
+    let end = run(&args, &mut env);
+    if let Err(Failure::Refused(why) | Failure::Usage(why) | Failure::Undelivered(why)) = &end {
+        eprintln!("{}", plain(why));
+    }
+    ExitCode::from(exit_code(&end))
+}
+
+/// The exit code of a run, as the README lists them.
+fn exit_code(end: &Result<Done, Failure>) -> u8 {
+    match end {
+        Ok(Done::Ok) => 0,
+        Err(Failure::Refused(_)) => 1,
+        Err(Failure::Usage(_)) => 2,
+        Ok(Done::WouldFail) => 3,
+        Ok(Done::Untested) => 4,
+        Err(Failure::Undelivered(_)) => 5,
+    }
+}
+
+/// Refuses a file of `--out` that exists: the tool writes no file over another. So a file with
+/// this name after a run is of this run, also for a script that does not look at the exit code.
+fn not_there(out: Option<&Path>) -> Result<(), Failure> {
+    match out {
+        // Also a link that leads nowhere is there.
+        Some(path) if path.symlink_metadata().is_ok() => Err(format!("{} exists already. Give another name, or remove it.", path.display()).into()),
+        _ => Ok(()),
+    }
 }
 
 fn run(args: &[String], env: &mut Env) -> Result<Done, Failure> {
@@ -121,8 +139,13 @@ fn run(args: &[String], env: &mut Env) -> Result<Done, Failure> {
         Command::Help => print(env.out, args::USAGE.trim_end())?,
         Command::Version => print(env.out, &format!("winterlock-exit {}", env!("CARGO_PKG_VERSION")))?,
         Command::Addresses => addresses(env)?,
-        Command::Read { rpc, safe, member, out } => read(env, &rpc, safe, member, &out)?,
+        Command::Read { rpc, safe, member, out } => {
+            not_there(Some(&out))?;
+            read(env, &rpc, safe, member, &out)?;
+        }
         Command::Act(action) => {
+            // Before the words are read: nothing is typed for a run that can't end well.
+            not_there(action.out.as_deref())?;
             let keys = read_keys(env)?;
             return match action.task.clone() {
                 Task::Safe(what) => transact(env, &action, &what, keys),
@@ -166,8 +189,10 @@ fn utc(time: u64) -> String {
     format!("{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02} UTC", second / 3_600, second % 3_600 / 60, second % 60)
 }
 
+/// Writes a new file. One that has appeared since the start of the run is not written over.
 fn write_file(path: &Path, text: &str) -> Result<(), String> {
-    std::fs::write(path, text).map_err(|e| format!("Could not write {}: {e}", path.display()))
+    let written = std::fs::OpenOptions::new().write(true).create_new(true).open(path).and_then(|mut file| file.write_all(text.as_bytes()));
+    written.map_err(|e| format!("Could not write {}: {e}", path.display()))
 }
 
 // --- addresses ---
@@ -573,6 +598,14 @@ fn transact(env: &mut Env, action: &Action, what: &What, keys: Keys) -> Result<D
         notes.push("This tool does not check an ECDSA signature itself. The test on the network does, and the Safe does.".into());
     }
     let me = checksum(&safe.address);
+    // How long what is signed stays valid, and the transaction that cancels it.
+    let valid = |this: &str, it: &str| {
+        format!(
+            "Until the Safe has carried out a transaction with the nonce {}: {this} or another. To cancel {it}, send another with that nonce first. \
+             One that changes nothing: winterlock-exit pay --to {me} --value 0 --safe {me} --rpc URL",
+            safe.nonce
+        )
+    };
     let report = Report {
         network: name,
         chain: state.chain,
@@ -584,11 +617,7 @@ fn transact(env: &mut Env, action: &Action, what: &What, keys: Keys) -> Result<D
         safe_tx: Some((hash, safe.nonce)),
         to: safe.address,
         from: action.sender.map(|sender| (sender, true)).or(action.from.map(|from| (from, false))),
-        valid: format!(
-            "Until the Safe has carried out a transaction with the nonce {}: this one or another. To cancel this one, send another with that nonce first. \
-             One that changes nothing: winterlock-exit pay --to {me} --value 0 --safe {me} --rpc URL",
-            safe.nonce
-        ),
+        valid: valid("this one", "this one"),
         block: (state.block, state.time),
     };
     approve(
@@ -609,10 +638,10 @@ fn transact(env: &mut Env, action: &Action, what: &What, keys: Keys) -> Result<D
         let text = format!(
             "{}\nSigned. This is the part of one owner. The Safe needs the approval of {}. The line on standard output is this member's part.\n\
              The one who puts the transaction together gives it to the same command with --with, together with the other parts.\n\
-             The part stays valid until the Safe has carried out a transaction with the nonce {}.",
+             {}",
             report.head(),
             safe.threshold,
-            safe.nonce
+            line("Valid", &valid("one with this part", "this part")).trim_end()
         );
         print(env.err, &text).map_err(kept)?;
         print(env.out, &format!("{}:{}", checksum(&member.address), encode0x(&envelope))).map_err(kept)?;
@@ -673,7 +702,7 @@ fn register(env: &mut Env, action: &Action, replace: bool, keys: Keys) -> Result
         (None, None) => return Err(LOCAL.into()),
     };
     let planned = act::registration(&state, member, &words, &safe, is_own, replace)?;
-    check_clock(source, rpc.is_some(), state.time, planned.deadline, env.now)?;
+    check_clock(source, rpc.is_some(), state.time, planned.deadline, (env.now)())?;
     let (grant, possession) = sign::registration_digests(&planned)?;
     if let Some(rpc) = rpc {
         let digest = |possession| abi::edit_digest(0, planned.target, &planned.key, possession, planned.deadline);
@@ -780,6 +809,12 @@ mod tests {
         fn field(&self, name: &str) -> &str {
             let start = format!("{name}:");
             self.out.lines().find_map(|line| line.trim_start().strip_prefix(&start)).unwrap_or_else(|| panic!("no {name} in:\n{}", self.out)).trim()
+        }
+
+        /// The same for a line on standard error.
+        fn field_of_err(&self, name: &str) -> &str {
+            let start = format!("{name}:");
+            self.err.lines().find_map(|line| line.trim_start().strip_prefix(&start)).unwrap_or_else(|| panic!("no {name} in:\n{}", self.err)).trim()
         }
 
         fn data(&self) -> Vec<u8> {
@@ -893,8 +928,14 @@ mod tests {
         Ran { end, out, err, asked }
     }
 
+    thread_local! {
+        /// How many seconds pass while the words are typed, in the runs of this test.
+        static TYPING: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    }
+
     /// The same, with standard output going to `out`: how the run ended, what it printed on
-    /// standard error, and the plans it asked about.
+    /// standard error, and the plans it asked about. The clock says `NOW` once the words are
+    /// given, and `TYPING` seconds less before.
     fn ran_to(line: &str, words: &str, rpc: Option<&dyn Rpc>, user: User, out: &mut dyn Write) -> (Result<Done, Failure>, String, Vec<String>) {
         struct Borrowed<'a>(&'a dyn Rpc);
         impl Rpc for Borrowed<'_> {
@@ -905,8 +946,10 @@ mod tests {
         let args: Vec<String> = line.split_whitespace().map(String::from).collect();
         let mut err = Vec::new();
         let mut given = 0;
+        let clock = std::cell::Cell::new(NOW - TYPING.get());
         let mut give = || {
             given += 1;
+            clock.set(NOW);
             Ok(words.as_bytes().to_vec())
         };
         let mut asked = Vec::new();
@@ -921,7 +964,7 @@ mod tests {
         let endpoint = |_: &str| -> Result<Box<dyn Rpc + '_>, String> {
             rpc.map(|rpc| Box::new(Borrowed(rpc)) as Box<dyn Rpc>).ok_or_else(|| "this run has no endpoint".to_string())
         };
-        let end = run(&args, &mut Env { words: &mut give, confirm: &mut confirm, endpoint: &endpoint, now: NOW, out, err: &mut err });
+        let end = run(&args, &mut Env { words: &mut give, confirm: &mut confirm, endpoint: &endpoint, now: &|| clock.get(), out, err: &mut err });
         assert!(given <= 1);
         (end, String::from_utf8(err).unwrap(), asked)
     }
@@ -1014,11 +1057,14 @@ mod tests {
         assert!(read.out.contains("Sepolia (chain id 11155111)") && read.out.contains("(a Winterlock member)") && read.out.contains("(another kind of owner)"));
         assert!(read.out.contains("2, and 1 of them must approve"));
         // the member alone, where its own Safe is not on the network
-        let alone = ran(&format!("read --rpc http://x --member {} --out {}", checksum(&member.address), file.display()), "", Some(&rpc));
+        let second = folder.0.join("member.json");
+        let alone = ran(&format!("read --rpc http://x --member {} --out {}", checksum(&member.address), second.display()), "", Some(&rpc));
         assert!(alone.out.contains("the file holds no Safe"), "{}", alone.out);
-        let written: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        let written: Value = serde_json::from_str(&std::fs::read_to_string(&second).unwrap()).unwrap();
         assert_eq!(State::from_json(&written).unwrap(), State { safe: None, ..held });
-        assert!(ran(&format!("read --rpc http://x --safe {} --out {}", checksum(&EOA), file.display()), "", Some(&rpc)).refusal().contains("does not answer as a Safe"));
+        let third = folder.0.join("other.json");
+        assert!(ran(&format!("read --rpc http://x --safe {} --out {}", checksum(&EOA), third.display()), "", Some(&rpc)).refusal().contains("does not answer as a Safe"));
+        assert!(!third.exists());
     }
 
     /// A Safe with one owner, the member: each action gives an `execTransaction` whose only
@@ -1291,6 +1337,15 @@ mod tests {
         assert!(part.starts_with(&format!("{}:0x", checksum(&theirs.address))) && !part.contains('\n'));
         assert!(exported.err.contains(&format!("SafeTx hash:  {}", encode0x(&tx.hash(held.chain, &SAFE)))));
         assert!(exported.err.contains("The Safe needs the approval of 2."));
+        // a part stays valid like a transaction, and the output says how to cancel it
+        assert_eq!(
+            exported.field_of_err("Valid"),
+            format!(
+                "Until the Safe has carried out a transaction with the nonce 5: one with this part or another. To cancel this part, send another with that nonce first. \
+                 One that changes nothing: winterlock-exit pay --to {0} --value 0 --safe {0} --rpc URL",
+                checksum(&SAFE)
+            )
+        );
         let both = ran(&format!("{pay} --with {part}"), ABANDON_12, Some(&rpc));
         assert_eq!(both.end, Ok(Done::Ok), "{}", both.out);
         let (_, signatures) = exec_parts(&both.data(), safe.nonce);
@@ -1356,6 +1411,71 @@ mod tests {
         assert!(done.data().starts_with(&[0x6a, 0x76, 0x12, 0x02]));
         // the file of --out never holds a transaction that failed its test
         assert!(done.out.contains("Nothing was written to") && !out.exists());
+        assert_eq!(exit_code(&done.end), 3);
+    }
+
+    /// The tool writes no file over another: a name that is taken is refused before the words
+    /// are read and before the network is asked. So after a run that wrote nothing, no older
+    /// transaction lies under the name.
+    #[test]
+    fn a_file_that_is_there_is_not_written_over() {
+        let folder = Folder::new();
+        let member = wallet(ABANDON_12, SAFE);
+        let rpc = network_of(state(Some(safe_state(vec![member.address], 1)), vec![member.clone()]), None);
+        let (taken, state_file) = (folder.0.join("tx.json"), folder.0.join("state.json"));
+        std::fs::write(&taken, "the transaction of an earlier run\n").unwrap();
+        assert_eq!(ran(&format!("read --rpc http://x --safe {} --out {}", checksum(&SAFE), state_file.display()), "", Some(&rpc)).end, Ok(Done::Ok));
+        let asked = rpc.asked.borrow().len();
+        let refusal = format!("{} exists already. Give another name, or remove it.", taken.display());
+        let common = format!("--safe {} --records {} --out {}", checksum(&SAFE), folder.0.join("r").display(), taken.display());
+        // No words are given to these runs: they would be refused for that, had they been read.
+        for line in [
+            format!("pay --to {} --value 1 --rpc http://x {common}", checksum(&NEW)),
+            format!("add-owner --owner {} --state {} {common}", checksum(&NEW), state_file.display()),
+            format!("register --rpc http://x {common}"),
+            format!("read --rpc http://x --safe {} --out {}", checksum(&SAFE), taken.display()),
+            // the state file of an earlier read is not written over either
+            format!("read --rpc http://x --safe {} --out {}", checksum(&SAFE), state_file.display()),
+        ] {
+            let refused = ran(&line, "", Some(&rpc));
+            let named = if line.ends_with("state.json") { refusal.replace("tx.json", "state.json") } else { refusal.clone() };
+            assert_eq!(refused.refusal(), named, "{line}");
+            assert_eq!(exit_code(&refused.end), 1);
+            assert!(refused.out.is_empty() && refused.asked.is_empty());
+        }
+        assert_eq!(std::fs::read_to_string(&taken).unwrap(), "the transaction of an earlier run\n");
+        assert_eq!(rpc.asked.borrow().len(), asked);
+        assert!(!folder.0.join("r").exists());
+        // a link that leads nowhere is there too: the file it names is not made
+        #[cfg(unix)]
+        {
+            let link = folder.0.join("link.json");
+            std::os::unix::fs::symlink(folder.0.join("elsewhere.json"), &link).unwrap();
+            let refused = ran(&format!("pay --to {} --value 1 --rpc http://x --safe {} --records {} --out {}", checksum(&NEW), checksum(&SAFE), folder.0.join("r").display(), link.display()), "", Some(&rpc));
+            assert!(refused.refusal().ends_with("link.json exists already. Give another name, or remove it."), "{}", refused.refusal());
+            assert!(!folder.0.join("elsewhere.json").exists());
+        }
+        // with the name free, the same run writes the file
+        std::fs::remove_file(&taken).unwrap();
+        let done = ran(&format!("pay --to {} --value 1 --rpc http://x {common}", checksum(&NEW)), ABANDON_12, Some(&rpc));
+        assert_eq!(done.end, Ok(Done::Ok), "{}", done.out);
+        assert!(std::fs::read_to_string(&taken).unwrap().starts_with("{\"chainId\": 11155111, "));
+    }
+
+    /// The exit codes, as the README lists them.
+    #[test]
+    fn the_exit_codes() {
+        let why = String::new;
+        assert_eq!(exit_code(&Ok(Done::Ok)), 0);
+        assert_eq!(exit_code(&Err(Failure::Refused(why()))), 1);
+        assert_eq!(exit_code(&Err(Failure::Usage(why()))), 2);
+        assert_eq!(exit_code(&Ok(Done::WouldFail)), 3);
+        assert_eq!(exit_code(&Ok(Done::Untested)), 4);
+        assert_eq!(exit_code(&Err(Failure::Undelivered(why()))), 5);
+        // a wrong command line is the only end with the code 2
+        assert_eq!(exit_code(&ran("pay --nonce 1", "", None).end), 2);
+        assert_eq!(exit_code(&ran("addresses", "", None).end), 1);
+        assert_eq!(exit_code(&ran("addresses", ABANDON_12, None).end), 0);
     }
 
     /// Contracts that compute another hash than this tool: nothing is signed.
@@ -1468,6 +1588,7 @@ mod tests {
         let out = folder.0.join("tx.json");
         let done = ran(&line("r1", &format!("--out {}", out.display())), ABANDON_12, Some(&odd));
         assert_eq!(done.end, Ok(Done::Untested), "{}", done.out);
+        assert_eq!(exit_code(&done.end), 4);
         assert_eq!(done.data(), expected.data());
         assert!(done.field("Test").starts_with("The test could not be done. The endpoint's answer is not a number."), "{}", done.out);
         assert!(done.out.contains("The transaction above is signed all the same."));
@@ -1535,12 +1656,25 @@ mod tests {
         let line = format!("pay --to {} --value 1 --rpc http://x --safe {} --records {}", checksum(&NEW), checksum(&SAFE), folder.0.join("r").display());
         let (end, _, _) = ran_to(&line, ABANDON_12, Some(&rpc), User::Yes, &mut Closed);
         assert!(matches!(&end, Err(Failure::Undelivered(why)) if why.starts_with("A signature was made, but the transaction could not be printed.")), "{end:?}");
+        assert_eq!(exit_code(&end), 5);
         assert!(folder.0.join("r").exists());
         assert!(rpc.asked.borrow().iter().all(|(method, _)| method != "eth_estimateGas"));
         // a file of --out that can't be written: the transaction is on standard output, and the end says so
         let out = folder.0.join("no-such-folder").join("tx.json");
         let done = ran(&format!("{line} --out {}", out.display()), ABANDON_12, Some(&rpc));
         assert!(matches!(&done.end, Err(Failure::Undelivered(why)) if why.starts_with("The signed transaction is printed above, but not written to a file.")), "{:?}", done.end);
+        assert_eq!(exit_code(&done.end), 5);
+        // and a file that appears under the name while the run goes on is not written over
+        let late = folder.0.join("late.json");
+        let appears = Fake::new(|method, params| {
+            if method == "eth_estimateGas" {
+                std::fs::write(&late, "of another run\n").unwrap();
+            }
+            (rpc.answer)(method, params)
+        });
+        let done = ran(&format!("{line} --out {}", late.display()), ABANDON_12, Some(&appears));
+        assert!(matches!(&done.end, Err(Failure::Undelivered(why)) if why.starts_with("The signed transaction is printed above, but not written to a file.")), "{:?}", done.end);
+        assert_eq!(std::fs::read_to_string(&late).unwrap(), "of another run\n");
         assert!(done.data().starts_with(&[0x6a, 0x76, 0x12, 0x02]) && done.out.contains("It would pass"));
     }
 
@@ -1691,6 +1825,29 @@ mod tests {
             assert_eq!(done.end, Ok(Done::Ok), "{time} {from_file}: {}", done.out);
             assert!(done.field("Deadline").starts_with(&format!("{} (Unix time {})", utc(time + 3_600), time + 3_600)), "{}", done.out);
         }
+    }
+
+    /// The clock is read when the block's time is checked, not when the program starts: the
+    /// words may be typed long after that. Sixteen minutes at the prompt, and an endpoint whose
+    /// latest block is of the time after them.
+    #[test]
+    fn the_clock_is_read_when_it_is_checked() {
+        let folder = Folder::new();
+        let (keys, _) = public(ABANDON_12);
+        let member = member_state(keys.first, vec![]);
+        let at = |time: u64| State { time, ..state(Some(safe_state(vec![member.address], 1)), vec![member.clone()]) };
+        let register = |records: &str| format!("register --rpc http://x --safe {} --member {} --records {}", checksum(&SAFE), checksum(&member.address), folder.0.join(records).display());
+        TYPING.set(16 * 60);
+        let done = ran(&register("r1"), ABANDON_12, Some(&network_of(at(NOW), None)));
+        assert_eq!(done.end, Ok(Done::Ok), "{:?}", done.end);
+        assert!(done.field("Deadline").starts_with(&utc(NOW + 3_600)), "{}", done.out);
+        // a refusal names the time of the check as now, not the time of the start
+        let far = ran(&register("r2"), ABANDON_12, Some(&network_of(at(NOW + 901), None)));
+        assert!(far.refusal().contains(&format!("this computer's clock says that it is {} now: the block is later than the clock", utc(NOW))), "{}", far.refusal());
+        assert!(!far.refusal().contains(&utc(NOW - 16 * 60)));
+        // a block of the time when the program started is sixteen minutes old by now
+        let old = ran(&register("r3"), ABANDON_12, Some(&network_of(at(NOW - 16 * 60), None)));
+        assert!(old.refusal().contains("the block is more than 15 minutes old"), "{}", old.refusal());
     }
 
     /// A state file does not choose the Safe: without `--safe` the tool signs for the wallet's
