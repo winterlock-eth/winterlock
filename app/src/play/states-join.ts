@@ -175,7 +175,7 @@ export const JOIN_STATES: State[] = [
   },
   {
     id: 'join-review',
-    label: 'Adding a Safe, 5: the review, a payment key for this Safe added to your Winterlock signer, Sepolia and Base Sepolia, paid by the relayer (free on test networks), signed with your manager key; “Hold to add the key”, step 3 of 3',
+    label: 'Adding a Safe, 5: the review, a payment key for this Safe added to your Winterlock signer, Sepolia and Base Sepolia, paid by the relayer, signed with your manager key; “Hold to add the key”, step 3 of 3',
     route: team('review'),
     seed,
   },

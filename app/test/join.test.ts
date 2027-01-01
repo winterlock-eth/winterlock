@@ -277,7 +277,8 @@ describe('joining a Safe you sign for', () => {
     expect(find(s, testid('join-net')).map((n) => n.props['data-chain'])).toEqual([CHAIN, 84532])
     const pays = text(find(s, testid('join-pays'))[0])
     expect(pays).toContain('Paid by the relayer')
-    expect(pays).toContain('Free on test networks')
+    // who pays this one; nothing about what it costs
+    expect(pays).not.toMatch(/free/i)
     expect(pays).toContain('Your manager key')
     expect(find(s, (n) => n.type === Term).map(text)).toEqual(['payment key', 'manager key'])
     const hold = find(s, (n) => n.type === HoldButton)[0]

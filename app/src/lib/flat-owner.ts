@@ -130,7 +130,7 @@ export const WALLET_VERSION = getAddress(manifest.contracts.FlatSafeOwner.addres
 /** This browser's wallet was made with another version of the contracts. */
 export class OldWalletError extends Error {
   constructor() {
-    super('This wallet was made with an earlier test version of Winterlock. This version can’t open it.')
+    super('This wallet was made with an earlier version of Winterlock. This version can’t open it.')
   }
 }
 

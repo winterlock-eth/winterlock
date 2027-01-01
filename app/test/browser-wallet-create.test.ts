@@ -402,7 +402,7 @@ describe('a browser that joins a wallet', () => {
     F.stored.mockRejectedValue(new OldWalletError())
     await mount('/')
     await until(() => q('old-wallet') !== null, 'the earlier wallet')
-    expect(root.textContent).toContain('earlier test version of Winterlock')
+    expect(root.textContent).toContain('earlier version of Winterlock')
     expect(root.textContent).toContain('deletes this wallet’s keys')
     expect([q('error'), q('network-choice')]).toEqual([null, null])
     expect(F.readFlat).not.toHaveBeenCalled()

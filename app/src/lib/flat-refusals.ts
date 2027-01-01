@@ -97,7 +97,7 @@ export interface RelayerTerms {
   reason?: string
   /** free setups a day (UTC): absent where the relayer sets up none */
   setups?: { perDay: number; leftToday: number; resetsAt: string }
-  /** what a new Safe's first setup brings: test USDC, and test ETH for its fees (the setup
+  /** what a new Safe's first setup brings: USDC, and ETH for its fees (the setup
    * transaction's value); each absent where the relayer gives none */
   grant?: { usdc?: Gift; eth?: Gift }
 }
@@ -112,8 +112,8 @@ export function termsText(t: RelayerTerms, network: string, o: Options = {}): { 
   const lines = [`Setup is free: ${leftToday} of ${perDay} left today on ${network}.`]
   const { eth, usdc } = t.grant ?? {}
   const offered = [
-    ...eth && eth.amount > 0n ? [{ ...eth, name: 'ETH', what: `${formatEther(eth.amount)} test ETH for fees` }] : [],
-    ...usdc && usdc.amount > 0n ? [{ ...usdc, name: 'USDC', what: `${formatUnits(usdc.amount, 6)} test USDC` }] : [],
+    ...eth && eth.amount > 0n ? [{ ...eth, name: 'ETH', what: `${formatEther(eth.amount)} ETH for fees` }] : [],
+    ...usdc && usdc.amount > 0n ? [{ ...usdc, name: 'USDC', what: `${formatUnits(usdc.amount, 6)} USDC` }] : [],
   ]
   const given = offered.filter(g => g.leftToday > 0)
   const out = offered.filter(g => g.leftToday <= 0)
@@ -124,7 +124,7 @@ export function termsText(t: RelayerTerms, network: string, o: Options = {}): { 
       : `A new wallet comes with ${given.map(g => g.what + left(g)).join(' and ')}.`)
   }
   if (out.length) {
-    const none = `No test ${out.map(g => g.name).join(' or ')} is left for new wallets today`
+    const none = `No ${out.map(g => g.name).join(' or ')} is left for new wallets today`
     lines.push(out.some(g => g.name === 'ETH') ? `${none}: the wallet needs ETH for its fees.` : `${none}.`)
   }
   return { open: true, lines }

@@ -160,7 +160,7 @@ test('the networks: the wallet’s three test networks, and a call for any other
   // the form offers those three, the wallet's first choice first, and no other
   const select = /<select\b[^>]*data-send="parts-network"[^>]*>([\s\S]*?)<\/select>/.exec(html)[1]
   const options = [...select.matchAll(/<option value="(\d+)">([^<]*)<\/option>/g)].map((m) => [Number(m[1]), m[2]])
-  assert.deepEqual(options, plain(NETWORKS).map(([id, name]) => [id, `${name} (test network)`]))
+  assert.deepEqual(options, plain(NETWORKS).map(([id, name]) => [id, name]))
   assert.equal((select.match(/<option\b/g) ?? []).length, 3)
 })
 

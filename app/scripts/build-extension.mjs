@@ -15,14 +15,14 @@ if (mainnets.length || ids.length > 1 || (ids.length && ids[0] !== 31337)) throw
 if (flatTestnets && ids.length) throw new Error('The test networks wallet enables no provider')
 if (flatTestnets) {
   // a development build of the flat wallet on the test networks (src/lib/flat-networks.ts): its own
-  // extension and vault, and no provider for sites
-  manifest.name = 'Winterlock (Test networks)'
-  manifest.description = 'Development wallet for Sepolia, Arbitrum Sepolia and Base Sepolia. Test funds only.'
+  // extension and vault, and no provider for sites. Its name is the product's; its description
+  // names the networks it works on
+  manifest.description = 'Wallet for Sepolia, Arbitrum Sepolia and Base Sepolia.'
   delete manifest.key
   delete manifest.content_scripts
 } else if (ids.length) {
   manifest.name = 'Winterlock (Local Anvil)'
-  manifest.description = 'Disposable local wallet for Anvil. Test funds only.'
+  manifest.description = 'Disposable local wallet for Anvil.'
   // Unpacked local builds must have their own vault and cannot serve public sites.
   delete manifest.key
   for (const script of manifest.content_scripts) script.matches = ['http://127.0.0.1/*']

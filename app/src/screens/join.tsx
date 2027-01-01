@@ -134,7 +134,7 @@ export const JOIN_TEXTS = {
     ['Adds', 'A payment key for this Safe', 'It signs only for this Safe'],
     ['To', 'Your Winterlock signer'],
   ] as [string, string, string?][],
-  fee: ['Network fee', 'Paid by the relayer', 'Free on test networks'] as [string, string, string],
+  fee: ['Network fee', 'Paid by the relayer'] as [string, string],
   signed: ['Signed with', 'Your manager key', 'With a deadline, and sent at once'] as [string, string, string],
   oneEach: 'One transaction per network, each sent at once.',
   hold: 'Hold to add the key',
