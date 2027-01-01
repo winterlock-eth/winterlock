@@ -12,7 +12,10 @@ const html = readFileSync(new URL('index.html', import.meta.url), 'utf8')
 const { chain: CHAIN, cases } = JSON.parse(readFileSync(new URL('fixtures.json', import.meta.url), 'utf8'))
 const fixture = { exports: {} }
 runInNewContext(script, { module: fixture }, { filename: 'send.js' })
-const { parseInput, describe, checkTarget, checkSender, untilWords, walletError, networkName, eth, Refused, SAFE_PROXY_CODE, SIGNER_PREFIX, BATCHER } = fixture.exports
+const { parseInput, describe, checkTarget, checkSender, untilWords, walletError, networkName, eth, Refused, SAFE_PROXIES, SAFE_SINGLETONS, SIGNER_PREFIX, BATCHER } = fixture.exports
+/** Safe's proxies by release, and the proxy a Winterlock wallet's own Safe has. */
+const PROXY = Object.fromEntries(Object.entries(SAFE_PROXIES).map(([code, version]) => [version, code]))
+const SAFE_PROXY_CODE = PROXY['1.4.1']
 // What the script returns was made in another context: compare it as plain data.
 const plain = (value) => JSON.parse(JSON.stringify(value, (_, v) => (typeof v === 'bigint' ? String(v) : v)))
 const refuses = (f, words) => assert.throws(f, (e) => e instanceof Refused && words.test(e.message), String(words))
@@ -145,19 +148,30 @@ test('sends nothing it can’t read: other calls, cut or padded data, data writt
   refuses(() => describe({ ...editAdd, data: editAdd.data.slice(0, 10 + 64 * 9) }), /cut off/)
 })
 
-test('a target is a Safe of the known version, a signer contract of the pinned code, or Safe’s batch contract: by its code', () => {
+test('a target is one of Safe’s own Safes, a signer contract of the pinned code, or Safe’s batch contract: by its code', () => {
   const safe = { address: SAFE, is: 'safe' }
+  const slot = (address) => '0x' + address.slice(2).padStart(64, '0')
   assert.equal(checkTarget(safe, SAFE_PROXY_CODE, SINGLETON_SLOT), `${SAFE} is a Safe, version 1.4.1.`)
   assert.equal(checkTarget(safe, SAFE_PROXY_CODE.toUpperCase().replace('0X', '0x'), SINGLETON_SLOT.toUpperCase().replace('0X', '0x')), `${SAFE} is a Safe, version 1.4.1.`)
+  // every release the page knows: three proxies, eight addresses of Safe's code; the version is
+  // that of the code the Safe runs, also where it kept its proxy and moved to a later release
+  assert.deepEqual(Object.keys(PROXY).sort(), ['1.3.0', '1.4.1', '1.5.0'])
+  assert.deepEqual(Object.values(SAFE_SINGLETONS).sort(), ['1.3.0', '1.3.0', '1.3.0', '1.3.0', '1.4.1', '1.4.1', '1.5.0', '1.5.0'])
+  for (const [address, version] of Object.entries(SAFE_SINGLETONS))
+    for (const code of Object.values(PROXY)) assert.equal(checkTarget(safe, code, slot(address)), `${SAFE} is a Safe, version ${version}.`)
+  const unknown = /is not a Safe this page knows\. It sends only to a Safe made by one of Safe’s own factories, of version 1\.3\.0, 1\.4\.1 or 1\.5\.0\.$/
   refuses(() => checkTarget(safe, '0x', SINGLETON_SLOT), /no contract at/)
   refuses(() => checkTarget(safe, undefined, SINGLETON_SLOT), /no contract at/)
-  refuses(() => checkTarget(safe, SAFE_PROXY_CODE + '00', SINGLETON_SLOT), /not a Safe of a version this page knows/)
-  refuses(() => checkTarget(safe, '0x6080', SINGLETON_SLOT), /not a Safe of a version/)
-  // the right proxy in front of other code: Safe 1.4.1 without its L2 events, another version, anything
-  refuses(() => checkTarget(safe, SAFE_PROXY_CODE, '0x00000000000000000000000041675c099f32341bf84bfc5382af534df5c7461a'), /not a Safe of a version/)
-  refuses(() => checkTarget(safe, SAFE_PROXY_CODE, '0x' + '0'.repeat(64)), /not a Safe of a version/)
-  refuses(() => checkTarget(safe, SAFE_PROXY_CODE, '0xff' + SINGLETON_SLOT.slice(4)), /not a Safe of a version/)
-  refuses(() => checkTarget(safe, SAFE_PROXY_CODE, undefined), /not a Safe of a version/)
+  refuses(() => checkTarget(safe, SAFE_PROXY_CODE + '00', SINGLETON_SLOT), unknown)
+  refuses(() => checkTarget(safe, '0x6080', SINGLETON_SLOT), unknown)
+  // Safe's proxy in front of other code: an earlier release (1.1.1), another contract, nothing
+  refuses(() => checkTarget(safe, SAFE_PROXY_CODE, slot('0x34cfac646f301356faa8b21e94227e3583fe3f5f')), unknown)
+  refuses(() => checkTarget(safe, SAFE_PROXY_CODE, slot(OTHER)), unknown)
+  refuses(() => checkTarget(safe, SAFE_PROXY_CODE, '0x' + '0'.repeat(64)), unknown)
+  refuses(() => checkTarget(safe, SAFE_PROXY_CODE, '0xff' + SINGLETON_SLOT.slice(4)), unknown)
+  refuses(() => checkTarget(safe, SAFE_PROXY_CODE, undefined), unknown)
+  // names every object has are no code and no address
+  refuses(() => checkTarget(safe, 'constructor', SINGLETON_SLOT), unknown)
 
   const signer = { address: MEMBER, is: 'signer' }
   assert.equal(checkTarget(signer, SIGNER_CODE), `${MEMBER} is a Winterlock signer contract.`)
@@ -407,9 +421,9 @@ test('after sending: how it ended, by the receipt', async () => {
 
 test('a target that is not what it should be: said, and never sent, whatever is pressed', async () => {
   const bad = [
-    [{ eth_getCode: ([a]) => (a === SAFE ? '0x6080604052' : '0x') }, /is not a Safe of a version this page knows/],
+    [{ eth_getCode: ([a]) => (a === SAFE ? '0x6080604052' : '0x') }, /is not a Safe this page knows/],
     [{ eth_getCode: () => '0x' }, /There is no contract at/],
-    [{ eth_getStorageAt: '0x00000000000000000000000041675c099f32341bf84bfc5382af534df5c7461a' }, /is not a Safe of a version/],
+    [{ eth_getStorageAt: '0x00000000000000000000000034cfac646f301356faa8b21e94227e3583fe3f5f' }, /is not a Safe this page knows/],
     [{ eth_getCode: ([a]) => (a === ACCOUNT ? '0x6080604052' : SAFE_PROXY_CODE) }, /This account is a contract account/],
   ]
   for (const [answers, words] of bad) {
@@ -423,6 +437,15 @@ test('a target that is not what it should be: said, and never sent, whatever is 
     assert.deepEqual(w.sent(), [])
     assert.equal(w.asked.some((a) => a.method === 'eth_estimateGas'), false)
   }
+})
+
+test('a shared Safe of another of Safe’s releases: checked and sent like the wallet’s own', async () => {
+  const w = wallet({ eth_getCode: ([a]) => (a === SAFE ? PROXY['1.3.0'] : '0x'), eth_getStorageAt: '0x000000000000000000000000d9db270c1b5e3bd161e8c8503c55ceabee709552' })
+  const p = await open({ hash: link('swapOwner'), wallets: [w] })
+  await p.choose()
+  assert.deepEqual(p.items('checks'), ['Your wallet is on Base Sepolia.', `${SAFE} is a Safe, version 1.3.0.`])
+  await p.click('send')
+  assert.equal(w.sent().length, 1)
 })
 
 test('a management call: its signer contract checked, a batch’s every target', async () => {

@@ -37,6 +37,7 @@ app:
   - *ci
   - 'app/**'
   - 'send/**'
+  - 'exposure/src/lib/known.ts'
   - 'android/lab/**'
   - 'design/**'
   - 'fonts/**'

@@ -12,10 +12,28 @@
   const NETWORKS = { 1: "Ethereum", 8453: "Base", 42161: "Arbitrum One", 11155111: "Sepolia", 84532: "Base Sepolia", 421614: "Arbitrum Sepolia" };
   /** The most data one call carries here: an Ethereum node takes no larger transaction. */
   const MAX_DATA_BYTES = 131072;
-  /** The runtime code of the proxy that Safe's v1.4.1 factory makes (app/src/lib/solo.ts). */
-  const SAFE_PROXY_CODE = "0x608060405273ffffffffffffffffffffffffffffffffffffffff600054167fa619486e0000000000000000000000000000000000000000000000000000000060003514156050578060005260206000f35b3660008037600080366000845af43d6000803e60008114156070573d6000fd5b3d6000f3fea264697066735822122003d1488ee65e08fa41e58e888a9865554c535f2c77126a82cb4c0f917f31441364736f6c63430007060033";
-  /** The Safe code such a proxy may point to: SafeL2 v1.4.1, as Winterlock's wallets use it. */
-  const SAFE_SINGLETONS = { "0x29fcb43b46531bca003ddc8fcb67ffe91900c762": "1.4.1" };
+  /** The runtime code of the proxies that Safe's own factories make, each with its release
+   * (exposure/src/lib/known.ts pins their hashes; app/test/send-page.test.ts holds these against
+   * them). A Safe keeps its proxy when it moves to a later release. */
+  const SAFE_PROXIES = {
+    "0x608060405273ffffffffffffffffffffffffffffffffffffffff600054167fa619486e0000000000000000000000000000000000000000000000000000000060003514156050578060005260206000f35b3660008037600080366000845af43d6000803e60008114156070573d6000fd5b3d6000f3fea2646970667358221220d1429297349653a4918076d650332de1a1068c5f3e07c5c82360c277770b955264736f6c63430007060033": "1.3.0",
+    "0x608060405273ffffffffffffffffffffffffffffffffffffffff600054167fa619486e0000000000000000000000000000000000000000000000000000000060003514156050578060005260206000f35b3660008037600080366000845af43d6000803e60008114156070573d6000fd5b3d6000f3fea264697066735822122003d1488ee65e08fa41e58e888a9865554c535f2c77126a82cb4c0f917f31441364736f6c63430007060033": "1.4.1",
+    "0x608060405260005463a619486e60003560e01c14156024578060601b606c5260206060f35b3660008037600080366000845af43d6000803e806040573d6000fd5b3d6000f3fea2646970667358221220e61834ebd2d8cd909d362bf67c47ef58fd665df38e6dd036ce65611101d072e964736f6c63430007060033": "1.5.0",
+  };
+  /** The Safe code such a proxy may point to: Safe's own releases 1.3.0 (both deployments), 1.4.1
+   * and 1.5.0, each with and without the events for an L2, at their addresses on every network. */
+  const SAFE_SINGLETONS = {
+    "0xd9db270c1b5e3bd161e8c8503c55ceabee709552": "1.3.0",
+    "0x69f4d1788e39c87893c980c06edf4b7f686e2938": "1.3.0",
+    "0x3e5c63644e683549055b9be8653de26e0b4cd36e": "1.3.0",
+    "0xfb1bffc9d739b8d520daf37df666da4c687191ea": "1.3.0",
+    "0x41675c099f32341bf84bfc5382af534df5c7461a": "1.4.1",
+    "0x29fcb43b46531bca003ddc8fcb67ffe91900c762": "1.4.1",
+    "0xff51a5898e281db6dfc7855790607438df2ca44b": "1.5.0",
+    "0xedd160febbd92e350d4d398fb636302fccd67c7e": "1.5.0",
+  };
+  /** The Safes the page knows, for its refusals. */
+  const SAFES_KNOWN = "It sends only to a Safe made by one of Safe’s own factories, of version 1.3.0, 1.4.1 or 1.5.0.";
   /** A signer contract's code: the minimal proxy to the pinned owner contract, then its first key
    * (contracts/flat-owner.json, member.runtimePrefix). */
   const SIGNER_PREFIX = "0x363d3d373d3d3d363d7347d22e63549745e367be0cd71a9b5951b85198a35af43d82803e903d91602b57fd5bf3";
@@ -263,8 +281,9 @@
     const c = String(code ?? "0x").toLowerCase();
     if (target.is === "safe") {
       if (c === "0x") refuse(`There is no contract at ${target.address} on this network. A Safe that isn’t made yet can’t run a transaction.`);
-      const version = c === SAFE_PROXY_CODE && typeof slot0 === "string" && /^0x[0-9a-fA-F]{64}$/.test(slot0) ? SAFE_SINGLETONS[addrOfWord(slot0)] : undefined;
-      if (!version) refuse(`${target.address} is not a Safe of a version this page knows. It sends only to a Safe of version 1.4.1.`);
+      // Safe's own proxy in front of Safe's own code: the version is that of the code it runs
+      const version = Object.hasOwn(SAFE_PROXIES, c) && typeof slot0 === "string" && /^0x[0-9a-fA-F]{64}$/.test(slot0) && Object.hasOwn(SAFE_SINGLETONS, addrOfWord(slot0)) ? SAFE_SINGLETONS[addrOfWord(slot0)] : undefined;
+      if (!version) refuse(`${target.address} is not a Safe this page knows. ${SAFES_KNOWN}`);
       return `${target.address} is a Safe, version ${version}.`;
     }
     if (target.is === "signer") {
@@ -306,7 +325,7 @@
 
   const networkName = (chain) => NETWORKS[chain] ?? `the network with chain id ${chain}`;
 
-  const api = { parseInput, describe, checkTarget, checkSender, untilWords, walletError, networkName, eth, Refused, SELECTORS, SAFE_PROXY_CODE, SAFE_SINGLETONS, SIGNER_PREFIX, BATCHER, MAX_DATA_BYTES };
+  const api = { parseInput, describe, checkTarget, checkSender, untilWords, walletError, networkName, eth, Refused, SELECTORS, SAFE_PROXIES, SAFE_SINGLETONS, SIGNER_PREFIX, BATCHER, MAX_DATA_BYTES };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof document === "undefined") return;
 

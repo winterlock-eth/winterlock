@@ -104,8 +104,9 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a payment goes ou
     // page, which knows the released Safe alone, refuses it
     const code = (await client.getCode({ address: safe }))!
     const slot0 = await client.getStorageAt({ address: safe, slot: '0x0' })
-    expect(code.slice(0, -106)).toBe(sendPage.SAFE_PROXY_CODE.slice(0, -106))
-    expect(() => sendPage.checkTarget({ address: safe.toLowerCase(), is: 'safe' }, code, slot0)).toThrow('is not a Safe of a version this page knows')
+    const released = Object.entries(sendPage.SAFE_PROXIES).find(([, version]) => version === '1.4.1')![0]
+    expect(code.slice(0, -106)).toBe(released.slice(0, -106))
+    expect(() => sendPage.checkTarget({ address: safe.toLowerCase(), is: 'safe' }, code, slot0)).toThrow('is not a Safe this page knows')
     expect(sendPage.checkTarget({ address: state.owner.toLowerCase(), is: 'signer' }, await client.getCode({ address: state.owner }))).toContain('is a Winterlock signer contract')
     const receipt = await sendOwn(call)
     expect(receipt.status).toBe('success')

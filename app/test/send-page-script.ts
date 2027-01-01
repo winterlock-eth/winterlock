@@ -12,7 +12,8 @@ export interface SendPage {
   describe(call: PageCall): Described
   checkTarget(target: { address: string; is: string }, code: unknown, slot0?: unknown): string
   SELECTORS: Record<string, string>
-  SAFE_PROXY_CODE: Hex
+  /** each proxy's runtime code, and its release */
+  SAFE_PROXIES: Record<Hex, string>
   SAFE_SINGLETONS: Record<string, string>
   SIGNER_PREFIX: string
   BATCHER: string

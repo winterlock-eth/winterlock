@@ -11,6 +11,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { type Address, type Hex, encodeFunctionData, getAddress, keccak256, parseAbi, toFunctionSelector, zeroAddress, zeroHash } from 'viem'
 import { describe, expect, it } from 'vitest'
 import manifest from '../../contracts/flat-owner.json'
+import { PROXY_CODE_HASHES, SINGLETONS } from '../../exposure/src/lib/known'
 import { OWNER_ABI } from '../src/lib/flat-owner'
 import { callJson, sendPageLink } from '../src/lib/own-send'
 import { MULTISEND, SAFE_ABI, batchTx, cancelTx, execCalldata, multiSendData, safeTx } from '../src/lib/safe'
@@ -96,11 +97,16 @@ describe('what the sending page knows of the contracts', () => {
     })
   })
 
-  it('a Safe: the proxy’s code and the one singleton the wallet makes its Safes with', () => {
-    expect(keccak256(page.SAFE_PROXY_CODE)).toBe(SAFE_141_CODE.SafeProxy)
-    expect(page.SAFE_SINGLETONS).toEqual({ [SAFE_141.singletonL2.toLowerCase()]: '1.4.1' })
+  it('a Safe: the proxies and the code of Safe’s releases 1.3.0 to 1.5.0, as the exposure check pins them; the wallet’s own among them', () => {
+    const served = ['1.3.0', '1.4.1', '1.5.0']
+    // each proxy's code, by its hash
+    expect(Object.fromEntries(Object.entries(page.SAFE_PROXIES).map(([code, version]) => [keccak256(code as Hex), version])))
+      .toEqual(Object.fromEntries(Object.entries(PROXY_CODE_HASHES).filter(([, version]) => served.includes(version))))
+    expect(page.SAFE_SINGLETONS).toEqual(Object.fromEntries(SINGLETONS.filter((s) => served.includes(s.version)).map((s) => [s.address.toLowerCase(), s.version])))
+    const own = Object.entries(page.SAFE_PROXIES).find(([, version]) => version === '1.4.1')![0] as Hex
+    expect(keccak256(own)).toBe(SAFE_141_CODE.SafeProxy)
     const slot0 = `0x${SAFE_141.singletonL2.slice(2).toLowerCase().padStart(64, '0')}`
-    expect(page.checkTarget({ address: SAFE.toLowerCase(), is: 'safe' }, page.SAFE_PROXY_CODE, slot0)).toContain('is a Safe, version 1.4.1')
+    expect(page.checkTarget({ address: SAFE.toLowerCase(), is: 'safe' }, own, slot0)).toContain('is a Safe, version 1.4.1')
   })
 
   it('a signer contract: the pinned member’s code before its first key; the batch contract’s address', () => {
