@@ -268,7 +268,7 @@ impl Wallet {
         let mut r = Input(bytes);
         let magic = r.take::<4>()?;
         if EARLIER.contains(&&magic) {
-            return Err(refuse("This phone's wallet was made by an earlier test version of the app. This version uses new contracts and can't open it. To set up a new wallet here, clear the app's storage in Android's settings. That deletes the earlier wallet's keys from this phone."));
+            return Err(refuse("This phone's wallet was made by an earlier version of the app. This version uses new contracts and can't open it. To set up a new wallet here, clear the app's storage in Android's settings. That deletes the earlier wallet's keys from this phone."));
         }
         if magic != *MAGIC {
             return Err(damaged());

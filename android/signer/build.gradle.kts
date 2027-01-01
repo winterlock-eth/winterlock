@@ -41,7 +41,7 @@ android {
         resValue("string", "app_name", when {
             flatPrototype -> "Winterlock Signer (Flat Lab)"
             preview -> "Winterlock Signer (Preview)"
-            companion -> "Winterlock Signer (Testnet)"
+            companion -> "Winterlock Signer"
             else -> "Winterlock Signer"
         })
         minSdk = 23
