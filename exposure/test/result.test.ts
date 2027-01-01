@@ -143,3 +143,39 @@ describe('Watch this Safe', () => {
     }
   })
 })
+
+describe('Can’t tell from modules only', () => {
+  it('explains that the module is why the check can’t tell, for one or more modules', async () => {
+    const chain = chainByShortName('eth')!
+    for (const [modules, title, lead] of [
+      [1, 'Look at its module', 'Its module is why the answer is Can’t tell: a module can act without any signer, and this check doesn’t read what it can do.'],
+      [2, 'Look at its 2 modules', 'Its modules are why the answer is Can’t tell: a module can act without any signer, and this check doesn’t read what they can do.'],
+    ] as const) {
+      const top = await buildSafe(chain, { owners: 'hash-based', modules })
+      expect(top.report.verdict.kind).toBe('cannot-tell')
+      expect(top.report.verdict.reasons).toEqual(['modules'])
+      const nodes = renderResult(top, [], chain) as unknown as FakeEl[]
+      const next = findAll(nodes, (el) => el.attrs.class === 'next')
+      const text = textOf(next)
+      expect(findAll(next, (el) => el.tag === 'h2')[0].textContent).toBe(title)
+      expect(text).toContain(lead)
+      expect(text).not.toContain('couldn’t read')
+      checkWording(text)
+    }
+  })
+
+  it('keeps the unreadable message when the module list is incomplete or another reason applies', async () => {
+    const chain = chainByShortName('eth')!
+    const top = await buildSafe(chain, { owners: 'hash-based', modules: 1 })
+    top.report.modulesComplete = false
+    const nodes = renderResult(top, [], chain) as unknown as FakeEl[]
+    const next = findAll(nodes, (el) => el.attrs.class === 'next')
+    expect(findAll(next, (el) => el.tag === 'h2')[0].textContent).toBe('Look at what we couldn’t read')
+
+    const unofficial = await buildSafe(chain, { owners: 'hash-based', modules: 1 })
+    unofficial.report.verdict.reasons = ['unofficial-safe']
+    const nodes2 = renderResult(unofficial, [], chain) as unknown as FakeEl[]
+    const next2 = findAll(nodes2, (el) => el.attrs.class === 'next')
+    expect(findAll(next2, (el) => el.tag === 'h2')[0].textContent).toBe('Look at what we couldn’t read')
+  })
+})

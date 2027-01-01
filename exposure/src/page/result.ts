@@ -315,6 +315,14 @@ function nextSection(v: View, p: Paths | null, chain: Chain, top: Address, path:
         ? section('Nothing to replace', h('p', { class: 't-lead' }, 'Watch it, to see when a signer shows new exposure, a guard changes, or the Safe gains or loses authority.'), h('p', { class: 'cluster' }, h('a', { class: 'btn btn--primary', href: '../watch/' }, 'Watch this Safe')))
         : section('Nothing to replace', h('p', { class: 't-lead' }, 'Come back here to check again if its signers or modules change.'))
     }
+    if (r.verdict.reasons.length === 1 && r.verdict.reasons[0] === 'modules' && r.modulesComplete) {
+      const one = r.verdict.modules === 1
+      return section(
+        one ? 'Look at its module' : `Look at its ${r.verdict.modules} modules`,
+        h('p', { class: 't-lead' }, `Its ${one ? 'module is' : 'modules are'} why the answer is Can’t tell: a module can act without any signer, and this check doesn’t read what ${one ? 'it' : 'they'} can do.`),
+        h('p', { class: 'cluster' }, opener('evidence', 'See the evidence')),
+      )
+    }
     return section('Look at what we couldn’t read', h('p', { class: 't-lead' }, 'We don’t know enough about this Safe to say what to change.'), h('p', { class: 'cluster' }, opener('evidence', 'See the evidence')))
   }
   const f = v.report.facts
