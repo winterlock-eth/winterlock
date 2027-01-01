@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest'
 import { FINDING_ORDER } from '../src/lib'
 import { parseSafeInput, routeFor } from '../src/lib/input'
 import { changesFor, verdictOf } from '../src/lib/model'
-import type { OwnerClass, OwnerFacts, OwnerReport, SafeReport } from '../src/lib/types'
-import { findingMeaning, nestedLine, pathsFor } from '../src/page/words'
+import type { AccountReport, OwnerClass, OwnerFacts, OwnerReport, SafeReport } from '../src/lib/types'
+import { accountHeadline, findingMeaning, moduleLine, nestedLine, nextFor, pathsFor, safeHeadline, safeLine } from '../src/page/words'
 
 const A = '0x1111111111111111111111111111111111111111' as const
 
@@ -91,6 +91,94 @@ describe('the three paths', () => {
   })
 })
 
+describe('the answer and what to do', () => {
+  const five = safe(3, ['exposed', 'exposed', 'exposed', 'not-known', 'not-known'])
+
+  it('an exposed Safe: what it means, the numbers, and that nobody is known to be able to', () => {
+    expect(safeHeadline(five)).toBe('A quantum computer could sign for this Safe')
+    expect(safeLine(five)).toBe('It needs 3 of its 5 signers, and 3 have already shown their public key. A strong enough computer could work out the private keys from that. None that we know of can.')
+    expect(safeLine(safe(1, ['exposed', 'not-known']))).toContain('1 has already shown its public key. A strong enough computer could work out the private key from that.')
+    expect(safeLine(safe(1, ['exposed']))).toContain('Its only signer has already shown its public key.')
+  })
+
+  it('an exposed Safe with published private keys says anyone can sign for them', () => {
+    const pub = (list = 'the keys that are the numbers 1 to 10'): OwnerFacts => ({ kind: 'key', nonce: 0, published: list })
+    const key: OwnerFacts = { kind: 'key', nonce: 1 }
+
+    // Enough published keys to reach the threshold (matches sep:0x89A6…5687: 3 of 4, 3 published)
+    const threeOfFour = safe(3, ['exposed', 'exposed', 'exposed', 'not-known'], 0, {}, [pub(), pub(), pub(), { kind: 'key', nonce: 0 }])
+    expect(safeHeadline(threeOfFour)).toBe('Some of this Safe’s private keys are public')
+    expect(safeLine(threeOfFour)).toBe('It needs 3 of its 4 signers, and 3 have published private keys: anyone can sign for them and reach the threshold.')
+    expect(safeLine(threeOfFour)).not.toContain('None that we know of can.')
+
+    const oneOfOne = safe(1, ['exposed'], 0, {}, [pub()])
+    expect(safeLine(oneOfOne)).toBe('Its only signer’s private key is public: anyone can sign for it.')
+
+    const oneOfTwo = safe(1, ['exposed', 'not-known'], 0, {}, [pub(), { kind: 'key', nonce: 0 }])
+    expect(safeLine(oneOfTwo)).toBe('It needs 1 of its 2 signers, and 1 has a published private key: anyone can sign for it and reach the threshold.')
+
+    // Fewer published keys than the threshold
+    const mixedOne = safe(2, ['exposed', 'exposed', 'not-known'], 0, {}, [pub(), key, { kind: 'key', nonce: 0 }])
+    expect(safeLine(mixedOne)).toBe('It needs 2 of its 3 signers. 1 has a published private key, so anyone can sign for it; 1 more has shown its public key. A strong enough computer could work out the private key from that. None that we know of can.')
+
+    const mixedTwo = safe(3, ['exposed', 'exposed', 'exposed', 'not-known'], 0, {}, [pub(), pub(), key, { kind: 'key', nonce: 0 }])
+    expect(safeLine(mixedTwo)).toBe('It needs 3 of its 4 signers. 2 have published private keys, so anyone can sign for them; 1 more has shown its public key. A strong enough computer could work out the private key from that. None that we know of can.')
+
+    const mixedRestPlural = safe(3, ['exposed', 'exposed', 'exposed', 'not-known'], 0, {}, [pub(), key, key, { kind: 'key', nonce: 0 }])
+    expect(safeLine(mixedRestPlural)).toBe('It needs 3 of its 4 signers. 1 has a published private key, so anyone can sign for it; 2 more have shown their public key. A strong enough computer could work out the private keys from that. None that we know of can.')
+
+    for (const r of [threeOfFour, oneOfOne, oneOfTwo, mixedOne, mixedTwo, mixedRestPlural]) {
+      const s = safeLine(r)!
+      expect(s.replace(/Safe’s|Safes?\b/g, '')).not.toMatch(/\bsafe\b|\bsecure\b|quantum-proof|quantum-safe/i)
+      expect(s).not.toMatch(/\bscore\b|\d+\s*%|\byears?\b|\bnow\b|\burgent|never signed/i)
+    }
+  })
+
+  it('leaves the numbers to the other sentences where a Safe is among the signers', () => {
+    expect(safeLine(safe(1, ['exposed'], 0, {}, [{ kind: 'safe', report: five } as OwnerFacts]))).toBeNull()
+  })
+
+  it('the next step replaces as many as the library says are needed', () => {
+    for (const [r, title] of [
+      [five, 'Replace 3 of its 5 signers'],
+      [safe(1, ['exposed']), 'Replace its signer'],
+      [safe(1, ['exposed', 'exposed']), 'Replace all 2 signers'],
+      [safe(2, ['exposed', 'exposed', 'hash-based']), 'Replace 1 of its 3 signers'],
+    ] as const) {
+      const p = pathsFor(r)!
+      const change = changesFor(r.verdict).find((x) => x.type === 'replace-owners')!
+      expect(p.replace).toBe(change.type === 'replace-owners' && change.count)
+      expect(nextFor(r, p).title).toBe(title)
+    }
+  })
+
+  it('names modules only where there are some, or where they couldn’t be read', () => {
+    expect(moduleLine(five)).toBeNull()
+    expect(moduleLine(safe(1, ['exposed'], 1))).toBe('Look at its module too: a module can act without any signer.')
+    expect(moduleLine(safe(1, ['exposed'], 2))).toContain('its 2 modules')
+    expect(moduleLine(safe(1, ['exposed'], 0, { modulesComplete: false }))).toContain('couldn’t read')
+  })
+
+  it('a wallet: exposed, published, or nothing found here', () => {
+    const wallet = (cls: OwnerClass, facts: Partial<OwnerFacts>) => accountHeadline({ class: cls, facts: { kind: 'key', nonce: 1, ...facts } } as AccountReport)
+    expect(wallet('exposed', {})).toBe('A quantum computer could sign for this wallet')
+    expect(wallet('exposed', { published: 'a list' } as Partial<OwnerFacts>)).toBe('Anyone can sign for this wallet')
+    expect(wallet('not-known', { nonce: 0 } as Partial<OwnerFacts>)).toBe('We found no public key for this address here')
+  })
+
+  it('keeps to the page’s wording rules', () => {
+    for (const s of [safeHeadline(five)!, safeLine(five)!, nextFor(five, pathsFor(five)!).text]) expect(s.replace(/Safe’s|Safes?\b/g, '')).not.toMatch(/\bsafe\b|\bsecure\b|quantum-proof|quantum-safe|\bnow\b|\burgent/i)
+  })
+})
+
+describe('the check button', () => {
+  it('has no loading animation of its own: the result shows the only one', () => {
+    const main = readFileSync(new URL('../src/page/main.ts', import.meta.url), 'utf8')
+    expect(main.match(/bandsEl\('loading'\)/g)).toHaveLength(1)
+    expect(main).not.toMatch(/go\.setAttribute\('aria-busy'/)
+  })
+})
+
 describe('an exposed Safe among the owners', () => {
   const inner = safe(3, ['exposed', 'exposed', 'exposed', 'not-known', 'not-known'])
   const nested: OwnerFacts = { kind: 'safe', report: inner }
@@ -128,7 +216,9 @@ describe('the public Safes on the page', () => {
       expect(c).toContain(`data-blockie="${p.address}"`)
       expect(c).toContain(`${p.address.slice(0, 6)}…${p.address.slice(-4)}`)
       expect(c).toMatch(new RegExp(`${p.chain.name} · needs \\d of \\d`))
-      expect(c).toMatch(/class="ex__src" href="https:\/\/[^"]+" rel="noopener noreferrer"/)
+      // the source is in the fold under the cards
+      const name = /ex__title">([^<]+)</.exec(c)![1]
+      expect(html).toMatch(new RegExp(`<li><strong>${name}\\.</strong> [^<]+<a href="https://[^"]+" rel="noopener noreferrer">Source`))
     }
   })
 

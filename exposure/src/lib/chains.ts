@@ -30,6 +30,8 @@ export interface Chain {
   explorer: string
   tokens: Token[]
   testnet: boolean
+  /** Whether the watch (watch/index.html) covers this network. */
+  watched: boolean
 }
 
 const service = (shortName: string) => `https://api.safe.global/tx-service/${shortName}/api`
@@ -48,6 +50,7 @@ export const CHAINS: readonly Chain[] = [
       { address: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2', symbol: 'WETH', decimals: 18 },
     ],
     testnet: false,
+    watched: true,
   },
   {
     id: 11155111,
@@ -59,6 +62,7 @@ export const CHAINS: readonly Chain[] = [
     explorer: 'https://sepolia.etherscan.io',
     tokens: [{ address: '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238', symbol: 'USDC', decimals: 6 }],
     testnet: true,
+    watched: false,
   },
   {
     id: 8453,
@@ -73,6 +77,7 @@ export const CHAINS: readonly Chain[] = [
       { address: '0x4200000000000000000000000000000000000006', symbol: 'WETH', decimals: 18 },
     ],
     testnet: false,
+    watched: false,
   },
   {
     id: 42161,
@@ -87,6 +92,7 @@ export const CHAINS: readonly Chain[] = [
       { address: '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1', symbol: 'WETH', decimals: 18 },
     ],
     testnet: false,
+    watched: false,
   },
   {
     id: 10,
@@ -98,6 +104,7 @@ export const CHAINS: readonly Chain[] = [
     explorer: 'https://optimistic.etherscan.io',
     tokens: [{ address: '0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85', symbol: 'USDC', decimals: 6 }],
     testnet: false,
+    watched: false,
   },
   {
     id: 100,
@@ -109,6 +116,21 @@ export const CHAINS: readonly Chain[] = [
     explorer: 'https://gnosisscan.io',
     tokens: [],
     testnet: false,
+    watched: true,
+  },
+  {
+    // added 2026-12-23: the RPC endpoint answered the right chain ID, JSON-RPC batches and CORS; the
+    // service has the network, but refused with "Monthly quota exceeded" that day
+    id: 56,
+    shortName: 'bnb',
+    name: 'BNB Smart Chain',
+    native: 'BNB',
+    service: service('bnb'),
+    rpc: 'https://bsc-rpc.publicnode.com',
+    explorer: 'https://bscscan.com',
+    tokens: [],
+    testnet: false,
+    watched: false,
   },
 ]
 

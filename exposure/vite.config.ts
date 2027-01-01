@@ -37,7 +37,7 @@ function fontLicences(): Plugin {
     apply: 'build',
     generateBundle() {
       this.emitFile({ type: 'asset', fileName: 'licenses/safe-deployments.txt', source: readFileSync(here('./src/lib/SAFE-LICENSE')) })
-      for (const name of ['OFL-atkinson-next.txt', 'OFL-atkinson-mono.txt', 'OFL-bricolage-grotesque.txt', 'OFL-dm-mono.txt']) {
+      for (const name of ['OFL-funnel-display.txt', 'OFL-atkinson-next.txt', 'OFL-atkinson-mono.txt', 'OFL-bricolage-grotesque.txt', 'OFL-dm-mono.txt']) {
         this.emitFile({ type: 'asset', fileName: `fonts/${name}`, source: readFileSync(fileURLToPath(new URL(`../fonts/${name}`, import.meta.url))) })
       }
     },

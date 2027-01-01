@@ -5,7 +5,7 @@ import subprocess
 import sys
 
 REVISION = '908626e65ba37ef518a37a9dcd73c8f3dc3624da'
-CHAINS = [1, 100, 11155111, 8453, 42161, 10]
+CHAINS = [1, 100, 11155111, 8453, 42161, 10, 56]
 VERSIONS = ['1.0.0', '1.1.1', '1.2.0', '1.3.0', '1.4.1', '1.5.0']
 ROLES = {
     'singleton': {'gnosis_safe', 'gnosis_safe_l2', 'safe', 'safe_l2'},

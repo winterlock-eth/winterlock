@@ -238,58 +238,15 @@
    stays the browser's light one. Until the shot stack (components.css, 33) draws night screens
    itself, these lines lay them out from its components and tokens. */
 
-/* A screen on night, with its grain, under the side panel's light bar. */
+/* A screen on night: a picture of the wallet itself, at the side panel's width. */
 .side-shot__screen.stratum--night {
-  position: relative;
   background: var(--surface);
-  color: var(--text-main);
 }
 
-/* The body's first part draws no rule of its own, as in the extension. */
-.side-shot .body > .panel:first-child {
-  padding-top: 0;
-  border-top: 0;
-}
-
-/* A screen with a foot ends at the frame, and its foot stays pinned there over what runs on under
-   it, as the extension's sticky foot does. */
-.side-shot .body:has(> .screen-foot) {
-  min-height: 0;
-  overflow: hidden;
-}
-
-/* A screen shown scrolled by its body's top padding, under the screen bar, so all it holds stands
-   above the crop: the Safe check, and Send's review over its pinned foot. */
-.side-shot .body--scrolled {
-  padding-top: 0;
-}
-
-/* The Safe check's signers: the picture on the line of who it is, and the signer's line under both,
-   across the row, so it has the picture's room too and breaks less in the side panel's 320 px. */
-.side-shot .safe-check__signer:has(> .addr-pic) > .addr-pic {
-  grid-row: 1;
-}
-
-.side-shot .safe-check__signer:has(> .addr-pic) > .safe-check__who {
-  align-self: center;
-}
-
-.side-shot .safe-check__signer:has(> .addr-pic) > .state-mark {
-  grid-column: 2 / -1;
-}
-
-/* Send's review: the address in blocks at the body's size, a step under the lead summary's, so its
-   five blocks a line fit beside the 24 px picture in 320 px (at the lead size they need about
-   283 px of the 264 there). */
-.side-shot .tx-summary--lead .addr-pic-row > .addr-blocks {
-  font-size: var(--text-body);
-}
-
-/* What the research means for the wallet: three across, where there's room. */
-.wallet-research {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.side-shot__screen > img {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
 /* ---- Your Safe, your signer, your keys --------------------------------------------------------

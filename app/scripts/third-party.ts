@@ -30,6 +30,7 @@ export const LICENCES: Record<string, string> = {
   'fonts/bricolage-grotesque.woff2': 'fonts/OFL-bricolage-grotesque.txt',
   'fonts/dm-mono-400.woff2': 'fonts/OFL-dm-mono.txt',
   'fonts/dm-mono-500.woff2': 'fonts/OFL-dm-mono.txt',
+  'fonts/funnel-display.woff2': 'fonts/OFL-funnel-display.txt',
   'design/token-logos/': 'design/token-logos/NOTICE',
   'design/network-logos/': 'design/network-logos/NOTICE',
   'design/browser-logos/': 'design/browser-logos/NOTICE',
