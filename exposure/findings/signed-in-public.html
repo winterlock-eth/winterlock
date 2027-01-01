@@ -27,14 +27,15 @@
     </button>
     <div class="site-header__menu" id="site-menu">
       <nav class="site-nav" aria-label="Main">
-        <a href="../../wallet/">Wallet</a>
-        <a href="../../security/">Security</a>
-        <a href="../../compare/">Compare</a>
         <a href="../" aria-current="page">Check</a>
-        <a href="../../docs/">Docs</a>
+        <a href="../../watch/">Watch</a>
+        <a href="../../research/">Research</a>
+        <a href="../../docs/">Learn</a>
+        <a href="../../wallet/">Wallet</a>
+        <a href="../../about/">About</a>
       </nav>
       <div class="site-header__actions">
-        <a class="btn btn--secondary" href="../../wallet/">Get the wallet</a>
+        <a class="btn btn--secondary" href="#updates">Get updates</a>
       </div>
     </div>
   </div>
@@ -42,6 +43,7 @@
 
 <main class="wrap finding">
 <p class="back"><a id="back" href="../" hidden>Back to the result</a></p>
+<p class="back"><a href="../../docs/findings/">Learn: all seven findings</a></p>
 <p class="kicker">Finding</p>
 <div class="f-title sig-known"><svg class="sig sig-known" width="56" height="56" viewBox="0 0 44 44" role="img" aria-label="Public key known"><circle class="sig-body" cx="22" cy="22" r="21.25"/><circle class="sig-on" cx="22.00" cy="22.00" r="4.5"/><circle class="sig-on" cx="9.40" cy="22.00" r="4.5"/><circle class="sig-on" cx="34.60" cy="22.00" r="4.5"/><circle class="sig-off" cx="13.09" cy="30.91" r="4.5"/><circle class="sig-off" cx="30.91" cy="13.09" r="4.5"/><circle class="sig-off" cx="22.00" cy="9.40" r="4.5"/><circle class="sig-off" cx="22.00" cy="34.60" r="4.5"/><circle class="sig-off" cx="13.09" cy="13.09" r="4.5"/><circle class="sig-off" cx="30.91" cy="30.91" r="4.5"/></svg><h1>Signed in public, off the chain</h1></div>
 <p class="lede">A key signed something that was published off the chain, and its public key can be computed from that signature.</p>
@@ -49,15 +51,16 @@
 
 <section><h2>What it means</h2><p>Not every signature goes on the chain. A Safe owner’s confirmation waits at Safe’s Transaction Service until enough owners have signed. A sign-in message goes to a website, and a token permit goes to whoever submits it.</p><p>Each of these is a signature from the key. Anyone who reads it can compute the key’s public key, just as from a transaction. So a key can be exposed without ever having sent a transaction.</p></section>
 <section><h2>How the check sees it</h2><ul class="plain"><li>For a Safe, it reads the Safe’s transactions and messages at Safe’s Transaction Service, executed or queued, for each owner that is a key and has sent no transaction.</li><li>It counts the owner’s elliptic-curve signatures there. An owner contract’s signature doesn’t count, and neither does an approval made on the chain: that is a transaction, which the transaction count covers.</li><li>It takes Safe’s Transaction Service at its word: it doesn’t verify the signatures the service lists.</li><li>It can’t see sign-ins and permits given to websites: they aren’t public in one place. A key that has signed one is exposed even when nothing here shows it.</li></ul></section>
-<section id="change"><h2>What changes it</h2><p class="change-lead">The signature is out, and the public key is known for good. What can change is what that key decides.</p><div class="cases"><div class="case"><h3>If the key is a Safe owner</h3><p class="case-lead">A threshold that elliptic-curve owners can’t reach alone.</p><ol class="steps"><li>Verify the owner and verifier code before adding hash-based owners.</li><li>Set the threshold above the number of elliptic-curve owners.</li><li>A Safe can also replace an owner in the same transaction it signs: the check calls that rotating its keys. From the moment an owner signs until that transaction is included, its public key is known while it can still sign; replacing it doesn’t close that window.</li></ol><p class="ctas"><a class="cta" href="../../extension/">Get Winterlock’s extension</a><a class="cta-2" href="../../#contact">Get in contact</a></p></div><div class="case"><h3>If the result is a key account</h3><p class="case-lead">Funds held by an account whose signers’ public keys aren’t known.</p><ol class="steps"><li>A sign-in or a permit exposes a key account’s key just as a transaction does. The steps are those of <a href="signed-on-chain.html">signed on the chain</a>.</li></ol><p class="ctas"><a class="cta" href="../../extension/">Set up a Safe with hash-based signers</a><a class="cta-2" href="../../#contact">Get in contact</a></p></div><div class="case"><h3>If it is a smart account</h3><p class="case-lead">A signer whose public key isn’t known.</p><ol class="steps"><li>Smart accounts sign messages with their signers’ keys too. The steps are those of <a href="signed-on-chain.html">signed on the chain</a>.</li></ol><p class="ctas"><a class="cta-2" href="../../#contact">Get in contact</a></p></div></div><p class="hint">To plan a change with someone, or to ask which of these applies, <a href="../../#contact">get in contact</a>.</p></section>
+<section id="change"><h2>What changes it</h2><p class="change-lead">The signature is out, and the public key is known for good. What can change is what that key decides.</p><div class="cases"><div class="case"><h3>If the key is a Safe owner</h3><p class="case-lead">A threshold that elliptic-curve owners can’t reach alone.</p><ol class="steps"><li>Verify the owner and verifier code before adding hash-based owners.</li><li>Set the threshold above the number of elliptic-curve owners.</li><li>A Safe can also replace an owner in the same transaction it signs: the check calls that rotating its keys. From the moment an owner signs until that transaction is included, its public key is known while it can still sign; replacing it doesn’t close that window.</li></ol><p class="ctas"><a class="cta" href="../../wallet/">Get early access to the wallet</a><a class="cta-2" href="../../#contact">Get in contact</a></p></div><div class="case"><h3>If the result is a key account</h3><p class="case-lead">Funds held by an account whose signers’ public keys aren’t known.</p><ol class="steps"><li>A sign-in or a permit exposes a key account’s key just as a transaction does. The steps are those of <a href="signed-on-chain.html">signed on the chain</a>.</li></ol><p class="ctas"><a class="cta" href="../../wallet/#h-ways">Set up a Safe with hash-based signers</a><a class="cta-2" href="../../#contact">Get in contact</a></p></div><div class="case"><h3>If it is a smart account</h3><p class="case-lead">A signer whose public key isn’t known.</p><ol class="steps"><li>Smart accounts sign messages with their signers’ keys too. The steps are those of <a href="signed-on-chain.html">signed on the chain</a>.</li></ol><p class="ctas"><a class="cta-2" href="../../#contact">Get in contact</a></p></div></div><p class="hint">To plan a change with someone, or to ask which of these applies, <a href="../../#contact">get in contact</a>.</p></section>
 <section class="seen"><h2>Seen on Sepolia</h2><ul class="plain"><li><a class="mono" href="../#/sep:0xA8B1581F7DDF0DE335828Ba68aEBb4C0D53A1Cc5">0xA8B1…1Cc5</a> <span>A Safe whose elliptic-curve owner signed only at Safe’s Transaction Service</span></li></ul></section>
-<nav class="others" aria-label="The other findings"><h2>Other findings</h2><ul><li><a href="signed-on-chain.html">Signed on the chain</a></li><li><a href="written-in.html">Written in at setup</a></li><li><a href="same-key.html">Same key elsewhere</a></li><li><a href="another-way-in.html">Another way in</a></li><li><a href="private-key-known.html">Private key known</a></li><li><a href="cant-see.html">What the check can’t see</a></li></ul></nav>
+<nav class="others" aria-label="The other findings"><h2>Other findings</h2><ul><li><a href="signed-on-chain.html">Signed on the chain</a></li><li><a href="written-in.html">Written in at setup</a></li><li><a href="same-key.html">Same key elsewhere</a></li><li><a href="another-way-in.html">Another way in</a></li><li><a href="private-key-known.html">Private key known</a></li><li><a href="cant-see.html">What the check can’t see</a></li></ul><p><a href="written-in.html">Next finding: Written in at setup</a></p></nav>
 </main>
 
-<footer>
+<footer id="updates">
   <div class="wrap">
     <p>Winterlock is an independent community initiative and is not affiliated with Safe or the Safe Ecosystem Foundation. This page loads no trackers, no external fonts and no scripts from other servers.</p>
     <div class="links">
+      <a href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Follow on Telegram</a>
       <a href="https://github.com/winterlock-eth/winterlock/tree/main/exposure" rel="noopener noreferrer">Source</a>
     </div>
   </div>

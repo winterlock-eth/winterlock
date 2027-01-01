@@ -1,6 +1,4 @@
-// Safe's official contracts, as far as this check needs them. Sources, read 2026-11-16:
-// - Singletons and fallback handlers: safe-global/safe-deployments, src/assets/v1.x.x/*.json, with
-//   each deployment's networkAddresses for the six chains in chains.ts.
+// Safe singleton, handler and factory pins come from deployments.ts.
 // - Proxy code: each official proxy factory's own proxy, deployed in an eth_call on Ethereum
 //   (proxyCreationCode() followed by abi.encode(singleton)); for 1.0.0 to 1.3.0 that matches the
 //   factory's proxyRuntimeCode(). The factories' code hashes match safe-deployments' codeHash.
@@ -12,30 +10,15 @@
 
 import type { Address, Hex } from 'viem'
 
-export interface Singleton {
-  address: Address
-  version: string
+import { DEPLOYMENTS, type Deployment } from './deployments'
+
+export interface Singleton extends Deployment {
   l2: boolean
-  /** The chains (of chains.ts) where safe-deployments lists this address. */
-  chains: readonly number[]
 }
 
-const ALL = [1, 11155111, 8453, 42161, 10, 100] as const
-const MAINNET_GNOSIS = [1, 100] as const
-
-export const SINGLETONS: readonly Singleton[] = [
-  { address: '0xb6029EA3B2c51D09a50B53CA8012FeEB05bDa35A', version: '1.0.0', l2: false, chains: MAINNET_GNOSIS },
-  { address: '0x34CfAC646f301356fAa8B21e94227e3583Fe3F5F', version: '1.1.1', l2: false, chains: MAINNET_GNOSIS },
-  { address: '0x6851D6fDFAfD08c0295C392436245E5bc78B0185', version: '1.2.0', l2: false, chains: MAINNET_GNOSIS },
-  { address: '0xd9Db270c1B5E3Bd161E8c8503c55cEABeE709552', version: '1.3.0', l2: false, chains: ALL },
-  { address: '0x69f4D1788e39c87893C980c06EdF4b7f686e2938', version: '1.3.0', l2: false, chains: ALL },
-  { address: '0x3E5c63644E683549055b9Be8653de26E0B4CD36E', version: '1.3.0', l2: true, chains: ALL },
-  { address: '0xfb1bffC9d739B8D520DaF37dF666da4C687191EA', version: '1.3.0', l2: true, chains: ALL },
-  { address: '0x41675C099F32341bf84BFc5382aF534df5C7461a', version: '1.4.1', l2: false, chains: ALL },
-  { address: '0x29fcB43b46531BcA003ddC8FCB67FFE91900C762', version: '1.4.1', l2: true, chains: ALL },
-  { address: '0xFf51A5898e281Db6DfC7855790607438dF2ca44b', version: '1.5.0', l2: false, chains: ALL },
-  { address: '0xEdd160fEBBD92E350D4D398fb636302fccd67C7e', version: '1.5.0', l2: true, chains: ALL },
-]
+export const SINGLETONS: readonly Singleton[] = DEPLOYMENTS
+  .filter(d => d.role === 'singleton')
+  .map(d => ({ ...d, l2: d.name.endsWith('L2') }))
 
 /** keccak256 of the runtime code of the proxies Safe's official factories deploy. */
 export const PROXY_CODE_HASHES: Readonly<Record<Hex, string>> = {
@@ -67,13 +50,7 @@ export const PASSKEY_SHARED_SIGNER: Address = '0x94a4F6affBd8975951142c3999aEAB7
 
 /** Names for addresses the report shows (modules, fallback handlers), information only. */
 export const NAMES: Readonly<Record<string, string>> = {
-  '0xd5d82b6addc9027b22dca772aa68d5d74cdbdf44': 'DefaultCallbackHandler 1.1.1',
-  '0xf48f2b2d2a534e402487b3ee7c18c33aec0fe5e4': 'CompatibilityFallbackHandler 1.3.0',
-  '0x017062a1de2fe6b99be3d9d37841fed19f573804': 'CompatibilityFallbackHandler 1.3.0',
-  '0xfd0732dc9e303f09fcef3a7388ad10a83459ec99': 'CompatibilityFallbackHandler 1.4.1',
-  '0x3efcbb83a4a7afcb4f68d501e2c2203a38be77f4': 'CompatibilityFallbackHandler 1.5.0',
-  '0x85a8ca358d388530ad0fb95d0cb89dd44fc242c3': 'ExtensibleFallbackHandler 1.5.0',
-  '0x54e86d004d71a8d2112ec75face57d730b0433f3': 'TokenCallbackHandler 1.5.0',
+  ...Object.fromEntries(DEPLOYMENTS.filter(d => d.role === 'handler').map(d => [d.address.toLowerCase(), `${d.name} ${d.version}`])),
   '0xa581c4a4db7175302464ff3c06380bc3270b4037': 'Safe4337Module 0.2.0',
   '0x75cf11467937ce3f2f357ce24ffc3dbf8fd5c226': 'Safe4337Module 0.3.0',
 }

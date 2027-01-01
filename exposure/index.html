@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Public-key exposure check</title>
+<title>Public-key exposure check · Winterlock</title>
 <meta name="description" content="Who could sign for a wallet or a Safe if private keys could be derived from public keys: each key, the evidence, and what the check couldn’t see. Reads only.">
 <meta name="color-scheme" content="light">
 <meta name="referrer" content="no-referrer">
@@ -27,55 +27,133 @@
       </button>
       <div class="site-header__menu" id="site-menu">
         <nav class="site-nav" aria-label="Main">
-          <a href="../wallet/">Wallet</a>
-          <a href="../security/">Security</a>
-          <a href="../compare/">Compare</a>
           <a href="./" aria-current="page">Check</a>
-          <a href="../docs/">Docs</a>
+          <a href="../watch/">Watch</a>
+          <a href="../research/">Research</a>
+          <a href="../docs/">Learn</a>
+          <a href="../wallet/">Wallet</a>
+          <a href="../about/">About</a>
         </nav>
         <div class="site-header__actions">
-          <a class="btn btn--secondary" href="../wallet/">Get the wallet</a>
+          <a class="btn btn--secondary" href="#updates">Get updates</a>
         </div>
       </div>
     </div>
   </header>
 
   <main>
-    <section class="stratum stratum--snow stratum--flush stratum--grain hero-band" aria-labelledby="hero-title">
-      <div class="wrap stack">
-        <p class="t-label">Public-key exposure check</p>
-        <h1 id="hero-title">Who could sign for your wallet if elliptic curves broke?</h1>
-        <p class="t-lead">Paste a wallet or Safe address. The check reads the chain and shows which keys that can sign for it have already revealed their public key.</p>
-        <p class="hero-more"><a href="#how">How the check works</a></p>
-      </div>
-    </section>
-
-    <section class="stratum stratum--dusk stratum--grain stratum--compact lookup-band" aria-labelledby="lookup-title">
-      <div class="wrap stack">
+    <section class="stratum stratum--dusk stratum--flush stratum--grain lookup-band" aria-labelledby="hero-title">
+      <div class="wrap check-stage stack">
         <form class="check-form lookup" id="lookup" novalidate>
-          <h2 id="lookup-title" class="t-h3">Check an address</h2>
-          <label class="field__label" for="safe">Wallet or Safe address, or a link from Safe’s app</label>
-          <span class="field__hint" id="safe-hint">For example 0x…, eth:0x… or a link from Safe’s app.</span>
+          <p class="t-label check-stage__kicker">Public-key exposure check</p>
+          <label class="sr-only" id="lookup-title" for="safe">Wallet or Safe address, or a link from Safe’s app</label>
           <div class="check-form__row">
-            <input class="input input--mono" id="safe" name="safe" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="0x…, eth:0x… or https://app.safe.global/…" aria-describedby="safe-hint form-error">
+            <input class="input input--mono" id="safe" name="safe" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="0x…, eth:0x… or a link from app.safe.global" aria-describedby="form-error">
             <label class="sr-only" for="chain">Network</label>
             <select class="input" id="chain" name="chain"></select>
             <button class="btn btn--primary" type="submit" id="go">Check</button>
           </div>
           <p class="field__error form-error" id="form-error" role="alert" hidden></p>
-          <details class="settings" id="settings">
-            <summary>RPC endpoint</summary>
+
+          <div class="check-stage__sub">
+            <h1 id="hero-title" class="check-stage__title">Check if your Safe or personal wallet is exposed</h1>
+            <p class="check-stage__lead">See which signing keys are visible on-chain — nothing to connect.</p>
+          </div>
+
+          <div class="check-toggles">
+            <button type="button" class="disclosure__button" id="toggle-settings" aria-expanded="false" aria-controls="settings"><span class="disclosure__link">RPC &amp; privacy</span></button>
+          </div>
+
+          <div class="settings-panel" id="settings" hidden>
             <div class="field settings__field">
               <label class="field__label" for="rpc">JSON-RPC URL for <span id="rpc-chain"></span></label>
               <input class="input input--mono" id="rpc" name="rpc" type="url" autocomplete="off" spellcheck="false" aria-describedby="form-error">
               <p class="field__hint">Kept in this browser only, per network. <button type="button" class="linklike" id="rpc-reset">Use the default</button></p>
+              <p class="fineprint t-small t-muted" id="peers"></p>
             </div>
-          </details>
-          <p class="fineprint t-small t-muted" id="peers"></p>
+          </div>
         </form>
 
-        <div class="presets stack stack--sm" aria-labelledby="presets-title">
-          <h3 id="presets-title" class="t-label presets__title">Or try an example on Sepolia</h3>
+        <section class="presets" id="examples" aria-labelledby="examples-title">
+          <h2 class="presets__title" id="examples-title">Look at a public Safe</h2>
+          <ul class="examples examples--public">
+            <li>
+              <a class="ex" href="#/eth:0xA1cb7762F40318ee0260F53e15De835fF001cb7E">
+                <span data-blockie="0xA1cb7762F40318ee0260F53e15De835fF001cb7E" data-size="24"></span>
+                <span class="ex__body">
+                  <span class="ex__title">CoW DAO USDC</span>
+                  <span class="ex__note">Ethereum · needs 1 of 1</span>
+                  <span class="ex__note">Its only owner is another Safe, which needs 3 of 5.</span>
+                  <span class="ex__addr mono">0xA1cb…cb7E</span>
+                </span>
+              </a>
+              <a class="ex__src" href="https://docs.cow.fi/governance/multisigs" rel="noopener noreferrer">Source<span class="sr-only"> for CoW DAO USDC</span></a>
+            </li>
+            <li>
+              <a class="ex" href="#/eth:0x2686A8919Df194aA7673244549E68D42C1685d03">
+                <span data-blockie="0x2686A8919Df194aA7673244549E68D42C1685d03" data-size="24"></span>
+                <span class="ex__body">
+                  <span class="ex__title">ENS Ecosystem</span>
+                  <span class="ex__note">Ethereum · needs 3 of 4</span>
+                  <span class="ex__note">One owner is a Safe. The other three can sign without it.</span>
+                  <span class="ex__addr mono">0x2686…5d03</span>
+                </span>
+              </a>
+              <a class="ex__src" href="https://docs.ens.domains/dao/proposals/6.29/" rel="noopener noreferrer">Source<span class="sr-only"> for ENS Ecosystem</span></a>
+            </li>
+            <li>
+              <a class="ex" href="#/eth:0x0EFcCBb9E2C09Ea29551879bd9Da32362b32fc89">
+                <span data-blockie="0x0EFcCBb9E2C09Ea29551879bd9Da32362b32fc89" data-size="24"></span>
+                <span class="ex__body">
+                  <span class="ex__title">Balancer Treasury</span>
+                  <span class="ex__note">Ethereum · needs 5 of 7</span>
+                  <span class="ex__note">A module, Zodiac Roles, can act beside the owners.</span>
+                  <span class="ex__addr mono">0x0EFc…fc89</span>
+                </span>
+              </a>
+              <a class="ex__src" href="https://docs.balancer.fi/concepts/governance/multisig.html" rel="noopener noreferrer">Source<span class="sr-only"> for Balancer Treasury</span></a>
+            </li>
+            <li>
+              <a class="ex" href="#/eth:0x2CFe3ec4d5a6811f4B8067F0DE7e47DfA938Aa30">
+                <span data-blockie="0x2CFe3ec4d5a6811f4B8067F0DE7e47DfA938Aa30" data-size="24"></span>
+                <span class="ex__body">
+                  <span class="ex__title">Aave Guardian</span>
+                  <span class="ex__note">Ethereum · needs 4 of 7</span>
+                  <span class="ex__note">It holds an emergency role at Aave: power, not only funds.</span>
+                  <span class="ex__addr mono">0x2CFe…Aa30</span>
+                </span>
+              </a>
+              <a class="ex__src" href="https://github.com/bgd-labs/aave-address-book/blob/main/src/MiscEthereum.sol" rel="noopener noreferrer">Source<span class="sr-only"> for Aave Guardian</span></a>
+            </li>
+            <li>
+              <a class="ex" href="#/eth:0xcA771eda0c70aA7d053aB1B25004559B918FE662">
+                <span data-blockie="0xcA771eda0c70aA7d053aB1B25004559B918FE662" data-size="24"></span>
+                <span class="ex__body">
+                  <span class="ex__title">CoW DAO</span>
+                  <span class="ex__note">Ethereum · needs 3 of 5</span>
+                  <span class="ex__note">Five plain keys own it, and it owns CoW DAO USDC.</span>
+                  <span class="ex__addr mono">0xcA77…E662</span>
+                </span>
+              </a>
+              <a class="ex__src" href="https://docs.cow.fi/governance/multisigs" rel="noopener noreferrer">Source<span class="sr-only"> for CoW DAO</span></a>
+            </li>
+            <li>
+              <a class="ex" href="#/gno:0x32Fb338c1f9705b505D603F2f1b0a893362c85c0">
+                <span data-blockie="0x32Fb338c1f9705b505D603F2f1b0a893362c85c0" data-size="24"></span>
+                <span class="ex__body">
+                  <span class="ex__title">Guarded Safe</span>
+                  <span class="ex__note">Gnosis · needs 1 of 2</span>
+                  <span class="ex__note">Guards, extra contracts, check what it may do.</span>
+                  <span class="ex__addr mono">0x32Fb…85c0</span>
+                </span>
+              </a>
+              <a class="ex__src" href="https://gnosisscan.io/tx/0x9ada2a8413b9faa474d028a71bf4ef06c9f0aceb7b5454fec4b20c03480a4355?tab=logs" rel="noopener noreferrer">Source<span class="sr-only"> for Guarded Safe</span></a>
+            </li>
+          </ul>
+          <p class="presets__asof t-small t-muted">Details as read on 22 December 2026, at Ethereum block 26,685,851 and Gnosis block 49,919,564. Opening one checks it again.</p>
+          <details class="disclosure">
+            <summary class="disclosure__summary">Samples on a test network (Sepolia): a passkey, a hash-based key, a published key</summary>
+            <div class="disclosure__body">
           <ul class="examples">
             <li>
               <a class="ex" href="#/sep:0x8db6B632D743aef641146DC943acb64957155388">
@@ -83,7 +161,7 @@
                 <span class="ex__body">
                   <span class="ex__title">Key account that has signed</span>
                   <span class="ex__addr mono">0x8db6…5388</span>
-                  <span class="ex__note">Sent transactions on Sepolia</span>
+                  <span class="ex__note">Has sent transactions</span>
                 </span>
               </a>
             </li>
@@ -123,7 +201,7 @@
                 <span class="ex__body">
                   <span class="ex__title">Safe with leanSphincs-f owner</span>
                   <span class="ex__addr mono">0x4C24…c714</span>
-                  <span class="ex__note">Standard hash-based owner</span>
+                  <span class="ex__note">Hash-based owner contract</span>
                 </span>
               </a>
             </li>
@@ -138,81 +216,74 @@
               </a>
             </li>
           </ul>
-        </div>
+            </div>
+          </details>
+        </section>
       </div>
     </section>
 
     <section class="stratum stratum--snow result-band" id="result" aria-live="polite" aria-busy="false"></section>
 
-    <div class="breaker breaker--grain check-breaker" data-v="V-31" aria-hidden="true"></div>
-
     <section class="stratum stratum--snow how-band" id="how" aria-labelledby="how-title">
-      <div class="wrap stack stack--lg">
+      <div class="wrap stack">
         <div class="stack stack--sm">
           <h2 id="how-title">How the check works</h2>
-          <p class="t-lead">One rule decides every result: a signer’s public key is known once it crosses above the line, either in a signature or written into a contract.</p>
-          <p class="intro t-muted" id="background"></p>
+          <p class="t-lead">One rule decides every result: a signer’s public key is known once it crosses above the line, in a signature or written into a contract.</p>
         </div>
 
-        <div class="how-two">
-          <div>
-            <h3>Public above the line, private below</h3>
-            <dl class="how-levels">
-              <div class="hl-pub"><dt>Public</dt><dd>On the chain: accounts and what they hold, contracts and their rules, every transaction. Anyone can read it, and it is kept for good.</dd></div>
-              <div class="hl-band"><dt>Public, not on the chain</dt><dd>Signatures published elsewhere: confirmations at Safe’s Transaction Service, sign-ins, token permits.</dd></div>
-              <div class="hl-priv"><dt>Private</dt><dd>Keys, recovery phrases and the devices that hold them. The check never sees any of it.</dd></div>
-            </dl>
-            <p>Funds move only between accounts, on the chain. Signatures are the only thing that crosses the line, always upward from a private key to the chain or the public band. Every result draws its signers this way.</p>
-          </div>
-          <div>
-            <h3>How a public key goes above the line</h3>
-            <dl class="defs">
-              <div><dt>In a signature</dt><dd>From an <span class="term"><button type="button" class="term__label" aria-describedby="term-elliptic-curve">elliptic-curve signature</button><span class="term__tip" role="tooltip" id="term-elliptic-curve">How Ethereum accounts sign today (ECDSA). Each signature reveals its public key; if elliptic curves broke, the private key could be computed from it.</span></span>, anyone can compute the signing key’s public key, so the first signature on the chain or in the public band makes it known for good. <a href="findings/signed-on-chain.html">Signed on the chain</a>, <a href="findings/signed-in-public.html">signed in public</a>.</dd></div>
-              <div><dt>Written into a contract</dt><dd>Contract signers such as a passkey or a standard owner store a public key on the chain from the day the contract is set up. <a href="findings/written-in.html">Written in at setup</a>.</dd></div>
-            </dl>
-            <p>For an elliptic-curve key, crossing above the line is what exposes it. For a hash-based key, it gives nothing that breaking elliptic curves could use.</p>
-          </div>
-        </div>
-
-        <div class="stack">
+        <div class="stack stack--sm">
           <h3 class="how-h">The four answers for a Safe</h3>
           <dl class="defs sigdefs verdicts-grid">
-            <div><dt><span data-signal="known"></span>Exposed</dt><dd>At least as many owners as the threshold are exposed. An attacker able to derive private keys from public keys could move funds without anyone signing.</dd></div>
-            <div><dt><span data-signal="caution"></span>Exposed as owners sign</dt><dd>Fewer than the threshold are exposed, but the owners that sign with elliptic-curve keys can reach it. Each signature exposes a key.</dd></div>
-            <div><dt><span data-signal="clear"></span>Protected by hash-based owners</dt><dd>The elliptic-curve and unclassified owners are fewer than the threshold, and no module is enabled. Every set of signatures that reaches the threshold includes a hash-based owner.</dd></div>
-            <div><dt><span data-signal="caution"></span>Can’t tell</dt><dd>Owners the check can’t classify could make the difference, a module is enabled, or the contract isn’t made of Safe’s official contracts.</dd></div>
+            <div><dt><span data-signal="known"></span>Exposed</dt><dd>Enough owners to reach the threshold already have known public keys. Guards and policies may still restrict payments.</dd></div>
+            <div><dt><span data-signal="caution"></span>Exposed as owners sign</dt><dd>Elliptic-curve owners can reach the threshold; each signature exposes another key.</dd></div>
+            <div><dt><span data-signal="clear"></span>Protected by hash-based owners</dt><dd>Every set of signatures that meets the threshold includes a hash-based owner, and no module is enabled.</dd></div>
+            <div><dt><span data-signal="caution"></span>Can’t tell</dt><dd>Unclassified owners could reach the threshold, a module is enabled, or the Safe’s code could not be verified.</dd></div>
           </dl>
-          <p class="hint">For any other account, the answer is its signer’s state: a key account is its own signer.</p>
         </div>
-
-        <p class="how-scope">The check reads one network at one block through the RPC endpoint, plus <span class="term"><button type="button" class="term__label" aria-describedby="term-transaction-service">Safe’s Transaction Service</button><span class="term__tip" role="tooltip" id="term-transaction-service">Safe’s off-chain service that collects signatures before a transaction runs. Winterlock’s transaction signatures fit it and its coming Queue Service.</span></span>; it doesn’t see off-chain signatures given to websites or what a module’s code can do. <a href="findings/cant-see.html">What the check can’t see</a>, in full.</p>
 
         <div>
           <details class="disclosure">
-            <summary class="disclosure__summary">Five things drawn on every result</summary>
-            <div class="disclosure__body">
-              <dl class="things">
-                <div><span class="t-icon"><span data-blockie="0xA8B1581F7DDF0DE335828Ba68aEBb4C0D53A1Cc5" data-size="36"></span></span><dt>Account</dt><dd>An address that holds funds, and the thing you look up. A key account has no code: one key signs for it, and its address is a fingerprint of that key’s public key. A contract account is code on the chain that decides who may sign, such as a Safe. It is drawn as a box, wherever it appears.</dd></div>
-                <div><span class="t-icon"><span data-signal="known" data-size="36"></span></span><dt>Signer</dt><dd>What an account accepts signatures from: a key, or a contract such as a standard owner or a nested Safe. A Safe calls its signers owners. A key account is its own single signer. A key is drawn plain, a contract in a box, and each opens as a result of its own.</dd></div>
-                <div><span class="t-icon"><span class="jbox">2 of 3</span></span><dt>Rule</dt><dd>How many signers must sign. For a Safe it is the threshold.</dd></div>
-                <div><span class="t-icon"><span data-glyph="ec"></span><span data-glyph="hash"></span></span><dt>Key</dt><dd>The secret that makes signatures: in a phone, a hardware wallet, a browser extension or a passkey, or behind a recovery phrase. Always below the line. A round bow marks an elliptic-curve key, a hash sign a hash-based key.</dd></div>
-                <div><span class="t-icon"><span class="t-arrow" aria-hidden="true"></span></span><dt>Signature</dt><dd>What a key sends up when it signs, to the chain or to the public band.</dd></div>
-              </dl>
+            <summary class="disclosure__summary">Public above the line, private below</summary>
+            <div class="disclosure__body stack">
+              <p class="intro t-muted" id="background"></p>
+              <div class="how-two">
+                <div>
+                  <h3>Three levels</h3>
+                  <dl class="how-levels">
+                    <div class="hl-pub"><dt>Public</dt><dd>On chain: accounts, balances, contracts and every transaction. Readable by anyone, permanently.</dd></div>
+                    <div class="hl-band"><dt>Public, off chain</dt><dd>Signatures posted elsewhere: Safe’s Transaction Service, sign-ins and token permits.</dd></div>
+                    <div class="hl-priv"><dt>Private</dt><dd>Keys, recovery phrases and the devices holding them. Never seen by this check.</dd></div>
+                  </dl>
+                </div>
+                <div>
+                  <h3>How a public key goes above the line</h3>
+                  <dl class="defs">
+                    <div><dt>In a signature</dt><dd>An <span class="term"><button type="button" class="term__label" aria-describedby="term-elliptic-curve">elliptic-curve signature</button><span class="term__tip" role="tooltip" id="term-elliptic-curve">How Ethereum accounts sign today (ECDSA). If elliptic curves broke, a private key could be derived from the public key a signature reveals.</span></span> lets anyone compute its public key permanently. <a href="findings/signed-on-chain.html">Signed on the chain</a>, <a href="findings/signed-in-public.html">signed in public</a>.</dd></div>
+                    <div><dt>Written into a contract</dt><dd>Passkeys and hash-based owner contracts store a public key on chain from setup. <a href="findings/written-in.html">Written in at setup</a>.</dd></div>
+                  </dl>
+                  <p class="t-small t-muted">For an elliptic-curve key, crossing the line exposes it. For a hash-based key, it gives nothing an attack on elliptic curves could use.</p>
+                </div>
+              </div>
             </div>
           </details>
 
           <details class="disclosure">
-            <summary class="disclosure__summary">All five signer states and key rotation</summary>
-            <div class="disclosure__body">
+            <summary class="disclosure__summary">Signers, drawings and key rotation</summary>
+            <div class="disclosure__body stack">
+              <dl class="things">
+                <div><span class="t-icon"><span data-blockie="0xA8B1581F7DDF0DE335828Ba68aEBb4C0D53A1Cc5" data-size="36"></span></span><dt>Account</dt><dd>An address that holds funds. A key account (EOA) has no code; a contract account such as a Safe is drawn as a box.</dd></div>
+                <div><span class="t-icon"><span data-signal="known" data-size="36"></span></span><dt>Signer</dt><dd>What an account accepts signatures from: a key, passkey, hash-based owner contract or nested Safe.</dd></div>
+                <div><span class="t-icon"><span class="jbox">2 of 3</span></span><dt>Rule</dt><dd>How many signers must sign. For a Safe it is the threshold.</dd></div>
+                <div><span class="t-icon"><span data-glyph="ec"></span><span data-glyph="hash"></span></span><dt>Key</dt><dd>The secret below the line: round bow for elliptic-curve, hash sign for hash-based.</dd></div>
+                <div><span class="t-icon"><span class="t-arrow" aria-hidden="true"></span></span><dt>Signature</dt><dd>What a key sends up when it signs, on chain or off chain.</dd></div>
+              </dl>
               <div class="columns">
                 <div class="stack stack--sm">
-                  <h3>One signal, four states</h3>
-                  <p>Every signer carries a signal, and where its light sits tells the state, with or without colour: flat and red when a key is known, whether its public key or its private key; diagonal and violet when the check doesn’t know, or there is another way in; upright and amber for hash-based.</p>
+                  <h3>Reading the signal</h3>
                   <dl class="defs sigdefs" id="classes"></dl>
                 </div>
                 <div class="stack stack--sm">
                   <h3>The Safe’s keys over time</h3>
-                  <p>A Safe whose owners are keys can stay without an exposed owner if each transaction also removes the owners that signed it. The check says which of these a Safe does:</p>
                   <dl class="defs" id="rotation-kinds"></dl>
                 </div>
               </div>
@@ -220,18 +291,17 @@
           </details>
 
           <details class="disclosure">
-            <summary class="disclosure__summary">What it reads, what it can’t see, and where this comes from</summary>
-            <div class="disclosure__body">
+            <summary class="disclosure__summary">What it reads and what it can’t see</summary>
+            <div class="disclosure__body stack">
+              <p>The check reads one network at one block through the RPC endpoint, plus <span class="term"><button type="button" class="term__label" aria-describedby="term-transaction-service">Safe’s Transaction Service</button><span class="term__tip" role="tooltip" id="term-transaction-service">Safe’s off-chain service that collects signatures before a transaction runs. Winterlock’s transaction signatures fit it.</span></span>; it doesn’t see off-chain signatures given to websites or what a module’s code can do. <a href="findings/cant-see.html">What the check can’t see</a>, in full.</p>
               <div class="columns">
                 <div class="stack stack--sm">
-                  <h3>What it reads, and what it can’t see</h3>
-                  <p>The chain at one block, through the RPC endpoint. From Safe’s Transaction Service: for a key, the Safes it is an owner of; for a Safe whose owner is a key that hasn’t sent a transaction, that Safe’s records. It reads one network at a time, and doesn’t see signatures given to websites or what a module’s code can do.</p>
-                  <p><a href="findings/cant-see.html">What the check can’t see</a>, in full.</p>
+                  <h3>What it asks Safe’s service</h3>
+                  <p>For a key, it fetches the Safes that key is an owner of. For a Safe with a key owner that hasn’t sent a transaction, it checks that Safe’s records there.</p>
                 </div>
                 <div class="stack stack--sm">
                   <h3>Where this comes from</h3>
-                  <p>This check is part of <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">Winterlock</a>, which gives a Safe signers whose signatures rest on hash functions instead of elliptic curves.</p>
-                  <p>The check’s code is a small open library that other Safe tools can use, and this page is its static front end.</p>
+                  <p>Part of <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">Winterlock</a>: open-source hash-based signers for Safe and this static lookup tool.</p>
                 </div>
               </div>
             </div>
@@ -246,7 +316,7 @@
   <footer class="stratum stratum--conifer stratum--grain site-footer">
     <div class="wrap">
       <div class="site-footer__grid">
-        <div class="stack stack--sm">
+        <div class="stack stack--sm" id="updates">
           <a class="brand" href="../">
             <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
               <path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/>
@@ -254,13 +324,18 @@
             </svg>
             <span>Winterlock</span>
           </a>
-          <p class="t-small t-muted">Post-quantum Ethereum wallet built on Safe</p>
+          <p class="t-small t-muted">Research, checks and a wallet for post-quantum Ethereum</p>
+          <p class="t-small"><strong>Get updates.</strong> New research and checks, and news of the wallet we’re building.</p>
+          <div class="cluster">
+            <a class="btn btn--secondary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Follow on Telegram</a>
+          </div>
         </div>
         <nav class="footer-links" aria-label="Footer">
+          <a href="../compare/">Compare</a>
+          <a href="../about/">About</a>
           <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>
           <a href="../hardware-wallet/">Hardware wallet</a>
           <a href="../board/">Board diagnostics</a>
-          <a href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Telegram</a>
           <a href="https://github.com/winterlock-eth/winterlock/blob/main/SECURITY.md" rel="noopener noreferrer">Security policy</a>
         </nav>
         <div class="stack stack--sm" id="contact">

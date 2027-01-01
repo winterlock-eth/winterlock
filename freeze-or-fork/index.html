@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Freeze or fork: what happens to your ETH when Ethereum leaves elliptic-curve keys behind · Winterlock</title>
+  <title>Freeze or fork · Winterlock</title>
   <meta name="description" content="Compare an emergency ECDSA freeze with a planned Ethereum upgrade. See what each could mean for your account or Safe.">
   <meta property="og:title" content="Freeze or fork: what happens to your ETH">
   <meta property="og:description" content="Compare an emergency ECDSA freeze with a planned Ethereum upgrade. See what each could mean for your account or Safe.">
@@ -82,37 +82,43 @@
       </button>
       <div class="site-header__menu" id="site-menu">
         <nav class="site-nav" aria-label="Site">
-          <a href="../wallet/">Wallet</a>
-          <a href="../security/">Security</a>
-          <a href="../compare/">Compare</a>
           <a href="../check/">Check</a>
-          <a href="../docs/" aria-current="page">Docs</a>
+          <a href="../watch/">Watch</a>
+          <a href="../research/">Research</a>
+          <a href="../docs/" aria-current="page">Learn</a>
+          <a href="../wallet/">Wallet</a>
+          <a href="../about/">About</a>
         </nav>
         <div class="site-header__actions">
-          <a class="btn btn--primary" href="../wallet/">Get the wallet</a>
+          <a class="btn btn--secondary" href="#updates">Get updates</a>
         </div>
       </div>
     </div>
   </header>
 
   <div class="docs">
-    <aside class="docs__side" aria-label="Docs navigation">
+    <aside class="docs__side" aria-label="Learn navigation">
       <details class="docs__drawer">
-        <summary class="docs__toggle">In Docs</summary>
-        <nav class="docs__nav" aria-label="Docs">
+        <summary class="docs__toggle">In Learn</summary>
+        <nav class="docs__nav" aria-label="Learn">
           <ul class="docs__list">
             <li><a href="../docs/">Overview</a></li>
-            <li><a href="../how-it-works/">How it works</a></li>
-            <li><a href="../freeze-or-fork/" aria-current="page">Freeze or fork</a></li>
-            <li><a href="../freeze/">The freeze in detail</a></li>
-            <li><a href="../proof/">The proof</a></li>
+            <li><a href="../how-it-works/#reveal">What a signature reveals</a></li>
+            <li><a href="../docs/findings/">How a public key becomes known</a></li>
+            <li><a href="./" aria-current="page">Freeze or fork</a></li>
+            <li><a href="../freeze/">The freeze, step by step</a></li>
             <li><a href="../docs/glossary/">Glossary</a></li>
           </ul>
-          <p class="docs__group">Device status</p>
+          <p class="docs__group">The wallet</p>
           <ul class="docs__list">
+            <li><a href="../how-it-works/">How it works</a></li>
+            <li><a href="../security/">Security</a></li>
+            <li><a href="../proof/">The proof</a></li>
             <li><a href="../extension/">The extension</a></li>
+            <li><a href="../extension/privacy/">Extension privacy</a></li>
             <li><a href="../hardware-wallet/">Hardware wallet</a></li>
             <li><a href="../board/">The board</a></li>
+            <li><a href="../signer/">Android</a></li>
           </ul>
         </nav>
       </details>
@@ -124,7 +130,7 @@
         <header class="stack">
           <p class="t-label">Two scenarios</p>
           <h1 id="page-title" class="t-display">Freeze or fork</h1>
-          <p class="t-lead">What if ECDSA, the signature scheme most Ethereum accounts use, breaks before the Hegotá upgrade? Compare a proposed emergency freeze with a planned upgrade. Neither has a confirmed activation date.</p>
+          <p class="t-lead">What if ECDSA, the signature scheme most Ethereum accounts use, breaks before the Hegotá upgrade? Compare a proposed emergency freeze (draft EIP-8425) with a planned upgrade. Neither has a confirmed activation date.</p>
         </header>
 
         <div id="chooser" class="chooser tabs" data-tabs>
@@ -132,7 +138,7 @@
 
           <div class="tabs__list" role="tablist" aria-labelledby="chooser-title">
             <button type="button" class="btn btn--quiet tabs__tab" role="tab" id="tab-eoa" aria-selected="true" aria-controls="panel-eoa" tabindex="0">Ordinary account</button>
-            <button type="button" class="btn btn--quiet tabs__tab" role="tab" id="tab-safe" aria-selected="false" aria-controls="panel-safe" tabindex="-1">Safe with key signers</button>
+            <button type="button" class="btn btn--quiet tabs__tab" role="tab" id="tab-safe" aria-selected="false" aria-controls="panel-safe" tabindex="-1">Safe with ECDSA signers</button>
             <button type="button" class="btn btn--quiet tabs__tab" role="tab" id="tab-pq" aria-selected="false" aria-controls="panel-pq" tabindex="-1">Safe with hash-based signers</button>
           </div>
 
@@ -175,7 +181,7 @@
           </div>
 
           <div class="tabs__panel" role="tabpanel" id="panel-safe" aria-labelledby="tab-safe" tabindex="0" hidden>
-            <h3 class="tabs__title t-h3">Safe with key signers</h3>
+            <h3 class="tabs__title t-h3">Safe with ECDSA signers</h3>
             <p class="chooser__today">
               <span class="t-label">Today</span>
               <span>Enough ECDSA signers must approve to meet your threshold.</span>
@@ -216,14 +222,14 @@
             <h3 class="tabs__title t-h3">Safe with hash-based signers</h3>
             <p class="chooser__today">
               <span class="t-label">Today</span>
-              <span>Assume only hash-based signers and no modules.</span>
+              <span>Only hash-based signers, with no bypass modules.</span>
             </p>
             <div class="chooser__cols">
               <div class="chooser__col">
                 <div class="chooser__col-head">
                   <span class="state-mark state-mark--protected">
                     <svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>
-                    <span>Contract checks</span>
+                    <span>Still verifies</span>
                   </span>
                   <h4 class="t-h3">The freeze</h4>
                 </div>
@@ -287,7 +293,7 @@
         </div>
 
         <div class="note note--pending">
-          <p>Winterlock already lets your manager key add <a href="../how-it-works/#agility">a new signature check</a> and move your keys to it. If Ethereum adds a compatible verifier, you could adopt it as you replace keys and keep your signer address. We tested the idea with an earlier signer and a stand-in. <a href="https://github.com/winterlock-eth/winterlock/issues/66">Sending without a relayer</a> is a separate goal.</p>
+          <p>Winterlock lets your manager key add <a href="../how-it-works/#agility">a new verifier</a> and rotate keys to it without changing your signer address. If Ethereum adds a compatible verifier, you could adopt it as you replace keys. <a href="https://github.com/winterlock-eth/winterlock/issues/66">Sending without a relayer</a> is tracked separately.</p>
         </div>
 
         <div class="cluster">
@@ -303,27 +309,27 @@
       <div class="wrap stack stack--lg">
         <div class="stack stack--sm">
           <h2 id="before-title" class="t-h1">What you can do today</h2>
-          <p>Find exposed keys and decide which account to move first.</p>
+          <p>Check for exposed keys and decide what to move first.</p>
         </div>
 
         <ol class="step-list step-list--across">
           <li>
-            <h3>See who can sign for your wallet</h3>
-            <p>Look up public-key exposure without connecting a wallet.</p>
+            <h3>Check exposure</h3>
+            <p>Inspect public keys without connecting a wallet.</p>
             <div class="cluster">
               <a class="btn btn--secondary" href="../check/">Check a wallet</a>
             </div>
           </li>
           <li>
-            <h3>Create your wallet</h3>
-            <p>Open a personal Safe with a hash-based signer.</p>
+            <h3>Create a wallet</h3>
+            <p>Open a personal Safe with a hash-based signer. You sign up by following our channel on Telegram.</p>
             <div class="cluster">
-              <a class="btn btn--secondary" href="../wallet/#h-ways">Get Winterlock</a>
+              <a class="btn btn--secondary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Sign up for early access</a>
             </div>
           </li>
-          <li id="updates">
-            <h3>Follow the rollout</h3>
-            <p>Get release and protocol updates.</p>
+          <li>
+            <h3>Follow updates</h3>
+            <p>Release and protocol news.</p>
             <div class="cluster">
               <a class="btn btn--primary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Follow on Telegram</a>
             </div>
@@ -332,10 +338,10 @@
 
         <div class="note">
           <h3 id="dest-title">What changes for your address?</h3>
-          <p>Creating a personal Safe gives you a new address. Assets and approvals at the old address stay there until you move or update them.</p>
-          <p>An existing Safe can instead replace its signers and keep its address. Whether other contracts accept the new signatures depends on how those contracts check them.</p>
+          <p>A new Safe gets a new address; move assets and re-grant approvals yourself.</p>
+          <p>An existing Safe keeps its address when replacing signers; other contracts need ERC-1271 support to check its signatures. <a href="../how-it-works/#owners">How addresses work.</a></p>
         </div>
-        <p>Managing a Safe treasury? <a href="../wallet/#treasuries">Check your threshold and plan for interrupted service.</a></p>
+        <p><a href="../wallet/#treasuries">Review your treasury threshold.</a></p>
       </div>
     </section>
 
@@ -343,7 +349,7 @@
       <div class="wrap stack stack--lg">
         <div class="stack stack--sm">
           <h2 id="talk-title">Evidence and proposals</h2>
-          </div>
+        </div>
         <details class="sources disclosure">
           <summary class="disclosure__summary"><h3 id="sources-title">Read the sources</h3></summary>
           <div class="disclosure__body">
@@ -351,7 +357,7 @@
               <li><a href="https://ethereum.org/roadmap/hegota/">Ethereum’s Hegotá roadmap</a> and <a href="https://blog.ethereum.org/2026/12/08/pqai-2">the Foundation’s PQAI update</a></li>
               <li><a href="https://ethereum.org/roadmap/security/quantum-resistance/">Ethereum’s guidance for users</a> and <a href="https://pq.ethereum.org/">the Foundation’s research roadmap</a>. A protocol upgrade alone does not migrate wallets.</li>
               <li>Drafts for <a href="https://eips.ethereum.org/EIPS/eip-8141">frame transactions</a> and <a href="https://eips.ethereum.org/EIPS/eip-8425">secp256k1 retirement and account recovery</a></li>
-              <li><a href="https://github.com/winterlock-eth/winterlock/blob/main/contracts/test/flat/FlatSafe.t.sol">Safe integration tests</a> and <a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/claims.md#what-nothing-covers-yet">limits of the tests</a></li>
+              <li><a href="https://github.com/winterlock-eth/winterlock/blob/main/contracts/test/flat/FlatSafe.t.sol">Safe integration tests</a> and <a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/claims.md#what-nothing-covers-yet">test scope and assumptions</a></li>
             </ol>
           </div>
         </details>
@@ -365,7 +371,7 @@
   <footer class="stratum stratum--conifer stratum--grain site-footer">
     <div class="wrap">
       <div class="site-footer__grid">
-        <div class="stack stack--sm">
+        <div class="stack stack--sm" id="updates">
           <a class="brand" href="../">
             <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
               <path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/>
@@ -373,13 +379,18 @@
             </svg>
             <span>Winterlock</span>
           </a>
-          <p class="t-small t-muted">Post-quantum Ethereum wallet built on Safe</p>
+          <p class="t-small t-muted">Research, checks and a wallet for post-quantum Ethereum</p>
+          <p class="t-small"><strong>Get updates.</strong> New research and checks, and news of the wallet we’re building.</p>
+          <div class="cluster">
+            <a class="btn btn--secondary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Follow on Telegram</a>
+          </div>
         </div>
         <nav class="footer-links" aria-label="Footer">
+          <a href="../compare/">Compare</a>
+          <a href="../about/">About</a>
           <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>
           <a href="../hardware-wallet/">Hardware wallet</a>
           <a href="../board/">Board diagnostics</a>
-          <a href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Telegram</a>
           <a href="https://github.com/winterlock-eth/winterlock/blob/main/SECURITY.md" rel="noopener noreferrer">Security policy</a>
           <a href="https://pq.ethereum.org" rel="noopener noreferrer">Source: Ethereum PQ roadmap</a>
         </nav>

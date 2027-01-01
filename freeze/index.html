@@ -445,37 +445,43 @@
       </button>
       <div class="site-header__menu" id="site-menu">
         <nav class="site-nav" aria-label="Site">
-          <a href="../wallet/">Wallet</a>
-          <a href="../security/">Security</a>
-          <a href="../compare/">Compare</a>
           <a href="../check/">Check</a>
-          <a href="../docs/" aria-current="page">Docs</a>
+          <a href="../watch/">Watch</a>
+          <a href="../research/">Research</a>
+          <a href="../docs/" aria-current="page">Learn</a>
+          <a href="../wallet/">Wallet</a>
+          <a href="../about/">About</a>
         </nav>
         <div class="site-header__actions">
-          <a class="btn btn--primary" href="../wallet/">Get the wallet</a>
+          <a class="btn btn--secondary" href="#updates">Get updates</a>
         </div>
       </div>
     </div>
   </header>
 
   <div class="docs">
-    <aside class="docs__side" aria-label="Docs navigation">
+    <aside class="docs__side" aria-label="Learn navigation">
       <details class="docs__drawer">
-        <summary class="docs__toggle">In Docs</summary>
-        <nav class="docs__nav" aria-label="Docs">
+        <summary class="docs__toggle">In Learn</summary>
+        <nav class="docs__nav" aria-label="Learn">
           <ul class="docs__list">
             <li><a href="../docs/">Overview</a></li>
-            <li><a href="../how-it-works/">How it works</a></li>
+            <li><a href="../how-it-works/#reveal">What a signature reveals</a></li>
+            <li><a href="../docs/findings/">How a public key becomes known</a></li>
             <li><a href="../freeze-or-fork/">Freeze or fork</a></li>
-            <li><a href="../freeze/" aria-current="page">The freeze in detail</a></li>
-            <li><a href="../proof/">The proof</a></li>
+            <li><a href="./" aria-current="page">The freeze, step by step</a></li>
             <li><a href="../docs/glossary/">Glossary</a></li>
           </ul>
-          <p class="docs__group">Device status</p>
+          <p class="docs__group">The wallet</p>
           <ul class="docs__list">
+            <li><a href="../how-it-works/">How it works</a></li>
+            <li><a href="../security/">Security</a></li>
+            <li><a href="../proof/">The proof</a></li>
             <li><a href="../extension/">The extension</a></li>
+            <li><a href="../extension/privacy/">Extension privacy</a></li>
             <li><a href="../hardware-wallet/">Hardware wallet</a></li>
             <li><a href="../board/">The board</a></li>
+            <li><a href="../signer/">Android</a></li>
           </ul>
         </nav>
       </details>
@@ -497,12 +503,12 @@
           <li><span class="state-mark state-mark--chip state-mark--danger"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-no"/></svg>Can be taken</span> <span class="t-muted">its public key is known (exposed), so its private key can be computed</span></li>
           <li><span class="state-mark state-mark--chip state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-part"/></svg>Not known yet</span> <span class="t-muted">its public key isn’t known: the first signature shows it</span></li>
           <li><span class="state-mark state-mark--chip state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-part"/></svg>Frozen</span> <span class="t-muted">or locked, until it’s back after a proof, with a new kind of key</span></li>
-          <li><span class="state-mark state-mark--chip state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Hash-based</span> <span class="t-muted">nothing to compute</span></li>
+          <li><span class="state-mark state-mark--chip state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Hash-based</span> <span class="t-muted">no ECDSA key to derive</span></li>
         </ul>
 
         <div class="board" role="region" aria-label="Six kinds of account through four steps">
           <div class="row steps">
-            <div class="corner"><span class="t-label">Account ↓ · Time →</span></div>
+            <div class="corner"><span class="t-label">Accounts down, time across</span></div>
             <section class="step" aria-labelledby="s1">
               <span class="t-label">Step 01</span>
               <h2 id="s1">It starts quietly</h2>
@@ -512,13 +518,13 @@
             </section>
             <section class="step" aria-labelledby="s2">
               <span class="t-label">Step 02</span>
-              <h2 id="s2">The chain keeps running</h2>
-              <p class="gist">Transactions continue.</p>
-              <p>A break in ECDSA would not automatically change Ethereum’s transaction rules.</p>
+              <h2 id="s2">Coordination window</h2>
+              <p class="gist">Blocks continue while a fork is prepared.</p>
+              <p>Breaking ECDSA does not pause Ethereum. Existing rules stay active until clients activate an emergency fork.</p>
               <button class="toggle" type="button" aria-expanded="false" data-more="More" data-less="Less">More</button>
             </section>
             <section class="step" aria-labelledby="s3">
-              <span class="t-label">Step 03 · The fork</span>
+              <span class="t-label">Step 03 · Emergency fork</span>
               <h2 id="s3">The freeze</h2>
               <p class="gist">The draft rejects ECDSA transactions.</p>
               <p>It also removes <code>ecRecover</code>, which Safe uses for ECDSA. Earlier transfers remain final.</p>
@@ -536,26 +542,26 @@
 
           <div class="colheads" aria-hidden="true">
             <span><b>1</b> Quietly</span>
-            <span><b>2</b> Running</span>
+            <span><b>2</b> Window</span>
             <span><b>3</b> Freeze</span>
             <span><b>4</b> Queue</span>
           </div>
 
           <div class="row chain">
             <div class="lane"><h3 class="lane__title">The chain</h3></div>
-            <div class="cell"><span class="at">Step 01 · It starts quietly</span><span class="say">Blocks as usual. Thefts look like ordinary transfers.</span></div>
-            <div class="cell"><span class="at">Step 02 · The chain keeps running</span><span class="say">Blocks keep coming, and so do thefts.</span></div>
-            <div class="cell"><span class="at">Step 03 · The freeze</span><span class="say">Ordinary accounts’ signatures refused, ecRecover gone. No rollback in the current draft.</span></div>
+            <div class="cell"><span class="at">Step 01 · It starts quietly</span><span class="say">Unauthorized transfers look ordinary.</span></div>
+            <div class="cell"><span class="at">Step 02 · Coordination window</span><span class="say">Blocks keep coming while client teams coordinate a fork.</span></div>
+            <div class="cell"><span class="at">Step 03 · The freeze</span><span class="say">ECDSA signatures refused; <code>ecRecover</code> removed. No rollback in the draft.</span></div>
             <div class="cell"><span class="at">Step 04 · The queue</span><span class="say">Recovery proofs compete for block space.</span></div>
           </div>
 
           <div class="row">
             <div class="lane">
-              <h3 class="lane__title"><span>Key account that has signed</span></h3>
+              <h3 class="lane__title"><span>Ordinary account that has signed</span></h3>
               <p>A published signature reveals the public key. An EIP-7702 delegation still leaves the original key active.</p>
             </div>
             <div class="cell"><span class="at">Step 01 · It starts quietly</span><span class="state-mark state-mark--chip state-mark--danger"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-no"/></svg>Can be taken</span><span class="say">Its private key can be computed from the public key.</span></div>
-            <div class="cell"><span class="at">Step 02 · The chain keeps running</span><span class="state-mark state-mark--chip state-mark--danger"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-no"/></svg>Can be taken</span><span class="say">Until the freeze.</span></div>
+            <div class="cell"><span class="at">Step 02 · Coordination window</span><span class="state-mark state-mark--chip state-mark--danger"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-no"/></svg>Can be taken</span><span class="say">Exposed until the emergency fork activates.</span></div>
             <div class="cell"><span class="at">Step 03 · The freeze</span><span class="state-mark state-mark--chip state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-part"/></svg>Frozen</span><span class="say">Delegated code may still accept other keys.</span></div>
             <div class="cell"><span class="at">Step 04 · The queue</span><span class="state-mark state-mark--chip state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-part"/></svg>Conditional recovery</span><span class="say">A seed proof may restore control at the same address. Some code changes end eligibility.</span></div>
             <button class="toggle" type="button" aria-expanded="false" data-more="What happens, step by step" data-less="Show less">What happens, step by step</button>
@@ -563,12 +569,12 @@
 
           <div class="row">
             <div class="lane">
-              <h3 class="lane__title"><span>Key account that has never signed</span></h3>
+              <h3 class="lane__title"><span>Ordinary account that has never signed</span></h3>
               <p>No transaction sent, no message signed: only its address is known, and that is a hash.</p>
             </div>
             <div class="cell"><span class="at">Step 01 · It starts quietly</span><span class="state-mark state-mark--chip state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-part"/></svg>Not known yet</span><span class="say">No public key to compute from.</span></div>
-            <div class="cell"><span class="at">Step 02 · The chain keeps running</span><span class="state-mark state-mark--chip state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-part"/></svg>Not known yet</span><span class="say">Until it signs anything: the first signature reveals the key.</span></div>
-            <div class="cell"><span class="at">Step 03 · The freeze</span><span class="state-mark state-mark--chip state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-part"/></svg>Frozen</span><span class="say">Frozen like every key account, with all it holds.</span></div>
+            <div class="cell"><span class="at">Step 02 · Coordination window</span><span class="state-mark state-mark--chip state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-part"/></svg>Not known yet</span><span class="say">Signing a transaction or message before the fork reveals the key.</span></div>
+            <div class="cell"><span class="at">Step 03 · The freeze</span><span class="state-mark state-mark--chip state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-part"/></svg>Frozen</span><span class="say">Frozen like every ordinary account, with all it holds.</span></div>
             <div class="cell"><span class="at">Step 04 · The queue</span><span class="state-mark state-mark--chip state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-part"/></svg>Back after a proof</span><span class="say">Eligibility depends on how the key was created. Keeping the public key private does not guarantee recovery.</span></div>
             <button class="toggle" type="button" aria-expanded="false" data-more="What happens, step by step" data-less="Show less">What happens, step by step</button>
           </div>
@@ -579,7 +585,7 @@
               <p>Assume the passkey’s stored P-256 public key is vulnerable too.</p>
             </div>
             <div class="cell"><span class="at">Step 01 · It starts quietly</span><span class="state-mark state-mark--chip state-mark--danger"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-no"/></svg>Can be taken</span><span class="say">Its private key can be computed from the stored public key.</span></div>
-            <div class="cell"><span class="at">Step 02 · The chain keeps running</span><span class="state-mark state-mark--chip state-mark--danger"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-no"/></svg>Can be taken</span><span class="say">And past the freeze.</span></div>
+            <div class="cell"><span class="at">Step 02 · Coordination window</span><span class="state-mark state-mark--chip state-mark--danger"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-no"/></svg>Can be taken</span><span class="say">Exposed through the window; the draft does not freeze P-256.</span></div>
             <div class="cell"><span class="at">Step 03 · The freeze</span><span class="state-mark state-mark--chip state-mark--danger"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-no"/></svg>Still active</span><span class="say">The draft keeps P-256 checks.</span></div>
             <div class="cell"><span class="at">Step 04 · The queue</span><span class="state-mark state-mark--chip state-mark--danger"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-no"/></svg>Still at risk</span><span class="say">A passkey alone lacks seed recovery. Independent authorization would need to be in place beforehand.</span></div>
             <button class="toggle" type="button" aria-expanded="false" data-more="What happens, step by step" data-less="Show less">What happens, step by step</button>
@@ -588,11 +594,11 @@
           <div class="row">
             <div class="lane">
               <h3 class="lane__title"><span>Safe with ECDSA signers</span></h3>
-              <p>Its signers are key accounts. Every signer who has signed for it has a known public key.</p>
+              <p>Its signers are ordinary accounts. Every signer who has signed for it has a known public key.</p>
             </div>
             <div class="cell"><span class="at">Step 01 · It starts quietly</span><span class="state-mark state-mark--chip state-mark--danger"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-no"/></svg>Can be taken</span><span class="say">Once enough signers’ keys to meet the threshold can be computed.</span></div>
-            <div class="cell"><span class="at">Step 02 · The chain keeps running</span><span class="state-mark state-mark--chip state-mark--danger"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-no"/></svg>Can be taken</span><span class="say">Until the freeze.</span></div>
-            <div class="cell"><span class="at">Step 03 · The freeze</span><span class="state-mark state-mark--chip state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-part"/></svg>Locked</span><span class="say">It checks its signers with ecRecover, so no signer’s signature counts any more.</span></div>
+            <div class="cell"><span class="at">Step 02 · Coordination window</span><span class="state-mark state-mark--chip state-mark--danger"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-no"/></svg>Can be taken</span><span class="say">Exposed until the fork; replacing signers still requires ECDSA approvals.</span></div>
+            <div class="cell"><span class="at">Step 03 · The freeze</span><span class="state-mark state-mark--chip state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-part"/></svg>Locked</span><span class="say">It checks ECDSA signers with <code>ecRecover</code>, so their signatures stop counting.</span></div>
             <div class="cell"><span class="at">Step 04 · The queue</span><span class="state-mark state-mark--chip state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-part"/></svg>Back after proofs</span><span class="say">Enough signers must recover their addresses and approve on chain.</span></div>
             <button class="toggle" type="button" aria-expanded="false" data-more="What happens, step by step" data-less="Show less">What happens, step by step</button>
           </div>
@@ -600,10 +606,10 @@
           <div class="row">
             <div class="lane">
               <h3 class="lane__title"><span>Safe with a mixed threshold</span></h3>
-              <p>Key signers and at least one hash-based signer; the key signers can’t meet the threshold alone.</p>
+              <p>ECDSA signers and at least one hash-based signer; ECDSA signers can’t meet the threshold alone.</p>
             </div>
-            <div class="cell"><span class="at">Step 01 · It starts quietly</span><span class="state-mark state-mark--chip state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Keys alone can’t sign</span><span class="say">Computed keys don’t meet the threshold.</span></div>
-            <div class="cell"><span class="at">Step 02 · The chain keeps running</span><span class="state-mark state-mark--chip state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Keys alone can’t sign</span><span class="say">Still, until the freeze.</span></div>
+            <div class="cell"><span class="at">Step 01 · It starts quietly</span><span class="state-mark state-mark--chip state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>ECDSA keys alone can’t sign</span><span class="say">Computed keys don’t meet the threshold.</span></div>
+            <div class="cell"><span class="at">Step 02 · Coordination window</span><span class="state-mark state-mark--chip state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>ECDSA keys alone can’t sign</span><span class="say">Holds through the window; ECDSA signers remain below threshold.</span></div>
             <div class="cell"><span class="at">Step 03 · The freeze</span><span class="state-mark state-mark--chip state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-part"/></svg>Depends on threshold</span><span class="say">Approvals require enough hash-based signers to meet the threshold without ECDSA.</span></div>
             <div class="cell"><span class="at">Step 04 · The queue</span><span class="state-mark state-mark--chip state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-part"/></svg>Back after proofs</span><span class="say">Recovered signers can contribute the missing approvals on chain.</span></div>
             <button class="toggle" type="button" aria-expanded="false" data-more="What happens, step by step" data-less="Show less">What happens, step by step</button>
@@ -614,8 +620,8 @@
               <h3 class="lane__title"><span>Safe or smart account with hash-based signers only</span></h3>
               <p>Winterlock signers verify approvals using hash functions.</p>
             </div>
-            <div class="cell"><span class="at">Step 01 · It starts quietly</span><span class="state-mark state-mark--chip state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Nothing to compute</span><span class="say">Elliptic-curve keys give nothing to sign with.</span></div>
-            <div class="cell"><span class="at">Step 02 · The chain keeps running</span><span class="state-mark state-mark--chip state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Nothing to compute</span><span class="say">The same.</span></div>
+            <div class="cell"><span class="at">Step 01 · It starts quietly</span><span class="state-mark state-mark--chip state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>No ECDSA key</span><span class="say">Breaking ECDSA reveals no signing key here.</span></div>
+            <div class="cell"><span class="at">Step 02 · Coordination window</span><span class="state-mark state-mark--chip state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>No ECDSA key</span><span class="say">Unaffected during coordination; approvals continue under normal rules.</span></div>
             <div class="cell"><span class="at">Step 03 · The freeze</span><span class="state-mark state-mark--chip state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Signatures verified</span><span class="say">The current relayer would stop. A compatible sender must pay gas.</span></div>
             <div class="cell"><span class="at">Step 04 · The queue</span><span class="state-mark state-mark--chip state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>No seed proof</span><span class="say">The signers remain usable for approvals.</span></div>
             <button class="toggle" type="button" aria-expanded="false" data-more="What happens, step by step" data-less="Show less">What happens, step by step</button>
@@ -627,7 +633,7 @@
     <section class="stratum stratum--sky stratum--grain" aria-labelledby="cta-title">
       <div class="wrap cta-band">
         <div class="cta-band__copy stack stack--sm">
-          <h2 id="cta-title">What could be taken from an account today?</h2>
+          <h2 id="cta-title">Check which keys are already exposed</h2>
           <p class="t-lead">The check shows who can sign for an address, and which of their public keys are already known.</p>
           <p>Review the threshold and any modules that can act without signer approval.</p>
         </div>
@@ -639,15 +645,15 @@
 
     <section class="stratum stratum--snow stratum--compact" aria-labelledby="sources-title">
       <div class="wrap">
-        <details class="sources disclosure" open>
+        <details class="sources disclosure">
           <summary class="disclosure__summary"><h2 id="sources-title">What this rests on</h2></summary>
           <div class="disclosure__body">
             <ol class="sources-list">
               <li><a href="https://eips.ethereum.org/EIPS/eip-8425">Draft EIP-8425</a> covers retirement, seed proof eligibility, delegations and P-256.</li>
               <li>In these examples an EIP-7702 delegation can leave other ways to spend in place. Recovery depends on the original seed, key derivation path and account code. Read the draft’s eligibility rules before drawing conclusions about an individual address.</li>
-              <li>The <a href="https://github.com/winterlock-eth/winterlock/blob/main/contracts/test/flat/FlatSafe.t.sol">Safe integration tests</a> cover contract approvals. They cannot establish delivery under a future freeze. See <a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/claims.md#what-nothing-covers-yet">remaining gaps</a>.</li>
+              <li>The <a href="https://github.com/winterlock-eth/winterlock/blob/main/contracts/test/flat/FlatSafe.t.sol">Safe integration tests</a> verify contract approvals, not transaction delivery under a future freeze (<a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/claims.md#what-nothing-covers-yet">test scope and assumptions</a>).</li>
               <li>For examples of passkeys in contract code see <a href="https://github.com/coinbase/smart-wallet/blob/main/src/MultiOwnable.sol">Coinbase Smart Wallet</a> and <a href="https://github.com/safe-global/safe-modules/blob/main/modules/passkey/contracts/SafeWebAuthnSignerFactory.sol">Safe’s passkey signer</a>.</li>
-              <li>The Safe recovery scenario assumes enough signers regain control of their addresses and can submit approvals. Winterlock does not provide a seed-proof recovery service.</li>
+              <li>Safe recovery assumes enough signers regain their addresses and submit approvals; Winterlock does not run a seed-proof recovery service.</li>
             </ol>
           </div>
         </details>
@@ -661,7 +667,7 @@
   <footer class="stratum stratum--conifer stratum--grain site-footer">
     <div class="wrap">
       <div class="site-footer__grid">
-        <div class="stack stack--sm">
+        <div class="stack stack--sm" id="updates">
           <a class="brand" href="../">
             <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
               <path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/>
@@ -669,13 +675,18 @@
             </svg>
             <span>Winterlock</span>
           </a>
-          <p class="t-small t-muted">Post-quantum Ethereum wallet built on Safe</p>
+          <p class="t-small t-muted">Research, checks and a wallet for post-quantum Ethereum</p>
+          <p class="t-small"><strong>Get updates.</strong> New research and checks, and news of the wallet we’re building.</p>
+          <div class="cluster">
+            <a class="btn btn--secondary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Follow on Telegram</a>
+          </div>
         </div>
         <nav class="footer-links" aria-label="Footer">
+          <a href="../compare/">Compare</a>
+          <a href="../about/">About</a>
           <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>
           <a href="../hardware-wallet/">Hardware wallet</a>
           <a href="../board/">Board diagnostics</a>
-          <a href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Telegram</a>
           <a href="https://github.com/winterlock-eth/winterlock/blob/main/SECURITY.md" rel="noopener noreferrer">Security policy</a>
           <a href="https://pq.ethereum.org" rel="noopener noreferrer">Source: Ethereum PQ roadmap</a>
         </nav>

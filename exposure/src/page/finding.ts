@@ -20,5 +20,8 @@ function follow() {
   back.hidden = !route
 }
 
+// The header's menu on phones: kit.js loads as a module here, after the page is parsed, and leaves
+// the mounting to the page, as in main.ts.
+window.WLV?.mountAll?.()
 follow()
 window.addEventListener('hashchange', follow)

@@ -20,12 +20,12 @@ Such an attacker could have a quantum computer, or a better classical attack on 
 | **Hash-based** | A standard owner (`SphincsOwnerAccount` of the SPHINCS- project) of a known build, whose verifier has the code of a known leanSphincs verifier and which has no frame module | `standardOwnerOf` and `statelessVerifierOf` in `standard.ts`, tested against `test/vectors/standard-owner.json` (each build's code and its Sepolia deployments) |
 | **Can't tell** | Any other contract, Winterlock's earlier owners among them (below); a standard owner whose verifier isn't a known one, or which has a frame module; the shared passkey signer not set up for this Safe; a Safe in a cycle, deeper than the depth limit or past the cap on Safes read; an owner the RPC endpoint didn't answer for | |
 
-**A Safe among the owners** is read in turn, and counts by its own verdict: Exposed as exposed, Exposed as owners sign as not known to be exposed, Protected as hash-based, Can't tell as can't tell.
+**A Safe among the owners** contributes its exposure class only through a supported fresh-signature interface. [Approval paths](APPROVALS.md) show how the parent and child fit together, including shared keys.
 
 **The verdict**, for a Safe with threshold t, where V is the owners that sign with elliptic-curve keys (exposed or not) and U the ones the check can't classify, in this order:
 
-1. **Can't tell** if the proxy or the singleton isn't one of Safe's official contracts on this network (the owners and threshold may then mean nothing), or the threshold is 0.
-2. **Exposed** if at least t owners are exposed: an attacker able to derive private keys could sign for them and move the funds without anyone signing. It stands whether or not modules are enabled.
+1. **Can't tell** if the proxy or singleton code could not be verified on this network (the owners and threshold may then mean nothing), or the threshold is 0.
+2. **Exposed** if at least t owners are exposed: an attacker able to derive private keys could reach the owner threshold. Guards and policies may still restrict payments. It stands whether or not modules are enabled.
 3. **Exposed as owners sign** if |V| >= t: each signature exposes a key. This too stands with modules.
 4. **Protected by hash-based owners** if |V| + |U| < t and no module is enabled: every set of signatures that reaches the threshold includes a hash-based owner.
 5. **Can't tell** otherwise: |V| < t <= |V| + |U|, or a module is enabled. Modules are listed, not analysed.
@@ -38,7 +38,7 @@ The guard, the module guard (Safe 1.5.0) and the fallback handler are reported a
 
 **Key rotation** is reported next to the verdict. With owners that are plain keys, the best verdict is "Exposed as owners sign", and it is the same for a Safe that keeps its signers and for one that removes them as they sign. The rotation state tells the two apart, from the Safe's executed transactions at Safe's Transaction Service. For each one with a key signature (`EOA`, `ETH_SIGN` or `SECP256R1`) the check takes the owners that signed and the owners the transaction removes: a `removeOwner` or `swapOwner` call to the Safe, alone or inside a `multiSend` the Safe runs by delegatecall, decoded from the transaction's `to`, `data` and `operation`. A transaction that failed inside the Safe removes nobody. The streak is how many of the latest of these transactions, in a row, removed every owner that signed them. In this order:
 
-1. **Can't tell** if the Safe isn't made of Safe's official contracts.
+1. **Can't tell** if proxy or singleton verification fails.
 2. **Reuses its keys** if an owner of any kind is exposed: a key that has shown its public key is still an owner.
 3. **No plain keys to rotate** if no owner is a key.
 4. **Can't tell** if the service couldn't be read.
@@ -50,13 +50,13 @@ The present decides before the history does: "Rotates its keys" always means tha
 
 ## What it reads, and its limits
 
-- **The chain**, through one RPC endpoint, all at one block (two behind the latest, so that every node behind a load balancer has it): the Safe's code and singleton (storage slot 0), owners, threshold, nonce, the first 10 modules, guard, module guard and fallback handler slots; each owner's code and transaction count; the passkey signer's configuration and its factory's `getSigner`; the Safe's native balance and its balances of the tokens in `src/lib/chains.ts`. JSON-RPC batches keep this to a few requests.
+- **The chain**, through one RPC endpoint, all at one block (two behind the latest, so that every node behind a load balancer has it): the Safe's code and singleton (storage slot 0), owners, threshold, nonce, up to 100 modules in pages of 10 (legacy 1.0.0 uses getModules), guard, module guard and fallback handler slots; each owner's code and transaction count; the passkey signer's configuration and its factory's `getSigner`; the Safe's native balance and its balances of the tokens in `src/lib/chains.ts`. JSON-RPC batches keep this to a few requests.
 - **Safe's Transaction Service**, for a key looked up on its own: `GET /api/v2/owners/{address}/safes/`, one page of 200. For a Safe, only when it has a key owner that hasn't sent a transaction (the chain settles every other owner): `GET /api/v1/safes/{address}/` (404 for a Safe it doesn't know; the lists below would answer an empty page), then `GET /api/v2/safes/{address}/multisig-transactions/` and `GET /api/v1/safes/{address}/messages/`, at most 5 pages of 200 each, latest first (so the rotation state of a Safe with more than 1,000 transactions covers its latest 1,000), one request every 600 ms.
 - **Nesting:** Safes owning the Safe are followed 3 levels deep, 10 Safes in all; a cycle stops at the Safe already on the path.
 - **CCIP-Read is off** (EIP-3668): the check makes its own viem client on the caller's endpoint, so a contract it reads can't make it fetch a URL of the contract's choosing.
-- **Every limit hit is in the report** (`limits`): pages not read, the service unreachable, rate-limited or without a record of the Safe, Safes not read, modules beyond the first page.
-- **Never covered:** what modules, a guard or the fallback handler can do; token approvals; signatures on other networks, for other Safes or off-chain (a key has the same address on every network); whether the signatures the service lists are genuine (it is taken at its word).
-- **Unclassified contracts** include historical Winterlock deployments and the local flat candidate. A matching proxy or implementation alone cannot establish which signing profiles are active, what their verifiers accept or who can change them. The check returns “Can’t tell” when an unclassified owner could decide the threshold. This result gives no evidence that a private key was exposed. Safe4337Module counts as a module like any other.
+- **Scan limits in the report** (`limits`): pages not read, the service unreachable, rate-limited or without a record of the Safe, Safes not read, incomplete module lists. Flat row limits and approval traversal limits are recorded in the approval trace.
+- **Outside the model** are arbitrary module, guard and fallback policies; token approvals; signatures on other networks, for other Safes or off-chain (a key has the same address on every network); whether the signatures the service lists are genuine (it is taken at its word).
+- **Winterlock flat members** can be identified by their runtime and deterministic address. Selected live rows provide evidence of scoped credentials. The check leaves the overall owner class unknown because the row set is incomplete.
 
 
 ## The facts it relies on
@@ -65,7 +65,7 @@ Checked on 2026-11-16; `test/live.test.ts` re-checks the derived ones.
 
 - **Safe's Transaction Service** (6.14.0 on all six networks): paths, the 200-per-page cap and the `signatureType` values from its source (`safe-global/safe-transaction-service`, `safe-global/safe-eth-py`'s `SafeSignatureType`) and live answers. Reads need no API key and are allowed from any origin; without a key the service allows 2 requests per second (Safe's documentation) and 5,000 per window (its `X-RateLimit-Limit` header). A transaction is returned only if trusted, which every transaction with an owner's signature is.
 - **The transaction list, for the rotation state** (live Sepolia service, 2026-12-05): each transaction in the v2 list carries `nonce`, `isExecuted`, `isSuccessful`, `to`, `data` and `operation`, and the list comes latest nonce first. A transaction executed without the service still appears with its signers: the service reads them from the chain.
-- **Official Safes:** singleton addresses per network from `safe-global/safe-deployments` (1.0.0 to 1.5.0; 1.0.0 to 1.2.0 only on Ethereum and Gnosis). Proxy code: each official factory's proxy, deployed in an `eth_call` (`proxyCreationCode()` plus the singleton) on Ethereum; for 1.0.0 to 1.3.0 this matches the factory's `proxyRuntimeCode()`, and the factories' code hashes match safe-deployments'.
+- **Safe recognition** uses [full runtime checks](RUNTIMES.md) for the proxy, singleton and fallback handler. Each scan pins the chain, block number and deployment registry revision.
 - **Passkey signers:** factories, singletons and the shared signer from `safe-global/safe-modules-deployments` (`safe-passkey-module` v0.2.0, v0.2.1), the factories' `SINGLETON()` on Ethereum and Sepolia, and the contracts in `@safe-global/safe-passkey`.
 - **Networks:** Ethereum (`eth`), Sepolia (`sep`), Base (`base`), Arbitrum One (`arb1`), OP Mainnet (`oeth`) and Gnosis (`gno`). Each service URL answered; each default RPC endpoint answered the right chain ID and JSON-RPC batches, with CORS for any site.
 - **Tokens:** USDC and WETH addresses from the board's list (`hardware/board-signer/logic/src/decode.rs`), plus USDC on OP Mainnet from Circle's "USDC contract addresses" page. Gnosis has none: only xDAI is shown.
@@ -123,3 +123,11 @@ npx playwright test      # the built page in headless Chromium; EXPOSURE_LIVE=1 
 `findings/`: one page per finding, plus what the check can't see. They are plain HTML, built as pages of their own (`vite.config.ts`, `rollupOptions.input`), with the same stylesheet and one small script, `src/page/finding.ts`: a result's finding links carry its route after the `#`, and the script turns that into the link back. `test/pages.test.ts` holds them to the result's wording rules.
 
 The build is about 490 KB: 337 KB of script (105 KB compressed), 52 KB of fonts, 21 KB of style, 73 KB of pages.
+
+## Owner threshold and execution
+
+[Action results](ACTIONS.md) compare payments, configuration changes, ERC-1271 messages and ERC-4337 operations. Use `assessActions(report)` for the evidence and `walletActions(report)` for a summary. A browser lookup has no specific transaction hash or message digest. Existing approvals stay unknown.
+
+`authorizationInventory(report)` shows guard slot assignments conditional on the detected version, the module list and fallback handler. Version detection requires a recognized proxy runtime and a singleton matching its network, address and code hash. Handler identity is verified separately. A populated slot on an unsupported version has no effect in this model. Execution remains unassessed.
+
+`ownerThreshold(classes, threshold)` tests whether classical or hash-based owner positions alone can reach a given count. Unknown positions produce an unknown answer when they could change the result. Nested positions with unverified or incompatible handlers stay unresolved. A count cannot establish controller independence, key availability or permission to pay. The original exposure verdict remains available to wallet consumers.

@@ -32,12 +32,46 @@
   min-height: var(--target);
 }
 
-.lookup-band .lookup {
-  max-width: calc(var(--wrap-max) * 2 / 3);
+.lookup-band {
+  padding-block: clamp(var(--space-8), 10vh, var(--space-10)) var(--space-8);
 }
 
-.lookup-band .lookup h2 {
-  margin-bottom: var(--space-2);
+.check-stage {
+  max-width: 52rem;
+  margin-inline: auto;
+}
+
+.check-stage__kicker {
+  color: var(--text-muted);
+  margin-bottom: var(--space-1);
+}
+
+.lookup-band .lookup {
+  max-width: none;
+}
+
+.check-stage__sub {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-top: var(--space-4);
+}
+
+.check-stage__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-h3);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-h3);
+  letter-spacing: var(--tracking-h3);
+  color: var(--heading-color);
+}
+
+.check-stage__lead {
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--text-muted);
 }
 
 .check-form__row > select.input {
@@ -49,27 +83,60 @@
   margin-top: var(--space-2);
 }
 
-.settings {
-  margin-top: var(--space-3);
-  font-size: var(--text-label);
-  line-height: var(--leading-label);
-}
-
-.settings summary {
-  display: inline-flex;
+.check-toggles {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  min-height: var(--target);
-  cursor: pointer;
-  font-weight: var(--weight-medium);
-  color: var(--text-muted);
+  gap: var(--space-1) var(--space-6);
 }
 
-.settings summary:hover {
-  color: var(--text-main);
+/* The RPC endpoint and privacy: a setting few need, so muted and in the regular weight. */
+.check-toggles .disclosure__button {
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  font-weight: var(--weight-regular);
+}
+
+.check-toggles .disclosure__link {
+  border-bottom-color: transparent;
+}
+
+/* Wide: the row's three columns carry on under it, so the settings' button starts under the network
+   picker, on the title's line. */
+@media (min-width: 45em) {
+  .lookup {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    column-gap: var(--space-3);
+  }
+
+  .lookup > * {
+    grid-column: 1 / -1;
+  }
+
+  .lookup > .check-form__row {
+    display: contents;
+  }
+
+  .lookup > .check-stage__sub {
+    grid-column: 1;
+  }
+
+  .lookup > .check-toggles {
+    grid-column: 2 / -1;
+    align-self: start;
+    margin-top: var(--space-2);
+  }
+}
+
+.settings-panel {
+  margin-top: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: var(--rule-w) solid var(--rule);
 }
 
 .settings__field {
-  margin-top: var(--space-2);
+  margin-top: 0;
 }
 
 .linklike {
@@ -103,16 +170,19 @@
   overflow-wrap: anywhere;
 }
 
-/* Sepolia example presets directly on the dusk lookup stratum. */
+/* Public Safes to click through, on the dusk lookup stratum; the Sepolia samples fold beneath. */
 .presets {
-  padding-top: var(--space-5);
-  border-top: var(--rule-w) solid var(--rule);
+  margin-top: var(--space-8);
 }
 
 .presets__title {
-  letter-spacing: normal;
-  font-weight: var(--weight-semibold);
-  color: var(--text-main);
+  margin: 0;
+  font-size: var(--text-h3);
+  line-height: var(--leading-h3);
+}
+
+.presets__asof {
+  margin-block: var(--space-3) var(--space-4);
 }
 
 .examples {
@@ -186,9 +256,78 @@
   color: var(--ink-muted);
 }
 
-/* Result shown: hide the opening hero and compact the dusk check bar above the result. */
-body.showing .hero-band {
+/* Result shown: hide the secondary intro, explainer below and compact the dusk check bar. */
+body.showing .check-stage__kicker,
+body.showing .check-stage__sub,
+body.showing .how-band {
   display: none;
+}
+
+.presets > .examples {
+  margin-top: var(--space-3);
+}
+
+/* A public Safe's card: the check it opens, and under it where the facts come from. */
+.examples--public li {
+  flex-direction: column;
+}
+
+.examples--public a.ex {
+  flex: 1;
+}
+
+.ex__src {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: var(--target);
+  font-size: var(--text-small);
+}
+
+/* With a result open the cards shrink to their names, to step from one to the next. */
+body.showing .check-stage {
+  gap: var(--space-2);
+}
+
+body.showing .presets {
+  margin-top: 0;
+}
+
+body.showing .examples--public {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+body.showing .examples--public a.ex {
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-2);
+}
+
+body.showing .examples--public a.ex[aria-current] {
+  border-color: var(--state-amber);
+  background: var(--state-amber);
+}
+
+body.showing .examples--public a.ex[aria-current] .ex__title {
+  color: var(--state-amber-ink);
+}
+
+body.showing .presets__title,
+body.showing .presets__asof,
+body.showing .presets .disclosure,
+body.showing .examples--public :is(.ex__addr, .ex__note, .ex__src) {
+  display: none;
+}
+
+.result-folds > .disclosure + .disclosure {
+  border-top: 0;
+}
+
+.result-folds .who-signs {
+  padding-top: 0;
+  border-top: 0;
 }
 
 body.showing .lookup-band {
@@ -196,18 +335,12 @@ body.showing .lookup-band {
   border-top: 0;
 }
 
-body.showing .lookup-band .lookup {
-  max-width: none;
-}
-
 body.showing .lookup h2,
-body.showing .lookup #safe-hint,
-body.showing .lookup .fineprint,
-body.showing .presets {
+body.showing .lookup #safe-hint {
   display: none;
 }
 
-body.showing .lookup .settings {
+body.showing .check-toggles {
   margin-top: var(--space-1);
 }
 
@@ -217,7 +350,7 @@ body.showing .lookup .settings {
 
 .result-band {
   scroll-margin-top: var(--space-4);
-  padding-block: var(--space-7) var(--space-9);
+  padding-block: var(--space-5) var(--space-8);
 }
 
 .result-band:empty {
@@ -563,6 +696,15 @@ body.showing .lookup .settings {
   max-width: var(--measure);
 }
 
+@media (min-width: 52em) {
+  .finds {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 var(--space-7);
+    max-width: none;
+  }
+}
+
 .finds li {
   display: flex;
   flex-wrap: wrap;
@@ -575,6 +717,15 @@ body.showing .lookup .settings {
 .finds .ftitle {
   font-weight: var(--weight-bold);
   color: var(--heading-color);
+}
+
+.finds li {
+  align-content: flex-start;
+}
+
+.finds .fline,
+.finds .fmeans {
+  flex-basis: 100%;
 }
 
 .finds .chips {
@@ -638,6 +789,127 @@ body.showing .lookup .settings {
 
 .slab__kind {
   color: var(--text-muted);
+}
+
+.slab__tag {
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  color: var(--text-muted);
+  margin-inline-start: auto;
+}
+
+.slab__owner[data-state='hash-based'] .slab__tag {
+  color: var(--text-amber);
+}
+
+.slab__owner--added {
+  padding-top: var(--space-2);
+  margin-top: var(--space-1);
+  border-top: var(--rule-w) dashed var(--rule-snow);
+}
+
+/* An owner that is a Safe: its own threshold and owners beneath it, one step in. */
+.slab__owner > div {
+  min-width: 0;
+}
+
+.nested {
+  padding-bottom: var(--space-3);
+}
+
+.nested__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  font-size: var(--text-small);
+}
+
+.nested__head a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+}
+
+.nested > .slab__owners {
+  background: var(--stratum-snow);
+}
+
+.nested .slab__name {
+  white-space: nowrap;
+}
+
+/* On a phone the inner list takes the outer block's width too, so its addresses fit on a line. */
+@media (max-width: 37.5em) {
+  .nested > .slab__owners {
+    position: relative;
+    margin-inline-start: calc(-1 * (var(--slab-block) + var(--space-3)));
+    padding: var(--space-2);
+  }
+}
+
+/* Three ways to change who can sign: one row each, its name and outcome beside its sentences. */
+.paths {
+  padding-top: var(--space-5);
+  border-top: var(--rule-w) solid var(--rule);
+}
+
+.paths__lead {
+  max-width: var(--measure);
+}
+
+.paths__list {
+  list-style: none;
+  counter-reset: path;
+  margin: 0;
+  padding: 0;
+  border-top: var(--rule-w) solid var(--rule);
+}
+
+.paths__list > li {
+  display: grid;
+  gap: var(--space-2) var(--space-7);
+  padding-block: var(--space-4);
+  border-bottom: var(--rule-w) solid var(--rule);
+  counter-increment: path;
+}
+
+.paths__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.paths__head h4 {
+  margin: 0;
+}
+
+.paths__head h4::before {
+  content: counter(path) ". ";
+}
+
+.paths__body {
+  max-width: var(--measure);
+}
+
+.paths__go {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+}
+
+.paths__go a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  font-weight: var(--weight-semibold);
+}
+
+@media (min-width: 52em) {
+  .paths__list > li {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
 }
 
 .stake {
@@ -1734,4 +2006,32 @@ footer:not(.site-footer) a {
   .check-breaker {
     display: none;
   }
+}
+
+.actions {
+  margin-block: var(--space-5);
+}
+
+.actions details {
+  border-bottom: var(--rule-w) solid var(--rule);
+  padding-block: var(--space-2);
+}
+
+.actions summary {
+  cursor: pointer;
+}
+
+.actions summary strong {
+  display: inline-block;
+  min-width: min(16rem, 100%);
+  margin-right: var(--space-2);
+}
+
+.actions small {
+  display: block;
+}
+
+.actions p {
+  margin-block: var(--space-1);
+  overflow-wrap: anywhere;
 }

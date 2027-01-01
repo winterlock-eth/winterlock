@@ -9,8 +9,8 @@
 
   const ROWS = [
     { label: "ECDSA", bytes: 65, ours: false },
-    { label: "D6 proof (height 2)", bytes: 1288, ours: true },
-    { label: "leanSphincs-f proof", bytes: 4660, ours: true }
+    { label: "D6 signature (height 2)", bytes: 1288, ours: true },
+    { label: "leanSphincs-f signature", bytes: 4660, ours: true }
   ];
   const MAX = Math.max(...ROWS.map((row) => row.bytes));
   const bytes = (n) => n.toLocaleString("en-US") + " B";

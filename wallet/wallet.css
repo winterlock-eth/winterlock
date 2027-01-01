@@ -1,13 +1,6 @@
 /* The Wallet page. Values come from design/tokens.css only; everything else from
    design/components.css. */
 
-/* ---- The install line -------------------------------------------------------------------------
-   "Other browsers" and the link to the Security page share a line (.cluster): a wider gap keeps
-   them apart, and where the line wraps, as at 320 px, more room between the two lines. */
-.cluster:has(> .disclosure__button + .more-link) {
-  gap: var(--space-5) var(--space-8);
-}
-
 /* ---- What's inside (W-2) ----------------------------------------------------------------------
    The wallet's four parts in one diagram, a column of parts joined by labelled links. Each part is
    a button in a heading that opens its sentence: the reveal (components.css, "Reveal"), which also
@@ -292,7 +285,146 @@
   font-size: var(--text-body);
 }
 
-/* The breaker before "Two ways in" is drawn by its script: with no script it stays empty, so it
+/* What the research means for the wallet: three across, where there's room. */
+.wallet-research {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---- Your Safe, your signer, your keys --------------------------------------------------------
+   One picture of the choices: the Safe on the left, the keys on the right, the one signer that
+   connects them in the middle. Narrow, it reads top to bottom, a short line between the parts;
+   from 56.25em left to right, each side's two boxes joined by a bracket. Drawn in CSS, nothing
+   moves. */
+.ways {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.ways__side {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.ways__label {
+  font-size: var(--text-h3);
+}
+
+.ways__list {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ways__node,
+.ways__signer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: var(--rule-w) solid var(--field-edge);
+  border-radius: var(--radius);
+}
+
+.ways__signer {
+  align-items: center;
+  border: var(--rule-w-strong) solid currentColor;
+  text-align: center;
+}
+
+.ways__mark {
+  width: var(--space-10);
+  height: var(--space-10);
+}
+
+/* Narrow: a line down from one part to the next. */
+.ways__join {
+  justify-self: center;
+  height: var(--space-7);
+  border-inline-start: var(--rule-w-strong) solid currentColor;
+}
+
+@media (min-width: 56.25em) {
+  .ways {
+    grid-template-columns: minmax(0, 1.2fr) var(--space-9) minmax(0, 0.9fr) var(--space-9) minmax(0, 1.2fr);
+    grid-template-rows: auto 1fr;
+    column-gap: 0;
+  }
+
+  .ways__side {
+    display: contents;
+  }
+
+  .ways__label {
+    grid-row: 1;
+  }
+
+  .ways__list {
+    grid-row: 2;
+    grid-template-rows: 1fr 1fr;
+  }
+
+  .ways__side:first-child > * {
+    grid-column: 1;
+  }
+
+  .ways__side:last-child > * {
+    grid-column: 5;
+  }
+
+  .ways__signer {
+    grid-area: 2 / 3;
+    align-self: center;
+  }
+
+  /* The bracket: from the middle of each box to the signer, half the join's width in. */
+  .ways__join {
+    position: relative;
+    grid-area: 2 / 2;
+    justify-self: stretch;
+    height: auto;
+    border: 0;
+  }
+
+  .ways__join--out {
+    grid-column: 4;
+    transform: scaleX(-1);
+  }
+
+  .ways__join::before {
+    content: "";
+    position: absolute;
+    inset: 25% 50% 25% 0;
+    border: var(--rule-w-strong) solid currentColor;
+    border-inline-start: 0;
+  }
+
+  .ways__join::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    inset-inline: 50% 0;
+    border-top: var(--rule-w-strong) solid currentColor;
+  }
+}
+
+/* ---- Freeze or fork (V-40) --------------------------------------------------------------------
+   Room above the headline, and between it and the map. */
+.wallet-crossroads {
+  padding-top: var(--space-10);
+}
+
+.wallet-crossroads .crossroads__title {
+  margin-bottom: var(--space-6);
+}
+
+/* The breaker before "Pick your Safe" is drawn by its script: with no script it stays empty, so it
    doesn't show. */
 @media (scripting: none) {
   .breaker {

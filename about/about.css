@@ -1,0 +1,106 @@
+/* About page layout and the LeapDAO ASCII blob stage. Values come from ../design/tokens.css. */
+
+.about-leap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-8);
+  align-items: center;
+}
+
+.about-leap__text {
+  min-width: 0;
+}
+
+.about-media {
+  position: relative;
+  margin: 0;
+  width: min(100%, 26rem);
+  justify-self: center;
+}
+
+.about-stage {
+  position: relative;
+}
+
+.about-blob {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+}
+
+.about-blob > canvas {
+  display: block;
+}
+
+.about-wordmark {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 82%;
+  height: auto;
+  fill: var(--ink-on-dark);
+  stroke: var(--surface);
+  stroke-width: 20;
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+  pointer-events: none;
+  /* Nudge slightly down for the descender on "p" so the cap height stays optically centred. */
+  transform: translateY(4%);
+}
+
+.about-motion:not([hidden]) {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  min-width: var(--target);
+  min-height: var(--target);
+  background: none;
+  border: 0;
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.about-motion:hover {
+  background: var(--tint-hover);
+  color: var(--text-main);
+}
+
+.about-motion[data-paused] .about-pause,
+.about-motion:not([data-paused]) .about-play {
+  display: none;
+}
+
+.about-links {
+  gap: var(--space-2) var(--space-6);
+}
+
+main [id] {
+  scroll-margin-top: calc(var(--site-header-h) + var(--space-6));
+}
+
+@media (min-width: 53em) {
+  .about-leap {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    gap: var(--space-9);
+  }
+
+  .about-media {
+    width: min(100%, 30rem);
+    justify-self: end;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .about-motion:not([hidden]) {
+    display: none;
+  }
+}
+
+@media (scripting: none) {
+  .about-media {
+    display: none;
+  }
+}

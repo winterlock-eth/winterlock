@@ -3,7 +3,7 @@
 // kind, what is known of an ordinary key's signing, the verdict and the way forward. The chain and
 // Safe's service are stand-ins behind fetch, read through the app's own client. No network.
 
-import { FakeChain } from '../../exposure/test/fake'
+import { FakeChain, SAFE_RUNTIME } from '../../exposure/test/fake'
 import { IDBFactory } from 'fake-indexeddb'
 import { type Address, isAddressEqual, toHex } from 'viem'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -64,6 +64,18 @@ function signedAtService(safe: Address, signer: Address) {
 
 const check = (s: Address, you?: Address) => checkSafeSigners(chain.id, s, { db, you })
 const plainKey = (address: Address, signed: unknown) => ({ address, kind: 'key', quantumSafe: false, signed, delegated: false, published: false })
+
+it('keeps unresolved action approvals visible alongside the owner verdict', async () => {
+  const r = await check(safe([standard()], 1))
+  expect(r.verdict.kind).toBe('protected')
+  expect(r.actions?.map(a => a.action)).toEqual(['payment', 'configuration', 'message', 'user-operation'])
+  expect(r.actions?.[0]).toMatchObject({ label: 'Unknown', unresolved: ['digest-needed'] })
+  expect(r.actions?.[2]).toMatchObject({ state: 'unknown', unresolved: ['unknown-handler'] })
+  chain.setCode(SAFE_141.fallbackHandler, SAFE_RUNTIME.handler141)
+  const verified = await check(safe([key(1)], 1))
+  expect(verified.actions?.[2].approval).toBe('classical-possible')
+  expect(verified.actions?.[3].label).toBe('Unavailable')
+})
 
 describe('verdict and way forward', () => {
   it('2 of 3, two ordinary keys and a standard owner: not protected; replace the key known to have signed, or ask 3 of 3', async () => {
@@ -188,6 +200,7 @@ describe('your own Winterlock signer, not created on this chain yet', () => {
 
 describe('another Safe as a signer', () => {
   it('its own keys known to have signed reach its threshold: the library’s class, exposed, carried', async () => {
+    chain.setCode(SAFE_141.fallbackHandler, SAFE_RUNTIME.handler141)
     const exposed = safe([key(2)], 1)
     const quiet = safe([key()], 1)
     const r = await check(safe([exposed, quiet, standard()], 2))

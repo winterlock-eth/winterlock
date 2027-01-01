@@ -5,10 +5,11 @@ import candidate from '../../contracts/flat-owner.json'
 import { type Address, type Hex, encodeErrorResult, getAddress, keccak256, pad, parseAbi, toHex } from 'viem'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PASSKEY_FACTORIES } from '../src/lib/known'
+import { safeFindings } from '../src/lib/findings'
 import { allLimits } from '../src/lib/model'
 import { CheckError, type CheckOptions, checkAddress, checkSafe } from '../src/lib/read'
 import type { OwnerFacts, SafeReport } from '../src/lib/types'
-import { FakeChain, FakeService, Revert, SAFE_L2_141, SERVICE_URL, SOME_CODE, addr, executed, multiSend, payAndReplace, swapOwner } from './fake'
+import { FakeChain, FakeService, HANDLER_130, HANDLER_141, Revert, SAFE_L2_141, SERVICE_URL, SOME_CODE, addr, executed, multiSend, payAndReplace, swapOwner } from './fake'
 
 const KEYS = [1, 2, 3, 4].map(n => toHex(n, { size: 32 }))
 const standard = (key: Hex) => chain.standard(addr(key), { key, verifier: addr('standard verifier') })
@@ -216,13 +217,25 @@ describe('modules, guard, fallback handler, singletons', () => {
     expect((await run()).verdict).toMatchObject({ kind: 'exposed', modules: 1 })
   })
 
-  it('more modules than one page: the limit is reported', async () => {
-    const modules = Array.from({ length: 12 }, (_, i) => addr(`m${i}`))
+  it.each([false, true])('reads all pages without skipping a module (legacy cursor %s)', async (legacyCursor) => {
+    const modules = Array.from({ length: 21 }, (_, i) => addr(`m${i}`))
+    chain.safe(SAFE, { owners: [standard(KEYS[0])], threshold: 1, modules, legacyCursor })
+    expect(await run()).toMatchObject({ modules, modulesComplete: true })
+  })
+
+  it('stops at a repeated module', async () => {
+    const modules = Array.from({ length: 15 }, (_, i) => addr(`m${i % 10}`))
+    chain.safe(SAFE, { owners: [standard(KEYS[0])], threshold: 1, modules })
+    expect(await run()).toMatchObject({ modules: modules.slice(0, 10), modulesComplete: false })
+  })
+
+  it('caps module pagination and reports missing coverage', async () => {
+    const modules = Array.from({ length: 105 }, (_, i) => addr(`m${i}`))
     chain.safe(SAFE, { owners: [standard(KEYS[0])], threshold: 1, modules })
     const r = await run()
-    expect(r.modules).toHaveLength(10)
+    expect(r.modules).toHaveLength(100)
     expect(r.modulesComplete).toBe(false)
-    expect(r.limits).toContainEqual({ type: 'modules-page', safe: SAFE, shown: 10 })
+    expect(r.limits).toContainEqual({ type: 'modules-page', safe: SAFE, shown: 100 })
     expect(r.verdict.kind).toBe('cannot-tell')
   })
 
@@ -268,8 +281,8 @@ describe('modules, guard, fallback handler, singletons', () => {
 
 describe('nested Safes', () => {
   it('a protected Safe owner counts as hash-based; an exposed one as exposed', async () => {
-    const inner = chain.safe(addr('inner'), { owners: [standard(KEYS[0]), standard(KEYS[1])], threshold: 2 })
-    const exposed = chain.safe(addr('exposed inner'), { owners: [chain.key(addr('x'), 9)], threshold: 1 })
+    const inner = chain.safe(addr('inner'), { fallbackHandler: HANDLER_141, owners: [standard(KEYS[0]), standard(KEYS[1])], threshold: 2 })
+    const exposed = chain.safe(addr('exposed inner'), { fallbackHandler: HANDLER_141, owners: [chain.key(addr('x'), 9)], threshold: 1 })
     chain.safe(SAFE, { owners: [inner, exposed, standard(KEYS[2])], threshold: 2 })
     const r = await run()
     expect(kinds(r)).toEqual(['safe', 'safe', 'standard'])
@@ -278,8 +291,36 @@ describe('nested Safes', () => {
     expect(r.verdict.kind).toBe('protected')
   })
 
+  it('a nested Safe that can’t answer signature requests keeps its own verdict: it approves by its own transactions', async () => {
+    const x = addr('x')
+    for (const fallbackHandler of [undefined, HANDLER_130]) {
+      chain.safe(addr('exposed inner'), { fallbackHandler, owners: [chain.key(x, 9)], threshold: 1 })
+      chain.safe(SAFE, { owners: [addr('exposed inner')], threshold: 1 })
+      const exposed = await run()
+      expect([classes(exposed), exposed.verdict.kind]).toEqual([['exposed'], 'exposed'])
+      expect(safeFindings(exposed).map((f) => f.id)).toEqual(['signed-on-chain'])
+      chain.safe(addr('inner'), { fallbackHandler, owners: [standard(KEYS[0])], threshold: 1 })
+      chain.safe(SAFE, { owners: [addr('inner')], threshold: 1 })
+      const safe = await run()
+      expect([classes(safe), safe.verdict.kind]).toEqual([['hash-based'], 'protected'])
+    }
+  })
+
+  it('a handler the check doesn’t know could accept anything: a protected nested Safe counts as unknown, an exposed one stays exposed', async () => {
+    const fallbackHandler = chain.set(addr('handler'), { code: SOME_CODE })
+    chain.safe(addr('inner'), { fallbackHandler, owners: [standard(KEYS[0])], threshold: 1 })
+    chain.safe(SAFE, { owners: [addr('inner')], threshold: 1 })
+    const r = await run()
+    expect([classes(r), r.verdict.kind]).toEqual([['unknown'], 'cannot-tell'])
+    expect(safeFindings(r).map((f) => f.id)).toEqual(['another-way-in'])
+    chain.safe(addr('inner'), { fallbackHandler, owners: [chain.key(addr('x'), 9)], threshold: 1 })
+    const e = await run()
+    expect([classes(e), e.verdict.kind]).toEqual([['exposed'], 'exposed'])
+    expect(safeFindings(e).map((f) => f.id)).toEqual(['signed-on-chain', 'another-way-in'])
+  })
+
   it('a Safe exposed as owners sign counts as an elliptic-curve owner, not exposed', async () => {
-    const inner = chain.safe(addr('inner'), { owners: [chain.key(addr('a')), chain.key(addr('b'))], threshold: 1 })
+    const inner = chain.safe(addr('inner'), { fallbackHandler: HANDLER_141, owners: [chain.key(addr('a')), chain.key(addr('b'))], threshold: 1 })
     service.add(inner, {})
     chain.safe(SAFE, { owners: [inner], threshold: 1 })
     const r = await run()
@@ -292,7 +333,7 @@ describe('nested Safes', () => {
     const a = addr('A')
     const b = addr('B')
     chain.safe(a, { owners: [b, standard(KEYS[0])], threshold: 1 })
-    chain.safe(b, { owners: [a, standard(KEYS[1])], threshold: 1 })
+    chain.safe(b, { fallbackHandler: HANDLER_141, owners: [a, standard(KEYS[1])], threshold: 1 })
     const r = await run(a)
     const inner = facts(r, 0, 'safe').report
     expect(inner.owners[0].facts).toEqual({ kind: 'cycle' })
@@ -307,7 +348,7 @@ describe('nested Safes', () => {
     chain.safe(a, { owners: [b, standard(KEYS[0])], threshold: 1 })
     // B needs both: A (the cycle, unknown) and a hash-based owner, so B can't be signed for by
     // elliptic-curve keys alone
-    chain.safe(b, { owners: [a, standard(KEYS[1])], threshold: 2 })
+    chain.safe(b, { fallbackHandler: HANDLER_141, owners: [a, standard(KEYS[1])], threshold: 2 })
     const r = await run(a)
     expect(facts(r, 0, 'safe').report.verdict.kind).toBe('protected')
     expect(r.verdict.kind).toBe('protected')
@@ -316,7 +357,7 @@ describe('nested Safes', () => {
   it("two Safes owning each other from both sides of a diamond don't wait on each other", async () => {
     const b = addr('B')
     const c = addr('C')
-    chain.safe(b, { owners: [c, standard(KEYS[0])], threshold: 1 })
+    chain.safe(b, { fallbackHandler: HANDLER_141, owners: [c, standard(KEYS[0])], threshold: 1 })
     chain.safe(c, { owners: [b, standard(KEYS[1])], threshold: 1 })
     chain.safe(SAFE, { owners: [b, c], threshold: 1 })
     const r = await run()
@@ -325,7 +366,7 @@ describe('nested Safes', () => {
 
   it('the depth limit', async () => {
     let owner = standard(KEYS[0])
-    for (let i = 4; i >= 1; i--) owner = chain.safe(addr(`level ${i}`), { owners: [owner], threshold: 1 })
+    for (let i = 4; i >= 1; i--) owner = chain.safe(addr(`level ${i}`), { fallbackHandler: HANDLER_141, owners: [owner], threshold: 1 })
     chain.safe(SAFE, { owners: [owner], threshold: 1 })
     const deep = await run(SAFE, { maxDepth: 3 })
     const limits = allLimits(deep)

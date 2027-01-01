@@ -48,12 +48,12 @@ export type OwnerFacts =
   | { kind: 'passkey'; factoryVersion: string; x: bigint; y: bigint }
   /** Safe's shared passkey signer: the P-256 public key is in the Safe's storage, if configured. */
   | { kind: 'passkey-shared'; configured: boolean; x: bigint; y: bigint }
-  | { kind: 'safe'; report: SafeReport }
+  | { kind: 'safe'; report: SafeReport; validation?: import('./approval').Validation }
   /** A Safe already on the path from the looked-up Safe: not read again. */
   | { kind: 'cycle' }
   /** A Safe nested deeper than the depth limit, or past the cap on Safes read. */
   | { kind: 'not-read'; why: 'depth' | 'safes-cap' }
-  | { kind: 'contract'; size: number; codeHash: Hex }
+  | { kind: 'contract'; size: number; codeHash: Hex; flat?: import('./flat').FlatEvidence }
   /** The RPC didn't answer for this owner. */
   | { kind: 'unread'; error: string }
 
@@ -176,6 +176,8 @@ export interface Balances {
 }
 
 export interface SafeReport {
+  approvalState?: import('./approval-state').ApprovalState
+  runtimes: import('./runtime').RuntimeInventory
   chainId: number
   address: Address
   /** The block every chain read was made at. */

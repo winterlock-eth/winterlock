@@ -3,6 +3,10 @@
 // below), the Safe's key rotation, and the evidence in full behind a disclosure.
 
 import type { Address } from 'viem'
+import { actionLabel, actionName, actionReason, methodName } from '../lib/action-text'
+import { assessActions } from '../lib/actions'
+import { approvalTrace } from '../lib/approval'
+import { authorizationInventory } from '../lib/authorization'
 import type { Chain } from '../lib/chains'
 import * as explain from '../lib/explain'
 import { type Finding, accountFindings, safeFindings } from '../lib/findings'
@@ -11,6 +15,7 @@ import { allLimits, exposingCount } from '../lib/model'
 import type { AccountReport, AddressReport, OwnerFacts, OwnerReport, SafeReport } from '../lib/types'
 import { h } from './dom'
 import { SIGNAL_OF_CLASS, SIGNAL_OF_VERDICT, type Signal, blockieEl, keyGlyph, signalEl } from './draw'
+import { type Paths, findingMeaning, nestedLine, pathsFor } from './words'
 
 /** Where to get in contact: the contact in the home page's footer, a call or Safe's forum. Not this
  * page's own footer: #contact here would replace the result's hash route. */
@@ -157,6 +162,7 @@ function findingsList(fs: Finding[], v: View, chain: Chain, top: Address, path: 
         { 'data-finding': f.id },
         h('a', { href: findingHref(f.id, routeOf(chain, top, path)), class: 'ftitle' }, explain.findingTitle(f.id)),
         h('span', { class: 'fline' }, explain.findingLine(f, v.report.chainId, kind)),
+        h('span', { class: 'fmeans t-muted' }, findingMeaning(f)),
         chips.length > 0 &&
           h(
             'span',
@@ -175,16 +181,49 @@ function slabGradeState(kind: SafeReport['verdict']['kind']): 'danger' | 'protec
   return 'pending'
 }
 
+/** "Needs 3 of 5 owners". */
+function needsText(r: SafeReport): string {
+  if (r.threshold < 1) return 'Threshold not read'
+  if (r.owners.length === 1) return 'Needs 1 of 1 owner'
+  return r.threshold === r.owners.length ? `Needs all ${r.threshold} owners` : `Needs ${r.threshold} of ${r.owners.length} owners`
+}
+
+/** A Safe's owners as layers of the slab. An owner that is a Safe shows its own owners and
+ * threshold beneath it, as far down as the library read them. */
+function slabOwners(r: SafeReport, chain: Chain, top: Address, path: Address[]): HTMLElement {
+  return h(
+    'ol',
+    { class: 'slab__owners', 'aria-label': path.length ? `Owners of ${short(r.address)}` : 'Owners' },
+    ...r.owners.map((o) => {
+      const here = [...path, o.address]
+      const nested = o.facts.kind === 'safe' ? o.facts.report : null
+      return h(
+        'li',
+        { class: 'slab__owner', 'data-state': o.class },
+        h(
+          'div',
+          null,
+          h(
+            'span',
+            { class: 'slab__who' },
+            h('a', { class: 'slab__name mono', href: routeOf(chain, top, here), title: o.address }, short(o.address)),
+            h('span', { class: 'slab__kind' }, nested ? 'A Safe itself' : explain.signerKind(o.facts)),
+            h('span', { class: 'slab__state' }, explain.stateLabel(o.facts, o.class)),
+          ),
+          nested &&
+            h(
+              'div',
+              { class: 'nested' },
+              h('p', { class: 'nested__head' }, h('strong', null, needsText(nested)), h('a', { href: routeOf(chain, o.address, []), 'aria-label': `Check the Safe ${short(o.address)} on its own` }, 'Check it on its own')),
+              slabOwners(nested, chain, top, here),
+            ),
+        ),
+      )
+    }),
+  )
+}
+
 function exposureSlab(r: SafeReport, kind: string, title: string, chain: Chain, top: Address, path: Address[]): HTMLElement {
-  const gradeState = slabGradeState(r.verdict.kind)
-  const meta =
-    r.threshold > 0
-      ? r.owners.length === 1
-        ? 'Needs 1 of 1 owner'
-        : r.threshold === r.owners.length
-          ? `Needs all ${r.threshold} owners`
-          : `Needs ${r.threshold} of ${r.owners.length} owners`
-      : 'Threshold not read'
   return h(
     'article',
     { class: 'slab', 'aria-label': 'Exposure slab' },
@@ -194,31 +233,89 @@ function exposureSlab(r: SafeReport, kind: string, title: string, chain: Chain, 
       h('span', { class: 'slab__kicker' }, `${kind} · ${chain.name}`),
       h(
         'p',
-        { class: `slab__grade state-mark state-mark--${gradeState}` },
+        { class: `slab__grade state-mark state-mark--${slabGradeState(r.verdict.kind)}` },
         h('span', { class: 'state-mark__bar', 'aria-hidden': 'true' }),
         h('span', null, title),
       ),
-      h('span', { class: 'slab__meta' }, meta),
+      h('span', { class: 'slab__meta' }, 'Owner threshold · ', needsText(r)),
     ),
-    r.owners.length > 0 &&
+    r.owners.length > 0 && slabOwners(r, chain, top, path),
+  )
+}
+
+/** The Safe after path 2: every owner kept, one hash-based owner added, the threshold raised. */
+function raisedSlab(r: SafeReport, raised: Paths['raised']): HTMLElement {
+  const modules = r.modules.length > 0 || !r.modulesComplete
+  return h(
+    'article',
+    { class: 'slab', 'aria-label': 'After adding a key and raising the threshold' },
+    h(
+      'div',
+      { class: 'slab__label' },
+      h('span', { class: 'slab__kicker' }, 'Same Safe · Same address · No key removed'),
       h(
-        'ol',
-        { class: 'slab__owners', 'aria-label': 'Owners' },
-        ...r.owners.map((o) =>
+        'p',
+        { class: `slab__grade state-mark state-mark--${modules ? 'pending' : 'protected'}` },
+        h('span', { class: 'state-mark__bar', 'aria-hidden': 'true' }),
+        h('span', null, modules ? 'Needs module review too' : 'Protected by hash-based owners'),
+      ),
+      h('span', { class: 'slab__meta' }, `Needs ${raised.threshold} of ${raised.owners} owners (was ${r.threshold} of ${r.owners.length})`),
+    ),
+    h(
+      'ol',
+      { class: 'slab__owners', 'aria-label': 'Owners after adding a key' },
+      ...r.owners.map((o) =>
+        h('li', { class: 'slab__owner', 'data-state': o.class }, h('span', { class: 'slab__who' }, h('span', { class: 'mono', title: o.address }, short(o.address)), h('span', { class: 'slab__tag' }, 'Kept'))),
+      ),
+      h(
+        'li',
+        { class: 'slab__owner slab__owner--added', 'data-state': 'hash-based' },
+        h('span', { class: 'slab__who' }, h('span', { class: 'slab__name' }, 'New hash-based key'), h('span', { class: 'slab__tag' }, 'Added'), h('span', { class: 'slab__state' }, r.owners.some((o) => o.class === 'hash-based') ? 'Hash-based' : 'Must always sign')),
+      ),
+    ),
+  )
+}
+
+/** The three ways to change who can sign, each in a sentence or two with the rest folded. */
+function pathsSection(r: SafeReport, p: Paths, chain: Chain): HTMLElement {
+  return h(
+    'section',
+    { class: 'paths stack', 'aria-labelledby': 'paths-title' },
+    h(
+      'div',
+      { class: 'stack stack--sm' },
+      h('h3', { id: 'paths-title' }, 'Three ways to change who can sign'),
+      h('p', { class: 'paths__lead' }, 'Old keys are elliptic-curve keys, also called classical: the kind almost every wallet uses. Hash-based keys are designed to resist quantum computers. What counts is whether the old keys can still sign alone.'),
+    ),
+    h(
+      'ol',
+      { class: 'paths__list' },
+      ...p.paths.map((x) =>
+        h(
+          'li',
+          { 'data-path': x.id },
+          h('div', { class: 'paths__head' }, h('h4', null, x.title), h('span', { class: `state-mark state-mark--${x.state}` }, h('span', { class: 'state-mark__bar', 'aria-hidden': 'true' }), x.outcome)),
           h(
-            'li',
-            { class: 'slab__owner', 'data-state': o.class },
+            'div',
+            { class: 'paths__body' },
+            h('p', null, x.text),
             h(
-              'span',
-              { class: 'slab__who' },
-              h('a', { class: 'slab__name mono', href: routeOf(chain, top, [...path, o.address]), title: o.address }, short(o.address)),
-              h('span', { class: 'slab__kind' }, explain.signerKind(o.facts)),
-              h('span', { class: 'slab__state' }, explain.stateLabel(o.facts, o.class)),
+              'details',
+              { class: 'disclosure disclosure--link' },
+              h('summary', { class: 'disclosure__summary' }, h('span', { class: 'disclosure__link' }, 'More about this', h('span', { class: 'sr-only' }, `: ${x.title}`))),
+              h('div', { class: 'disclosure__body stack stack--sm' }, h('ul', { class: 'plain' }, ...x.more.map((m) => h('li', null, m))), x.id === 'add-and-raise' && raisedSlab(r, p.raised)),
             ),
           ),
         ),
       ),
-    h('p', { class: 'slab__line' }, explain.verdictLine(r)),
+    ),
+    h('p', { class: `note note--${r.modules.length > 0 || !r.modulesComplete ? 'pending' : 'protected'}` }, p.modules),
+    h(
+      'p',
+      { class: 'paths__go' },
+      h('a', { href: `https://app.safe.global/settings/setup?safe=${chain.shortName}:${r.address}`, target: '_blank', rel: 'noopener noreferrer' }, 'Open this Safe’s owners in Safe’s app', h('span', { class: 'sr-only' }, ' (new tab)')),
+      h('span', { class: 't-muted' }, `Every change is a Safe transaction, signed by ${r.threshold} of today’s owners.`),
+    ),
   )
 }
 
@@ -232,13 +329,15 @@ function plate(v: View, chain: Chain, top: Address, path: Address[]): HTMLElemen
   const sig = signalOf(v)
   const title = titleOf(v)
   const findings = v.kind === 'safe' ? safeFindings(v.report) : accountFindings(v.report)
+  const repeated = v.kind === 'safe' && v.report.threshold > 1 && approvalTrace(v.report).singleCredentialQuorums.length > 0
   const links = [opener('evidence', 'The evidence in full'), opener('change', 'What would change this'), h('a', { href: findingHref('cant-see', routeOf(chain, top, path)) }, 'What the check can’t see')]
   const main = h(
     'div',
     { class: 'answer' },
     h('p', { class: 'kick' }, h('span', null, `${kind} · ${chain.name}`), source('Chain'), h('span', { class: 'mono at-block' }, `Block ${r.block.toLocaleString('en-US')}`)),
     h('div', { class: `title sig-${sig}` }, signalEl(sig, 52, title), h('h2', { id: 'verdict' }, title)),
-    h('p', { class: 'sentence', id: 'sentence' }, v.kind === 'safe' ? explain.verdictLine(v.report) : explain.accountLine(v.report)),
+    h('p', { class: 'sentence', id: 'sentence' }, v.kind === 'safe' ? (nestedLine(v.report) ?? explain.verdictLine(v.report)) : explain.accountLine(v.report)),
+    repeated && h('p', { class: 'sentence' }, 'One signing key could meet the owner threshold through multiple positions. See the approval paths below.'),
     h(
       'div',
       { class: 'addr' },
@@ -383,7 +482,7 @@ function addressLink(chain: Chain, a: Address): HTMLElement {
 
 function named(a: Address): string {
   const n = nameOf(a)
-  return n ? `${a} (${n})` : a
+  return n ? `${a} (address label only · ${n})` : a
 }
 
 function ownersTable(r: SafeReport, chain: Chain): HTMLElement {
@@ -422,11 +521,76 @@ function safeEvidence(r: SafeReport, chain: Chain): Node[] {
     out.push(h('p', { class: 'hint' }, 'Check whether the new signer set can meet the threshold without ECDSA.'))
   }
   const extras = h('ul', { class: 'plain' })
-  extras.append(h('li', null, r.modules.length ? `Modules: ${r.modules.map(named).join(', ')}${r.modulesComplete ? '' : ', and more'}.` : 'No module is enabled.'))
-  extras.append(h('li', null, r.guard ? `Guard: ${named(r.guard)}. A guard can refuse transactions; the check doesn’t read what it allows.` : 'No guard is set.'))
-  if (r.moduleGuard) extras.append(h('li', null, `Module guard: ${named(r.moduleGuard)}.`))
-  extras.append(h('li', null, r.fallbackHandler ? `Fallback handler: ${named(r.fallbackHandler)}.` : 'No fallback handler is set.'))
-  out.push(h('h4', null, 'Modules, guard and fallback handler'), extras)
+  const inventory = authorizationInventory(r)
+  const { proxy, singleton, fallbackHandler } = inventory.runtimes
+  const codeList = h('ul', { class: 'plain' })
+  const runtimeText = {
+    matched: 'Runtime matched',
+    mismatch: 'Runtime mismatch',
+    'no-code': 'No code at this address',
+    unread: 'Code could not be read',
+    unlisted: 'No matching deployment in the registry',
+  }
+  function showCode(label: string, entry: typeof proxy | typeof singleton) {
+    if (!entry) {
+      codeList.append(h('li', null, `${label} · No address set.`))
+      return
+    }
+    const identity = 'name' in entry ? entry.name : undefined
+    codeList.append(h('li', null, [label, identity, entry.version, runtimeText[entry.status]].filter(Boolean).join(' · '),
+      ' ', addressLink(chain, entry.address)))
+  }
+  showCode('Proxy', proxy)
+  showCode('Singleton', singleton)
+  showCode('Fallback handler', fallbackHandler)
+  out.push(h('h4', null, 'Contract code'), codeList)
+  const threshold = inventory.ownerThreshold
+  if (threshold) {
+    out.push(h('h4', null, 'Owner threshold'))
+    out.push(h('p', null, `Could classical owners alone reach it? ${threshold.classicalAlone}. Could hash-based owners alone reach it? ${threshold.hashBasedAlone}.`))
+    out.push(h('p', { class: 'hint' }, 'This counts owner positions. Different addresses can share a signing key. A payment may need extra approvals or use another route.'))
+  }
+  const { routes, shared, truncated } = inventory.approvals
+  const pathText = (path: Address[]) => path.map(short).join(' → ')
+  const paths = routes.filter(route => route.reason !== 'ecdsa')
+  if (paths.length || shared.length || truncated) {
+    out.push(h('h4', null, 'Approval paths'))
+    for (const item of shared) {
+      const label = { credential: 'Shared signing key', delegate: 'Shared delegate', manager: 'Shared manager key', verifier: 'Shared verifier' }[item.kind]
+      out.push(h('p', null, label, ' · ', item.paths.map(pathText).join(' and ')))
+    }
+    out.push(h('p', { class: 'hint' }, 'Shared code alone gives no extra vote. Separate keys do not establish that different people control them.'))
+    const details = h('ul', { class: 'plain' })
+    for (const route of paths) {
+      const call = route.selector === '0x20c13b0b' ? 'isValidSignature(bytes,bytes)' : route.selector ? 'isValidSignature(bytes32,bytes)' : null
+      details.append(h('li', null, [pathText(route.path), call, explain.approvalReason(route.reason)].filter(Boolean).join(' · ')))
+      for (const row of route.flat?.rows ?? []) {
+        if (row.status === 'empty') continue
+        const rights = row.status === 'active' ? [
+          row.rights & 1 && 'manage', row.rights & 2 && 'rotate', row.rights & 4 && 'issue',
+          row.rights & 8 && 'transactions', row.rights & 16 && 'messages', row.rights & 32 && 'recover',
+          !row.inScope && 'outside this Safe’s scope',
+        ].filter(Boolean).join(', ') : ''
+        details.append(h('li', null, [`Row ${row.row}`, row.status, rights].filter(Boolean).join(' · ')))
+      }
+    }
+    if (truncated) details.append(h('li', null, 'The path limit was reached. Some dependencies may be missing.'))
+    out.push(details)
+  }
+  const listed = r.modules.map(named).join(', ')
+  extras.append(h('li', null, listed ? `Modules: ${listed}.` : r.modulesComplete ? 'No module is enabled.' : 'Module list unavailable.'))
+  function describeGuard(label: string, slot: typeof inventory.moduleGuard) {
+    const status = {
+      unsupported: 'This Safe version does not use this slot.',
+      unknown: 'Version support is unknown.',
+      assigned: 'The rules have not been evaluated.',
+      empty: 'None assigned.',
+    }[slot.status]
+    extras.append(h('li', null, [label, slot.address && named(slot.address), status].filter(Boolean).join(' · ')))
+  }
+  describeGuard('Transaction guard', inventory.transactionGuard)
+  describeGuard('Module guard', inventory.moduleGuard)
+  out.push(h('h4', null, 'Modules and guards'), extras)
   const limits = h('ul', { class: 'plain' })
   for (const l of allLimits(r)) limits.append(h('li', null, explain.limitText(l)))
   limits.append(
@@ -488,6 +652,24 @@ function signsFor(r: AccountReport, chain: Chain, nested: boolean): HTMLElement 
   return h('section', { class: 'signs-for', 'aria-labelledby': 'signs-for-title' }, head, ...body)
 }
 
+function actionPanel(report: SafeReport) {
+  return h('div', { class: 'actions' },
+    h('p', { class: 'hint' }, 'Approval paths at this block. A classical key uses elliptic curves. PQ means post-quantum. No transaction was simulated.'),
+    ...assessActions(report).map(result => {
+      const gaps = result.routes.some(r => r.state === 'unknown' || r.approval === 'unknown')
+      const continuity = { yes: 'Yes', no: 'No', unknown: 'Unknown' }[result.withoutClassical]
+      return h('details', { 'data-action': result.action, 'data-state': result.state, 'data-approval': result.approval },
+        h('summary', null, h('strong', null, actionName[result.action]), h('span', null, actionLabel(result)),
+          gaps && result.approval !== 'unknown' && h('small', null, 'Other routes unresolved')),
+        result.state !== 'unavailable' && h('p', null, 'Can approval proceed without new classical signatures? ', h('strong', null, continuity)),
+        ...result.routes.map(route => h('p', { class: 'hint' },
+          h('strong', null, methodName[route.method] + ' · ' + actionLabel(route)), ' — ', actionReason[route.reason],
+          route.guard && h('span', { class: 'mono', title: route.guard }, ' Guard ' + short(route.guard)))),
+        report.owners.some(o => o.facts.kind === 'safe') && result.state !== 'unavailable' &&
+          h('p', { class: 'hint' }, 'Stored approvals in nested Safes are unknown.'))
+    }))
+}
+
 /** The result for the address looked up, or for the signer `path` leads to below it. */
 export function renderResult(top: AddressReport, path: Address[], chain: Chain): Node[] {
   const steps = walk(top, path)
@@ -496,13 +678,49 @@ export function renderResult(top: AddressReport, path: Address[], chain: Chain):
   const out: Node[] = []
   if (steps.length > 1) out.push(pathNav(steps, chain))
   out.push(plate(v, chain, top.report.address, path))
-  out.push(picture(v, chain, top.report.address, path))
-  if (v.kind === 'safe') out.push(rotation(v.report))
-  else {
+  const paths = v.kind === 'safe' ? pathsFor(v.report) : null
+  if (v.kind === 'safe' && paths) out.push(pathsSection(v.report, paths, chain))
+  const extra: Node[] = [picture(v, chain, top.report.address, path)]
+  if (v.kind === 'safe') {
+    extra.push(rotation(v.report))
+  } else {
     const sf = signsFor(v.report, chain, path.length > 0)
-    if (sf) out.push(sf)
+    if (sf) extra.push(sf)
   }
-  out.push(
+  const folds = h(
+    'div',
+    { class: 'result-folds' },
+    v.kind === 'safe' &&
+      h(
+        'details',
+        { class: 'evidence disclosure', id: 'actions' },
+        h(
+          'summary',
+          { class: 'disclosure__summary' },
+          h(
+            'span',
+            { class: 'evidence__summary' },
+            h('span', { class: 'evidence__title' }, 'What can be approved?'),
+            h('span', { class: 'evidence__hint' }, 'Payments, settings, messages: for experts'),
+          ),
+        ),
+        h('div', { class: 'disclosure__body' }, actionPanel(v.report)),
+      ),
+    h(
+      'details',
+      { class: 'evidence disclosure', id: 'signing' },
+      h(
+        'summary',
+        { class: 'disclosure__summary' },
+        h(
+          'span',
+          { class: 'evidence__summary' },
+          h('span', { class: 'evidence__title' }, v.kind === 'safe' ? 'Signing diagram & key rotation' : 'Signing diagram'),
+          h('span', { class: 'evidence__hint' }, v.kind === 'safe' ? 'Above and below the line, key history' : 'Public vs private key view'),
+        ),
+      ),
+      h('div', { class: 'disclosure__body stack' }, ...extra),
+    ),
     h(
       'details',
       { class: 'evidence disclosure', id: 'evidence' },
@@ -519,12 +737,9 @@ export function renderResult(top: AddressReport, path: Address[], chain: Chain):
       h('div', { class: 'disclosure__body evidence__body' }, ...(v.kind === 'safe' ? safeEvidence(v.report, chain) : accountEvidence(v.report))),
     ),
   )
+  out.push(folds)
   out.push(
-    h(
-      'div',
-      { class: 'note note--protected talk' },
-      h('p', null, `Want to talk this result through, or plan ahead for your ${v.kind === 'safe' ? 'Safe' : 'wallet'}? `, h('a', { href: CONTACT }, 'Get in contact'), '.'),
-    ),
+    h('p', { class: 't-small t-muted talk' }, 'Questions about this result? ', h('a', { href: CONTACT }, 'Get in contact'), '. The ', h('a', { href: '../wallet/' }, 'Winterlock wallet'), ' makes hash-based keys for Safes.'),
   )
   return out
 }
