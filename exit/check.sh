@@ -9,9 +9,12 @@
 # With EXIT_CHECK_SAMPLES=FOLDER, the swap-owner and the register transaction of the run are
 # copied to FOLDER (check/samples holds those of one run).
 #
+# Before the chain starts, check/terminal.py runs the released tool on terminals of its own: how it
+# reads the words there, and how it asks before it signs.
+#
 # Needs what the app's tests need: app/node_modules (npm ci), the WebAssembly (npm run wasm), the
 # contracts' build (forge build --skip script, in contracts/), Safe's releases (contracts/setup.sh),
-# and anvil and cast (Foundry) on the PATH or in ~/.foundry/bin.
+# and anvil and cast (Foundry) on the PATH or in ~/.foundry/bin. And python3, for the terminals.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.foundry/bin:$PATH"
@@ -31,6 +34,9 @@ cp target/release/winterlock-exit "$tmp/winterlock-exit-local"
 cargo build --locked --quiet --release -p winterlock-exit
 bin="$tmp/winterlock-exit-local"
 released="$PWD/target/release/winterlock-exit"
+
+echo "== the tool on a terminal: the words, and the question before it signs"
+python3 exit/check/terminal.py "$released"
 
 echo "== a local chain"
 anvil --host 127.0.0.1 --port 0 --chain-id 31337 > "$tmp/anvil.log" 2>&1 &
@@ -86,10 +92,11 @@ tool() {
 }
 
 # passes WALLET ARGUMENTS: the tool signs, tests the transaction on the chain and says it would
-# pass. The transaction is in tx.json afterwards.
+# pass. The transaction is in tx.json afterwards, and the plan that the tool showed before it
+# signed in err.txt. No terminal is here to ask on, so every run that may sign has --yes.
 passes() {
   rm -f "$tmp/tx.json"
-  tool "$@" --rpc "$url" --records "$tmp/records" --out "$tmp/tx.json" > "$tmp/out.txt" 2> "$tmp/err.txt" ||
+  tool "$@" --rpc "$url" --records "$tmp/records" --out "$tmp/tx.json" --yes > "$tmp/out.txt" 2> "$tmp/err.txt" ||
     fail "the tool refused: $* ($(cat "$tmp/err.txt"))"
   grep -q "It would pass on the latest block" "$tmp/out.txt" || fail "the tool did not say that it would pass: $*"
 }
@@ -100,11 +107,16 @@ refuses() {
   local text="$1" code=0 before
   shift
   before="$(records)"
-  tool "$@" --rpc "$url" --records "$tmp/records" > "$tmp/out.txt" 2> "$tmp/err.txt" || code=$?
+  tool "$@" --rpc "$url" --records "$tmp/records" --yes > "$tmp/out.txt" 2> "$tmp/err.txt" || code=$?
   [ "$code" = 1 ] || fail "exit code $code, not a refusal: $*"
   [ ! -s "$tmp/out.txt" ] || fail "a refusal printed on standard output: $*"
   grep -qF -- "$text" "$tmp/err.txt" || fail "the refusal does not say \"$text\": $(cat "$tmp/err.txt")"
   [ "$(records)" = "$before" ] || fail "a refusal wrote a record: $*"
+}
+
+# planned TEXT: the plan that the tool showed before it signed says TEXT.
+planned() {
+  grep -qF -- "$1" "$tmp/err.txt" || fail "the plan does not say \"$1\": $(cat "$tmp/err.txt")"
 }
 
 # sample NAME: keeps the transaction just sent as a sample, if a folder for samples was named.
@@ -157,10 +169,14 @@ same "$(tool w6 addresses | sed -n 's/^Member: *//p')" "$m6" "member of w6's wor
 
 echo "== (a) one owner: add an owner, then remove the member"
 passes w1 add-owner --owner "$A1" --safe "$s1"
+planned "Nothing is signed yet."
+planned "1 of 2 owners must approve a transaction. The transaction itself sets this number. Before it: 1 of 1, as the endpoint says."
+# The user states how many owners must approve now. A number that the chain does not give is refused.
+refuses "--threshold says that 2 of the Safe's owners must approve a transaction now, and the endpoint says 1." w1 add-owner --owner "$A1" --safe "$s1" --threshold 2
 send "$tmp/tx.json" "$A0"
 same "$(owners "$s1")" "[$A1, $m1]" "owners after add-owner"
 same "$(threshold "$s1")" 1 "threshold"
-passes w1 remove-owner --owner "$m1" --safe "$s1"
+passes w1 remove-owner --owner "$m1" --safe "$s1" --threshold 1
 send "$tmp/tx.json" "$A0"
 same "$(owners "$s1")" "[$A1]" "owners after remove-owner"
 same "$(threshold "$s1")" 1 "threshold"
@@ -181,10 +197,11 @@ same "$(balance "$s3")" 750000000000000000 "balance of the Safe"
 # More than the Safe holds: the tool says that it would fail, ends with exit code 3, and writes
 # no file for --out.
 code=0
-tool w3 pay --to "$R1" --value 5000000000000000000 --safe "$s3" --rpc "$url" --records "$tmp/records" --out "$tmp/failed.json" > "$tmp/out.txt" || code=$?
+tool w3 pay --to "$R1" --value 5000000000000000000 --safe "$s3" --rpc "$url" --records "$tmp/records" --out "$tmp/failed.json" --yes > "$tmp/out.txt" 2> "$tmp/err.txt" || code=$?
 [ "$code" = 3 ] && grep -q "It would FAIL on the latest block" "$tmp/out.txt" || fail "a payment of more than the Safe holds was not said to fail"
+grep -q '^{"chainId": 31337, "to": "' "$tmp/out.txt" || fail "a signed transaction that failed its test was not printed"
 [ ! -e "$tmp/failed.json" ] || fail "a transaction that failed its test was written to the file of --out"
-echo "   a payment of more than the Safe holds: said to fail, and not written to a file"
+echo "   a payment of more than the Safe holds: printed, said to fail, and not written to a file"
 
 echo "== (d) two approvals: the member and an ordinary owner, who sends or signs"
 passes w3 add-owner --owner "$A1" --safe "$s3"
@@ -205,10 +222,18 @@ fi
 same "$(balance "$R2")" 0 "balance of the receiver, after another account sent it"
 send "$tmp/tx.json" "$A1"
 same "$(balance "$R2")" 100000000000000000 "balance of the receiver, sent by the co-owner"
-# The co-owner signs the SafeTx hash instead (eth_sign on the chain's account: v is 27 or 28 plus 4).
-tool w3 pay --to "$R2" --value 1 --safe "$s3" --export --rpc "$url" --records "$tmp/records" > /dev/null 2> "$tmp/err.txt"
-hash="$(sed -n 's/^SafeTx hash: *//p' "$tmp/err.txt")"
+# The co-owner signs instead. First as a signed message (eth_sign on the chain's account, which
+# puts the message prefix before the SafeTx hash): the Safe takes that with 4 added to its last
+# byte, and as it came the test says that the transaction would fail.
+safe_tx_hash() {
+  tool w3 pay --to "$R2" --value "$1" --safe "$s3" --export --yes --rpc "$url" --records "$tmp/records" > /dev/null 2> "$tmp/err.txt"
+  sed -n 's/^SafeTx hash: *//p' "$tmp/err.txt" | tail -n 1
+}
+hash="$(safe_tx_hash 1)"
 signed="$(rpc eth_sign "[\"$A1\",\"$hash\"]" | sed -n 's/.*"result":"\(0x[0-9a-f]*\)".*/\1/p')"
+code=0
+tool w3 pay --to "$R2" --value 1 --safe "$s3" --with-signature "$A1:$signed" --rpc "$url" --records "$tmp/records" --yes > "$tmp/out.txt" 2> "$tmp/err.txt" || code=$?
+[ "$code" = 3 ] || fail "a signed message with its last byte as it came: exit code $code, not a transaction that would fail"
 case "$signed" in
   *1b) signed="${signed%1b}1f" ;;
   *1c) signed="${signed%1c}20" ;;
@@ -216,19 +241,35 @@ case "$signed" in
 esac
 passes w3 pay --to "$R2" --value 1 --safe "$s3" --with-signature "$A1:$signed"
 send "$tmp/tx.json" "$A0"
-same "$(balance "$R2")" 100000000000000001 "balance of the receiver, signed by the co-owner"
+same "$(balance "$R2")" 100000000000000001 "balance of the receiver, signed by the co-owner as a message"
+# Then a signature of the SafeTx hash itself, with no prefix (the key of anvil's second account,
+# which is public): its last byte is 27 or 28, and the tool takes it as it is.
+KEY1=0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d
+same "$(cast wallet address --private-key "$KEY1")" "$A1" "the account of the co-owner's key"
+hash="$(safe_tx_hash 2)"
+signed="$(cast wallet sign --no-hash --private-key "$KEY1" "$hash")"
+case "$signed" in
+  *1b | *1c) ;;
+  *) fail "cast gave no signature that ends in 27 or 28: $signed" ;;
+esac
+passes w3 pay --to "$R2" --value 2 --safe "$s3" --with-signature "$A1:$signed"
+send "$tmp/tx.json" "$A0"
+same "$(balance "$R2")" 100000000000000003 "balance of the receiver, signed by the co-owner over the hash itself"
 
 echo "== (i) offline: read, then an action from the state file, with no curl on the PATH"
 "$bin" read --rpc "$url" --safe "$s3" --out "$tmp/state.json" > /dev/null
-env -i PATH=/nonexistent "$bin" pay --to "$R3" --value 7 --state "$tmp/state.json" --sender "$A1" \
-  --records "$tmp/records" --out "$tmp/tx.json" < "$tmp/w3.words" > "$tmp/out.txt"
+env -i PATH=/nonexistent "$bin" pay --to "$R3" --value 7 --state "$tmp/state.json" --safe "$s3" --sender "$A1" \
+  --records "$tmp/records" --out "$tmp/tx.json" --yes < "$tmp/w3.words" > "$tmp/out.txt" 2> "$tmp/err.txt"
 grep -q "Not tested: no --rpc was given" "$tmp/out.txt" || fail "the offline run did not say that nothing was tested"
+grep -q "Nobody. The tool signed from the state file and sent nothing to any network." "$tmp/out.txt" || fail "the offline run did not say that nobody saw the transaction"
+planned "2 of 2 owners must approve a transaction, if that is so before it"
 send "$tmp/tx.json" "$A1"
 same "$(balance "$R3")" 7 "balance of the receiver"
 
 echo "== (f) words without a payment key in the member: register, then a payment"
 refuses "Run the register command first" w6 pay --to "$R4" --value 1 --safe "$s6" --own-safe "$s6"
 passes w6 register --own-safe "$s6"
+planned "The recovery words' row 0. It is empty, as the endpoint says."
 same "$(field "$tmp/tx.json" to)" "$m6" "the registration goes to the member"
 send "$tmp/tx.json" "$A0"
 sample register
@@ -240,6 +281,18 @@ fund "$s6"
 passes w6 pay --to "$R4" --value 50000000000000000 --safe "$s6"
 send "$tmp/tx.json" "$A0"
 same "$(balance "$R4")" 50000000000000000 "balance of the receiver"
+# register --replace: the words' row holds a key that does not pay from the wallet's own Safe. The
+# tool can write only the words' own key, so here the row's key is that one, for the Safe that
+# was the own one, and another Safe is named as the own one now. (A key of other words in the
+# row: the unit tests.) The row was written before, which the member's digest takes in.
+refuses "Run register with --replace" w6 register --own-safe "$s1"
+passes w6 register --own-safe "$s1" --replace
+planned "The recovery words' row 0. It holds the key $key, as the endpoint says. This takes that key's place."
+send "$tmp/tx.json" "$A0"
+row "$m6" "$WORDS" | grep -qi "${key#0x}, $s1, 0, 0, 8)" || fail "the words' row does not hold the key for the Safe that was named: $(row "$m6" "$WORDS")"
+echo "   after register --replace the words' row holds the key for $s1"
+# The key that was replaced approves nothing for its Safe any more.
+refuses "Run the register command" w6 pay --to "$R4" --value 1 --safe "$s6" --own-safe "$s6"
 
 echo "== (g) a shared Safe: register the words' key for it, then a transaction there"
 passes w4 add-owner --owner "$m5" --safe "$s4"
@@ -251,6 +304,15 @@ send "$tmp/tx.json" "$A0"
 key="$(words_key w5)"
 row "$m5" "$WORDS_1" | grep -qi "${key#0x}, $s4, 0, 0, 8)" || fail "the next row does not hold the words' key for the shared Safe: $(row "$m5" "$WORDS_1")"
 echo "   the row after the words' row holds the key $key for $s4"
+# A state file does not pick the Safe. Without --safe the tool signs for the wallet's own Safe
+# only: a file about the shared Safe is refused until that Safe is named.
+"$bin" read --rpc "$url" --safe "$s4" --out "$tmp/shared.json" > /dev/null
+code=0
+tool w5 pay --to "$R5" --value 1 --state "$tmp/shared.json" --own-safe "$s5" --records "$tmp/records" --yes > "$tmp/out.txt" 2> "$tmp/err.txt" || code=$?
+[ "$code" = 1 ] && [ ! -s "$tmp/out.txt" ] && grep -q "Without --safe this tool signs only for the wallet's own Safe" "$tmp/err.txt" ||
+  fail "the tool signed for the Safe of a state file that was not named: $(cat "$tmp/err.txt")"
+tool w5 pay --to "$R5" --value 1 --state "$tmp/shared.json" --safe "$s4" --own-safe "$s5" --records "$tmp/records" --out "$tmp/unsent.json" --yes > "$tmp/out.txt" 2> "$tmp/err.txt"
+same "$(field "$tmp/unsent.json" to)" "$s4" "the Safe of the state file, signed for once it is named"
 fund "$s4"
 passes w5 pay --to "$R5" --value 30000000000000000 --safe "$s4"
 send "$tmp/tx.json" "$A0"
@@ -260,7 +322,7 @@ echo "== (e) two members: one exports its part, the other puts the transaction t
 passes w4 pay --to "$s4" --value 0 --data "$CHANGE_THRESHOLD_2" --safe "$s4"
 send "$tmp/tx.json" "$A0"
 same "$(threshold "$s4")" 2 "threshold"
-part="$(tool w5 pay --to "$R5" --value 20000000000000000 --safe "$s4" --export --rpc "$url" --records "$tmp/records" 2> /dev/null)"
+part="$(tool w5 pay --to "$R5" --value 20000000000000000 --safe "$s4" --export --yes --rpc "$url" --records "$tmp/records" 2> /dev/null)"
 case "${part,,}" in
   "${m5,,}":0x*) ;;
   *) fail "--export did not print the member's part" ;;
@@ -270,10 +332,26 @@ passes w4 pay --to "$R5" --value 20000000000000000 --safe "$s4" --with "$part"
 send "$tmp/tx.json" "$A0"
 same "$(balance "$R5")" 50000000000000000 "balance of the receiver"
 
+echo "== (k) a removal that lowers the threshold: both members approve, and one is left"
+part="$(tool w5 remove-owner --owner "$m5" --safe "$s4" --export --yes --rpc "$url" --records "$tmp/records" 2> /dev/null)"
+refuses "--threshold says that 1 of the Safe's owners must approve a transaction now, and the endpoint says 2." w4 remove-owner --owner "$m5" --safe "$s4" --with "$part" --threshold 1
+passes w4 remove-owner --owner "$m5" --safe "$s4" --with "$part" --threshold 2
+planned "1 of 1 owners must approve a transaction. The transaction itself sets this number. Before it: 2 of 2, as the endpoint says."
+planned "The threshold goes down from 2 to 1"
+send "$tmp/tx.json" "$A0"
+same "$(owners "$s4")" "[$m4]" "owners after remove-owner"
+same "$(threshold "$s4")" 1 "threshold"
+
 echo "== (h) wrong words are refused before anything is signed"
 refuses "have no key in the member" w2 pay --to "$R1" --value 1 --safe "$s3"
 cut -d' ' -f1-11 "$tmp/w3.words" > "$tmp/short.words"
-refuses "This line has 11" short pay --to "$R1" --value 1 --safe "$s3"
+refuses "Recovery words are 12 or 24 words. 11 came" short pay --to "$R1" --value 1 --safe "$s3"
+# One word more than a phrase: refused, and the first 12 are not taken alone.
+sed 's/$/ zoo/' "$tmp/w3.words" > "$tmp/long.words"
+refuses "Recovery words are 12 or 24 words. 13 came" long pay --to "$R1" --value 1 --safe "$s3"
+# Words on several lines are the same words.
+{ cut -d' ' -f1-5 "$tmp/w3.words"; echo; cut -d' ' -f6- "$tmp/w3.words"; } > "$tmp/lines.words"
+same "$(tool lines addresses | sed -n 's/^Member: *//p')" "$m3" "member of w3's words on three lines"
 sed 's/[a-z]*$/winterlock/' "$tmp/w3.words" > "$tmp/wrong.words"
 refuses "Word 12 is not a word" wrong pay --to "$R1" --value 1 --safe "$s3"
 
@@ -281,8 +359,10 @@ echo "== (j) after a change of recovery words: the new words sign, with the Safe
 derived="$(tool w7 addresses | sed -n 's/^Member: *//p')"
 [ "${derived,,}" != "${m7,,}" ] || fail "the new words give the member's address"
 echo "   the new words alone give another member: $derived"
-# Without a name, the tool looks where the words point, finds nothing, and says what to give.
-refuses "give it with --member, or give the Safe with --safe" w7 pay --to "$R6" --value 1
+# Without a name the tool cannot know the Safe on a local chain, and says so. With the own Safe
+# named it looks for the member where the words point, finds none, and says what to give.
+refuses "On a local test chain the wallet's own Safe has another address" w7 pay --to "$R6" --value 1
+refuses "give it with --member, or give the Safe with --safe" w7 pay --to "$R6" --value 1 --own-safe "$s7"
 fund "$s7"
 passes w7 pay --to "$R6" --value 11 --safe "$s7"
 send "$tmp/tx.json" "$A0"
@@ -293,9 +373,17 @@ same "$(balance "$R6")" 33 "balance of the receiver"
 refuses "have no key in the member" w7old pay --to "$R6" --value 1 --safe "$s7"
 refuses "do not manage the member" w7old register --safe "$s7" --member "$m7"
 
+echo "== (l) swap-owner where the member is not the first of the Safe's owners"
+same "$(owners "$s3")" "[$A1, $m3]" "owners before swap-owner"
+passes w3 swap-owner --new-owner "$A2" --safe "$s3" --sender "$A1" --threshold 2
+planned "2 of 2 owners must approve a transaction, if that is so before it"
+send "$tmp/tx.json" "$A1"
+same "$(owners "$s3")" "[$A1, $A2]" "owners after swap-owner"
+same "$(threshold "$s3")" 2 "threshold"
+
 echo "== the words are in nothing that the tool wrote or printed"
 for w in w1 w2 w3 w4 w5 w6 w7 w7old; do
-  if grep -rqF -- "$(cut -d' ' -f1-3 "$tmp/$w.words")" "$tmp/records" "$tmp/state.json" "$tmp/tx.json" "$tmp/out.txt" "$tmp/err.txt"; then
+  if grep -rqF -- "$(cut -d' ' -f1-3 "$tmp/$w.words")" "$tmp/records" "$tmp/state.json" "$tmp/shared.json" "$tmp/unsent.json" "$tmp/tx.json" "$tmp/sent" "$tmp/out.txt" "$tmp/err.txt"; then
     fail "words of $w are in a file of the tool"
   fi
 done
