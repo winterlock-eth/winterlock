@@ -389,13 +389,16 @@ export function WalletSend(props: Props) {
     const ownSigned = sponsored && !relayed
     // what a resend submits again, as the release's hold said it
     const resent = cancelling ? 'cancellation' : pending.intent.kind === 'call' ? 'transaction' : 'payment'
+    // signed for the own account and its nonce still open: it waits for the person, and the head says so
+    const waitsForOwn = ownSigned && open && !cancelling
     return (
       <Screen title="Pending transfer" back={props.back} testid="send-pending">
-        <Panel title={cancelling ? 'Cancellation signed' : 'Already signed'} testid="pending-panel" >
+        <Panel title={cancelling ? 'Cancellation signed' : waitsForOwn ? OWN_TEXTS.waitsTitle : 'Already signed'} testid="pending-panel" >
           {pending.included
             ? <p data-testid="pending-included" data-kind={pending.intent.kind} data-status={pending.included.status}>{includedText(shown.intent.kind, pending.included)}</p>
             : <p data-testid="pending-kind" data-kind={pending.intent.kind}>{cancelling
               ? 'You signed a cancellation of this transaction. Either can still execute at this nonce, not both. Check the receipt before paying again.'
+              : waitsForOwn ? OWN_TEXTS.waits(resent)
               : `This ${pending.intent.kind === 'call' ? 'transaction' : 'payment'} may still execute. Check its receipt before sending again.`}</p>}
           {pending.other && <p class="t-small" data-testid="pending-other" data-nonce={String(pending.other.nonce)}>{otherText(pending.other)}</p>}
           <PendingSummary chain={chain} safe={wallet.safe} intent={shown.intent} to={shown.to} value={shown.value} />

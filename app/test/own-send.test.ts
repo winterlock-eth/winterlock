@@ -266,6 +266,10 @@ describe('the pending screen in a build with a relayer', () => {
 
   it('has no resend for a payment signed for the own account: the fold is open in its place', () => {
     const { drawn, tree } = draw(ownSigned)
+    // the head says that it waits for the person, not that it may still execute by itself
+    expect(text(one(tree, 'pending-panel'))).toContain('Signed, not sent yet')
+    expect(text(one(tree, 'pending-panel'))).not.toContain('Already signed')
+    expect(text(one(tree, 'pending-kind'))).toBe('This payment waits for you to send it. It executes once an account of your own has sent it: see “Send it yourself” below.')
     expect(part(drawn, 'retry-payment')).toBeUndefined()
     expect(one(tree, 'pending-resend-note')).toBeUndefined()
     expect(text(one(tree, 'relayer-cost'))).toBe(OWN_FEE)
@@ -282,6 +286,7 @@ describe('the pending screen in a build with a relayer', () => {
 
   it('keeps the resend for a payment signed for the relayer, and adds the fold, closed', () => {
     const { drawn, tree } = draw(relayed)
+    expect(text(one(tree, 'pending-kind'))).toBe('This payment may still execute. Check its receipt before sending again.')
     expect(part(drawn, 'retry-payment')).toBeDefined()
     expect(text(one(tree, 'pending-resend-note'))).toContain('asks the relayer to send')
     expect(text(one(tree, 'relayer-cost'))).toContain('Maximum fee 0.000363 ETH')

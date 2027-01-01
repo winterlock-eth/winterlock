@@ -55,6 +55,9 @@ export function relayerConfigured(): boolean {
 /** Words for sending from the own account. */
 export const OWN_TEXTS = {
   title: 'Send it yourself',
+  /** the pending screen's head for a payment signed for the own account that is not on the chain */
+  waitsTitle: 'Signed, not sent yet',
+  waits: (what: string) => `This ${what} waits for you to send it. It executes once an account of your own has sent it: see “Send it yourself” below.`,
   /** a payment signed for the own account */
   signedOwn: (what: string) => `You signed this ${what} for your own account to send. No relayer sends it, and your wallet pays no fee for it. The account that sends it pays the network fee.`,
   /** a payment signed for a relayer */
