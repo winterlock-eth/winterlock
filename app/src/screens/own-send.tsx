@@ -3,7 +3,8 @@
 // what it means, then "Prepare it for my account", which checks the saved transaction as a resend
 // does (lib/flat-owner.ts, ownSendCall) and only then shows its bytes: the Safe's address and the
 // data to copy, all of it as text for a tool, and the sending page's link where the build names one.
-// Nothing here signs or sends.
+// Nothing here signs or sends. Under it, and by itself once the nonce is used (OwnSentHash), a
+// field for the hash of the transaction the person's account sent, where the wallet doesn't find it.
 
 import { useState } from 'preact/hooks'
 import { type Hex, zeroAddress } from 'viem'
@@ -22,6 +23,41 @@ export interface OwnSendOf {
   receiver?: string
 }
 
+/** The field for the hash of the transaction that the person's account sent. The person names it:
+ * it is read from the chain and kept with the payment where the Safe's event in it names this
+ * payment, and the screen's check goes on (`onFound`). `act`: the action of the fold it stands in;
+ * by itself it has its own, and shows its steps and its error. `used`: the nonce, once it is used:
+ * then whoever sent the transaction, its hash is asked for. */
+export function OwnSentHash(props: { env: Env; hash: Hex; disabled: boolean; onFound: () => void; act?: ReturnType<typeof useAction>; used?: bigint }) {
+  const own = useAction()
+  const act = props.act ?? own
+  const [sent, setSent] = useState('')
+  const off = act.busy || props.disabled
+  function useHash() {
+    if (off || !sent.trim()) return
+    void act.run(async (step) => {
+      step(OWN_TEXTS.checkingHash)
+      await noteOwnTransaction(props.env, await connectFlat(), props.hash, sent.trim() as Hex)
+      setSent('')
+      props.onFound()
+    })
+  }
+  return (
+    <div class="stack stack--sm" data-testid="own-send-sent">
+      <p class="t-small t-muted">{props.used === undefined ? OWN_TEXTS.sentAlready : OWN_TEXTS.sentUsed(props.used)}</p>
+      <input class="input input--mono" type="text" spellcheck={false} autocomplete="off" autocapitalize="none" aria-label={OWN_TEXTS.hash} placeholder="0x…" value={sent}
+        data-testid="own-send-hash" disabled={off} onInput={e => setSent((e.target as HTMLInputElement).value)} />
+      <div class="actions">
+        <button type="button" class="btn btn--quiet" data-testid="own-send-use-hash" disabled={off || !sent.trim()} onClick={useHash}>
+          {OWN_TEXTS.useHash}
+        </button>
+      </div>
+      {!props.act && <Progress step={act.step} started={act.started} />}
+      {!props.act && <ErrorLine error={act.error} />}
+    </div>
+  )
+}
+
 /** `what`: "payment", "transaction" or "cancellation", as the pending screen names it. `open`: the
  * fold starts open, where the transaction was signed for the own account. `onCancel`: the way to a
  * cancellation for the own account, where the screen offers one. */
@@ -29,7 +65,6 @@ export function OwnSend(props: { env: Env; pending: OwnSendOf; what: string; ope
   const { env, pending, what } = props
   const act = useAction()
   const [call, setCall] = useState<OwnCall>()
-  const [sent, setSent] = useState('')
   const relayed = pending.total > 0n && !!pending.receiver && pending.receiver !== zeroAddress
   // the bytes of another transaction are never shown for this one
   const shown = call?.hash === pending.hash ? call : undefined
@@ -39,17 +74,6 @@ export function OwnSend(props: { env: Env; pending: OwnSendOf; what: string; ope
     void act.run(async (step) => {
       step(OWN_TEXTS.preparing)
       setCall(await ownSendCall(env, await connectFlat(), pending.hash, step))
-    })
-  }
-  /** The person names the transaction their account sent: read from the chain, kept with the
-   * payment where the Safe's event in it names this payment, and the screen's check goes on. */
-  function useHash() {
-    if (act.busy || props.disabled || !sent.trim()) return
-    void act.run(async (step) => {
-      step(OWN_TEXTS.checkingHash)
-      await noteOwnTransaction(env, await connectFlat(), pending.hash, sent.trim() as Hex)
-      setSent('')
-      props.onFound?.()
     })
   }
   return (
@@ -94,18 +118,7 @@ export function OwnSend(props: { env: Env; pending: OwnSendOf; what: string; ope
             <p class="t-small t-muted">{OWN_TEXTS.after(pending.nonce)}</p>
           </div>
         )}
-        {props.onFound && (
-          <div class="stack stack--sm" data-testid="own-send-sent">
-            <p class="t-small t-muted">{OWN_TEXTS.sentAlready}</p>
-            <input class="input input--mono" type="text" spellcheck={false} autocomplete="off" autocapitalize="none" aria-label={OWN_TEXTS.hash} placeholder="0x…" value={sent}
-              data-testid="own-send-hash" disabled={act.busy || props.disabled} onInput={e => setSent((e.target as HTMLInputElement).value)} />
-            <div class="actions">
-              <button type="button" class="btn btn--quiet" data-testid="own-send-use-hash" disabled={act.busy || props.disabled || !sent.trim()} onClick={useHash}>
-                {OWN_TEXTS.useHash}
-              </button>
-            </div>
-          </div>
-        )}
+        {props.onFound && <OwnSentHash env={env} hash={pending.hash} disabled={props.disabled} onFound={props.onFound} act={act} />}
         <Progress step={act.step} started={act.started} />
         <ErrorLine error={act.error} />
       </div>

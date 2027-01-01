@@ -225,6 +225,7 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a payment goes ou
     // the route of a cancellation is its own.
     const fourth = await reviewTransfer(db, local, await readFlat(env, local), to, '0.0000000000000001', undefined, true)
     const open = await signOwnPayment(env, local, fourth.intent, undefined, fourth.tree, fourth.wallet)
+    const openCall = await ownSendCall(env, local, open)
     const cancelQuote = { ...quote, hash: zeroHash as Hex }
     const c = withFlatRefund(cancelTx(safe, 3n), cancelQuote)
     cancelQuote.hash = await client.readContract({
@@ -235,6 +236,27 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a payment goes ou
     await expect(cancelPendingFlat(env, local, open, undefined, cancelQuote)).rejects.toThrow('can’t be reached')
     expect(asked).toEqual(['POST /transactions'])
     expect(await readPendingFlat(env, local)).toMatchObject({ hash: cancelQuote.hash, receiver, original: { hash: open } })
+
+    // 6. The payment wins the nonce after all: the own account sends it while its cancellation
+    // waits for the relayer. Through an RPC without logs and past state the wallet doesn't find
+    // it. The person names the transaction that ran the payment this cancellation was for: the
+    // wallet takes it, and records that the payment was made.
+    const won = await sendOwn(openCall)
+    expect(won.status).toBe('success')
+    const dark = { ...local, client: { ...local.client,
+      getLogs: (async () => { throw new Error('history is unavailable') }) as unknown as typeof local.client.getLogs,
+      readContract: ((args: { blockNumber?: bigint }) => args.blockNumber !== undefined && args.blockNumber < won.blockNumber
+        ? Promise.reject(new Error('missing trie node: historical state is not available'))
+        : local.client.readContract(args as never)) as typeof local.client.readContract } }
+    forgetSearches()
+    await expect(resolveFlatPayment(env, dark, cancelQuote.hash)).rejects.toThrow(HistoryUnavailableError)
+    // an earlier payment's transaction is neither the cancellation's nor its payment's
+    await expect(noteOwnTransaction(env, dark, cancelQuote.hash, second.transactionHash)).rejects.toThrow(NOT_THIS_PAYMENT)
+    await noteOwnTransaction(env, dark, cancelQuote.hash, won.transactionHash)
+    expect((await readPendingFlat(env, local))!.included).toMatchObject({ transaction: won.transactionHash, block: won.blockNumber })
+    expect(await resolveFlatPayment(env, dark, cancelQuote.hash)).toMatchObject({ status: 'paid', transaction: won.transactionHash })
+    expect(await readPendingFlat(env, local)).toBeUndefined()
+    expect(await client.getBalance({ address: to })).toBe(before + 300n)
   } finally {
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()

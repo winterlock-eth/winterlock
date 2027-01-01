@@ -75,6 +75,8 @@ export const OWN_TEXTS = {
   after: (nonce: bigint) => `Anyone who has this data can send it until Safe nonce ${nonce} is used. Once it is sent, Check receipt shows the outcome.`,
   /** where the wallet doesn't find what the own account sent */
   sentAlready: 'Sent it already, and Check receipt doesn’t find it? Paste the hash of the transaction your account sent:',
+  /** once the nonce is used and the wallet hasn't found the transaction that used it */
+  sentUsed: (nonce: bigint) => `Safe nonce ${nonce} is used. If Check receipt doesn’t find the transaction that used it, paste its hash here: the one your account sent, or the one a block explorer shows for your Safe.`,
   hash: 'Transaction hash',
   useHash: 'Check this transaction',
   checkingHash: 'Reading the transaction',

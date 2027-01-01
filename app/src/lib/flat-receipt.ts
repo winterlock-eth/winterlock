@@ -129,10 +129,34 @@ export async function consumedNonce(local: Local, safe: Address, nonce: bigint, 
 export const EVENT_WINDOWS = 24
 
 /** How far up from the block after `start` the searches for the same transactions have read while
- * the wallet is open: no block under it showed one of them, and all of them were final. */
+ * the wallet is open: no block under it showed one of them, and all of them were final. Kept for
+ * the RPC that answered: another one starts again. */
 const searchedTo = new Map<string, bigint>()
 /** Forget what the searches have read, for tests. */
 export const forgetSearches = () => searchedTo.clear()
+
+/** What one search by the Safe's event read (searchEvents). */
+export interface EventSearch {
+  /** the transaction that ran one of them, where the logs read show exactly one */
+  run?: Execution
+  /** how many of the `all` blocks after `start` the searches have read so far */
+  read: bigint
+  all: bigint
+  /** the logs read show more than one of them: the events don't say which it was */
+  several?: true
+  /** why the RPC gave no logs for a window */
+  failed?: unknown
+}
+
+/** The search hasn't read every block yet and the Safe's past state isn't there to ask: the next
+ * check reads on. */
+export class SearchGoesOnError extends Error {
+  constructor(nonce: bigint, readonly read: bigint, readonly all: bigint) {
+    super(`The wallet is still looking for the transaction that used nonce ${nonce}: it has read ${read.toLocaleString('en-US')} of the ${all.toLocaleString('en-US')} blocks since this was signed. Each check reads further.`)
+  }
+}
+/** The RPC gave no answer to the search, and not because it keeps no history. */
+export const EVENTS_NOT_READ = (nonce: bigint) => `The network’s RPC didn’t answer the search for the transaction that used nonce ${nonce}. Check again in a minute.`
 
 /** One of the Safe transactions `hashes` as it ran after block `start`, found by the Safe's own
  * event for it. It needs the chain's logs and no state at past blocks, which a public RPC keeps
@@ -144,16 +168,21 @@ export const forgetSearches = () => searchedTo.clear()
  * and the wallet opened much later. While the wallet is open the next search goes on upwards from
  * where the last one stopped, so repeated checks reach the whole stretch.
  *
- * Undefined where the logs read show none of them (another transaction may have used the nonce,
- * or it ran in blocks not read yet), where they show more than one, or where the RPC doesn't give
- * them: consumedNonce then says which. */
-export async function executionInLogs(local: Pick<Local, 'client' | 'chain'>, safe: Address, hashes: readonly Hex[],
-  start: bigint, latest: bigint): Promise<Execution | undefined> {
+ * No `run` where the logs read show none of them (another transaction may have used the nonce,
+ * or it ran in blocks not read yet), where they show more than one (`several`), or where the RPC
+ * doesn't give them (`failed`): consumedNonce then says which. */
+export async function searchEvents(local: Pick<Local, 'client' | 'chain'>, safe: Address, hashes: readonly Hex[],
+  start: bigint, latest: bigint): Promise<EventSearch> {
   const { client, chain } = local
   const wanted = hashes.map(h => h.toLowerCase())
   const size = logBlocks(chain)
-  const key = [chain, safe.toLowerCase(), start, ...[...wanted].sort()].join(':')
+  const rpc = (client as { transport?: { url?: string } }).transport?.url ?? ''
+  const key = [chain, rpc, safe.toLowerCase(), start, ...[...wanted].sort()].join(':')
+  const max = (a: bigint, b: bigint) => (a > b ? a : b)
+  const min = (a: bigint, b: bigint) => (a < b ? a : b)
+  const all = max(latest - start, 0n)
   let left = EVENT_WINDOWS
+  let stopped: Pick<EventSearch, 'several' | 'failed'> | undefined
   /** The transaction that ran one of them in these blocks, 'none', or 'stop': more than one, or no logs from the RPC. */
   const read = async (from: bigint, to: bigint): Promise<Execution | 'none' | 'stop'> => {
     left--
@@ -162,32 +191,35 @@ export async function executionInLogs(local: Pick<Local, 'client' | 'chain'>, sa
       const logs = await readChainLogs(chain, range => client.getLogs({ address: safe, events: RAN, ...range, strict: true }),
         { fromBlock: from, toBlock: to, floor: from, maxRequests: 8 })
       sent = [...new Set(logs.flatMap(l => (l.transactionHash && wanted.includes((l.args as { txHash: Hex }).txHash.toLowerCase()) ? [l.transactionHash] : [])))]
-    } catch {
+    } catch (e) {
+      stopped = { failed: e }
       return 'stop'
     }
     const runs: Execution[] = []
     for (const hash of sent) runs.push(...(await executionsIn(local, safe, hash)).filter(r => wanted.includes(r.safeHash.toLowerCase())))
+    if (runs.length > 1) stopped = { several: true }
     return runs.length === 1 ? runs[0] : runs.length ? 'stop' : 'none'
-  }
-  const max = (a: bigint, b: bigint) => (a > b ? a : b)
-  const min = (a: bigint, b: bigint) => (a < b ? a : b)
-  const found = (run: Execution) => {
-    searchedTo.delete(key)
-    return run
   }
   // the newest blocks, the newest first: `low` is the lowest of them read
   let low = latest + 1n
+  let next = max(searchedTo.get(key) ?? 0n, start + 1n)
+  /** what the searches have read: under `next`, and from `low` up */
+  const so = (): EventSearch => ({ read: next >= low ? all : min(all, next - start - 1n + latest + 1n - low), all, ...stopped })
+  const found = (run: Execution): EventSearch => {
+    searchedTo.delete(key)
+    return { ...so(), run }
+  }
   while (left > EVENT_WINDOWS / 2 && low > start + 1n) {
     const from = max(low - size, start + 1n)
     const r = await read(from, low - 1n)
-    if (r === 'stop') return undefined
+    if (r === 'stop') return so()
     if (r !== 'none') return found(r)
     low = from
   }
   // the oldest after `start`, on from where the last search stopped. Only blocks that can't change
   // any more are kept as read.
   const settled = latest - flatChainParams(chain).confirmations
-  for (let next = max(searchedTo.get(key) ?? 0n, start + 1n); left > 0 && next < low;) {
+  while (left > 0 && next < low) {
     const to = min(next + size - 1n, low - 1n)
     const r = await read(next, to)
     if (r === 'stop') break
@@ -195,14 +227,34 @@ export async function executionInLogs(local: Pick<Local, 'client' | 'chain'>, sa
     next = to + 1n
     searchedTo.set(key, max(searchedTo.get(key) ?? 0n, min(next, settled + 1n)))
   }
-  return undefined
+  return so()
 }
 
+/** The transaction that the search by the Safe's event found (searchEvents), if it found one. */
+export const executionInLogs = async (local: Pick<Local, 'client' | 'chain'>, safe: Address, hashes: readonly Hex[], start: bigint, latest: bigint) =>
+  (await searchEvents(local, safe, hashes, start, latest)).run
+
 /** The Safe transaction that used `nonce` after block `start`: one of `hashes` where the Safe's
- * event shows that it ran (executionInLogs), else whichever the Safe's state at past blocks leads
- * to (consumedNonce). */
-export const usedNonce = async (local: Local, safe: Address, nonce: bigint, hashes: readonly Hex[], start: bigint, latest: bigint) =>
-  await executionInLogs(local, safe, hashes, start, latest) ?? consumedNonce(local, safe, nonce, start, latest)
+ * event shows that it ran (searchEvents), else whichever the Safe's state at past blocks leads to
+ * (consumedNonce). Where the RPC keeps no state that old, the events are all there is: while the
+ * search hasn't read every block it goes on with the next check (SearchGoesOnError), and a search
+ * that the RPC didn't answer says so. */
+export async function usedNonce(local: Local, safe: Address, nonce: bigint, hashes: readonly Hex[], start: bigint, latest: bigint): Promise<Execution> {
+  const search = await searchEvents(local, safe, hashes, start, latest)
+  if (search.run) return search.run
+  try {
+    return await consumedNonce(local, safe, nonce, start, latest)
+  } catch (e) {
+    if (!(e instanceof HistoryUnavailableError) || search.several) throw e
+    if (search.failed !== undefined) {
+      // an RPC that keeps no logs that old either: the history's own sentence
+      if (search.failed instanceof HistoryUnavailableError || isHistoryUnavailable(search.failed)) throw e
+      throw new Error(EVENTS_NOT_READ(nonce), { cause: search.failed })
+    }
+    if (search.read < search.all) throw new SearchGoesOnError(nonce, search.read, search.all)
+    throw e
+  }
+}
 
 /** One outcome alone: the same payment can be signed again at a nonce still open and end another way,
  * under the same hash. */

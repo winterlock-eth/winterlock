@@ -6,7 +6,9 @@ import { type Hex, createPublicClient, custom, numberToHex, parseAbiItem, toHex,
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FLAT_CHAIN_PARAMS, historyFloor, logBlocks } from '../src/lib/flat-chain-params'
 import { SAFE_ABI } from '../src/lib/safe'
-import { EVENT_WINDOWS, confirmation, consumedNonce, executionInLogs, executionOf, executionsIn, finalBlock, forgetSearches } from '../src/lib/flat-receipt'
+import {
+  EVENTS_NOT_READ, EVENT_WINDOWS, SearchGoesOnError, confirmation, consumedNonce, executionInLogs, executionOf, executionsIn, finalBlock, forgetSearches, searchEvents, usedNonce,
+} from '../src/lib/flat-receipt'
 import {
   HistoryUnavailableError, LongReadError, MAX_HALVINGS, isHistoryUnavailable, isPrunedHistory, isRangeError, readChainLogs, readLogRange,
 } from '../src/lib/log-range'
@@ -402,6 +404,46 @@ describe('executionInLogs: the search by the Safe’s own event', () => {
     asked.length = 0
     expect(await executionInLogs(localWith(421614, async () => []), SAFE, [word(11n)], 0n, 50_000n)).toBeUndefined()
     expect(asked).toEqual([[40_001n, 50_000n], [30_001n, 40_000n], [20_001n, 30_000n], [10_001n, 20_000n], [1n, 10_000n]])
+  })
+
+  it('says how far the searches have read, for each RPC on its own', async () => {
+    const local = localWith(421614, async () => [])
+    // 300,000 blocks: the newest 120,000 and the oldest 120,000, then the 60,000 between
+    expect(await searchEvents(local, SAFE, [HASH], 0n, 300_000n)).toEqual({ read: 240_000n, all: 300_000n })
+    expect(await searchEvents(local, SAFE, [HASH], 0n, 300_000n)).toEqual({ read: 300_000n, all: 300_000n })
+    // what one RPC answered doesn't count as read for another
+    const other = localWith(421614, async () => [], { transport: { url: 'https://other.example' } })
+    expect(await searchEvents(other, SAFE, [HASH], 0n, 300_000n)).toEqual({ read: 240_000n, all: 300_000n })
+    // an RPC that gives no logs: why, and nothing read
+    const failure = new Error('rate limit exceeded')
+    expect(await searchEvents(localWith(421614, async () => { throw failure }), SAFE, [word(13n)], 0n, 300_000n)).toEqual({ read: 0n, all: 300_000n, failed: failure })
+    // nothing to read
+    expect(await searchEvents(local, SAFE, [HASH], 20n, 20n)).toEqual({ read: 0n, all: 0n })
+  })
+
+  it('usedNonce: where the RPC keeps no past state, the search goes on with the next check, and an RPC that gave no answer says so', async () => {
+    const noState = { readContract: async () => { throw new Error('missing trie node') } }
+    const local = localWith(421614, async () => [], noState)
+    // not every block is read yet: not the history's sentence, which would send the person to another RPC
+    const first = await usedNonce(local, SAFE, 3n, [HASH], 0n, 300_000n).catch((e: unknown) => e)
+    expect(first).toBeInstanceOf(SearchGoesOnError)
+    expect((first as Error).message).toBe('The wallet is still looking for the transaction that used nonce 3: it has read 240,000 of the 300,000 blocks since this was signed. Each check reads further.')
+    // all of it is read and none of them ran: only the Safe's past state says which transaction it was
+    const second = await usedNonce(local, SAFE, 3n, [HASH], 0n, 300_000n).catch((e: unknown) => e)
+    expect(second).toBeInstanceOf(HistoryUnavailableError)
+    expect((second as Error).message).toContain('an archive node')
+    // the RPC limits its requests: said as that
+    const limited = localWith(421614, async () => { throw new Error('rate limit exceeded') }, noState)
+    const third = await usedNonce(limited, SAFE, 3n, [word(14n)], 0n, 300_000n).catch((e: unknown) => e)
+    expect((third as Error).message).toBe(EVENTS_NOT_READ(3n))
+    expect((third as Error).message).toBe('The network’s RPC didn’t answer the search for the transaction that used nonce 3. Check again in a minute.')
+    expect(third).not.toBeInstanceOf(HistoryUnavailableError)
+    // an RPC that keeps neither logs nor state that old: the history's sentence
+    const pruned = localWith(421614, async () => { throw new Error('history is unavailable') }, noState)
+    expect(await usedNonce(pruned, SAFE, 3n, [word(15n)], 0n, 300_000n).catch((e: unknown) => e)).toBeInstanceOf(HistoryUnavailableError)
+    // any other failure of the state's read stays as it is
+    const broken = localWith(421614, async () => [], { readContract: async () => { throw new Error('execution reverted') } })
+    expect(((await usedNonce(broken, SAFE, 3n, [word(16n)], 0n, 300_000n).catch((e: unknown) => e)) as Error).message).toBe('execution reverted')
   })
 
   it('takes no event of another Safe transaction for this one', async () => {

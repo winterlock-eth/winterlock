@@ -21,7 +21,7 @@ import { recordRecipient } from '../lib/recipient-book'
 import { submit } from '../lib/submit-strip'
 import { Addr, Amount, ErrorLine, HoldButton, Panel, Progress, Screen, ScreenFoot, useAction } from '../ui'
 import { CallLine } from './flat-site-review'
-import { OwnSend } from './own-send'
+import { OwnSend, OwnSentHash } from './own-send'
 import { useSubmitStrip } from './submit-strip'
 import { TransferAmount, TransferRecipient, TransferSummary } from './transfer-fields'
 
@@ -394,6 +394,10 @@ export function WalletSend(props: Props) {
     // signed for a relayer that this build doesn't name: no resend and no relayer's cancellation from
     // here, and the fold is the way
     const elsewhere = sponsored && !!pending.elsewhere && open
+    // its nonce is used and no block is known for it: the wallet looks for the transaction that
+    // used it, which can take many checks where the person's own account sent it long ago. The
+    // person can name that transaction (screens/own-send.tsx, OwnSentHash).
+    const lookedFor = sponsored && wallet.nonce > pending.nonce && !pending.included
     return (
       <Screen title="Pending transfer" back={props.back} testid="send-pending">
         <Panel title={cancelling ? 'Cancellation signed' : waitsForOwn ? OWN_TEXTS.waitsTitle : 'Already signed'} testid="pending-panel" >
@@ -414,6 +418,7 @@ export function WalletSend(props: Props) {
             <OwnSend key={pending.hash} env={env} pending={pending} what={resent} open={ownSigned || elsewhere} disabled={act.busy || delivering}
               onCancel={!cancelling ? () => reviewCancel(true) : undefined} onFound={() => check(false)} />
           )}
+          {lookedFor && <OwnSentHash key={pending.hash} env={env} hash={pending.hash} used={pending.nonce} disabled={act.busy || delivering} onFound={() => check(false)} />}
         </Panel>
         {reviewing && (
           <div ref={reviewAt} tabIndex={-1} role="group" aria-label="Cancel at this nonce">

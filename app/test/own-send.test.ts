@@ -42,10 +42,10 @@ vi.mock('../src/lib/flat-relay', async (orig) => ({
   quoteFlat: vi.fn(),
 }))
 
-import { NOT_THIS_PAYMENT, cancelPendingFlat, noteOwnTransaction, ownSendCall, readFlat, readPendingFlat, resumeFlatPayment, signOwnCancel } from '../src/lib/flat-owner'
+import { NOT_THIS_PAYMENT, cancelPendingFlat, noteOwnTransaction, ownSendCall, readFlat, readPendingFlat, resolveFlatPayment, resumeFlatPayment, signOwnCancel } from '../src/lib/flat-owner'
 import { quoteFlat } from '../src/lib/flat-relay'
 import { OWN_TEXTS, callJson, relayerConfigured, sendPage, sendPageLink } from '../src/lib/own-send'
-import { OwnSend, type OwnSendOf } from '../src/screens/own-send'
+import { OwnSend, type OwnSendOf, OwnSentHash } from '../src/screens/own-send'
 import { OWN_FEE, type PendingTransfer, WalletSend } from '../src/screens/wallet-send'
 import { Screen } from '../src/ui'
 
@@ -85,6 +85,8 @@ const partOf = (n: unknown, type: unknown): Node | undefined => {
 
 /** useAction's states come first in a component (ui.tsx): step, error, busy, started, ctl. */
 const ACTION_STATES = 5
+/** The hash typed into the fold's field: after the fold's action and its call, and the field's own action. */
+const SENT_STATE = ACTION_STATES + 1 + ACTION_STATES
 const flush = () => new Promise((r) => setTimeout(r, 0))
 
 beforeEach(() => {
@@ -94,6 +96,7 @@ beforeEach(() => {
   hooks.n = 0
   vi.mocked(ownSendCall).mockReset()
   vi.mocked(noteOwnTransaction).mockReset()
+  vi.mocked(resolveFlatPayment).mockReset()
   vi.mocked(signOwnCancel).mockReset()
   vi.mocked(cancelPendingFlat).mockReset()
   vi.mocked(resumeFlatPayment).mockReset()
@@ -246,7 +249,7 @@ describe('the fold "Send it yourself"', () => {
     await flush()
     expect(noteOwnTransaction).not.toHaveBeenCalled()
     // typed, with a space around it: the wallet reads that transaction for this payment, and the screen's check goes on
-    hooks.seed.set(ACTION_STATES + 1, ` ${SENT} `)
+    hooks.seed.set(SENT_STATE, ` ${SENT} `)
     vi.mocked(noteOwnTransaction).mockResolvedValue(undefined)
     tree = draw(own, { onFound })
     expect(one(tree, 'own-send-hash').props.value).toBe(` ${SENT} `)
@@ -264,6 +267,35 @@ describe('the fold "Send it yourself"', () => {
     expect(onFound).toHaveBeenCalledOnce()
     // busy: nothing
     tree = draw(own, { onFound, disabled: true })
+    expect([one(tree, 'own-send-hash').props.disabled, one(tree, 'own-send-use-hash').props.disabled]).toEqual([true, true])
+  })
+
+  it('the field by itself, once the nonce is used: its own steps and error, and the hash read for this payment', async () => {
+    const SENT = `0x${'cd'.repeat(32)}` as Hex
+    const onFound = vi.fn()
+    const field = (disabled = false) => {
+      hooks.n = 0
+      return expand(OwnSentHash({ env: ENV as never, hash: HASH, disabled, onFound }))
+    }
+    // its own action's states come first, then what is typed
+    hooks.seed.set(ACTION_STATES, SENT)
+    vi.mocked(noteOwnTransaction).mockResolvedValue(undefined)
+    let tree = field()
+    expect(one(tree, 'own-send-hash').props.value).toBe(SENT)
+    ;(one(tree, 'own-send-use-hash').props.onClick as () => void)()
+    await flush()
+    expect(vi.mocked(noteOwnTransaction).mock.calls).toEqual([[ENV, LOCAL, HASH, SENT]])
+    expect(onFound).toHaveBeenCalledOnce()
+    // the hash of the payment that this one replaced, or of any other transaction: said here
+    vi.mocked(noteOwnTransaction).mockRejectedValue(new Error(NOT_THIS_PAYMENT))
+    hooks.sets.length = 0
+    tree = field()
+    ;(one(tree, 'own-send-use-hash').props.onClick as () => void)()
+    await flush()
+    expect(hooks.sets).toContainEqual([1, NOT_THIS_PAYMENT])
+    expect(onFound).toHaveBeenCalledOnce()
+    // while the screen is busy: nothing
+    tree = field(true)
     expect([one(tree, 'own-send-hash').props.disabled, one(tree, 'own-send-use-hash').props.disabled]).toEqual([true, true])
   })
 
@@ -351,10 +383,35 @@ describe('the pending screen in a build with a relayer', () => {
     expect(one(draw(pending(FEE_ACCOUNT, FEE, { elsewhere: true }), used).tree, 'pending-elsewhere')).toBeUndefined()
   })
 
-  it('offers neither once the nonce is used, nor in a build without a relayer', () => {
+  it('once the nonce is used: no fold, and the field for the hash of the transaction that used it while no block is known', async () => {
     const used = { safe: SAFE, owner: SAFE, nonce: 1n, balance: parseEther('0.0025') } as never
-    expect(partOf(draw(relayed, used).drawn, OwnSend)).toBeUndefined()
+    for (const p of [relayed, ownSigned]) {
+      const { drawn, tree } = draw(p, used)
+      expect(partOf(drawn, OwnSend)).toBeUndefined()
+      const field = partOf(drawn, OwnSentHash)!
+      expect(field.props).toMatchObject({ hash: HASH, disabled: false, used: 0n })
+      expect(field.props.act).toBeUndefined()
+      expect(text(one(tree, 'own-send-sent'))).toContain('Safe nonce 0 is used. If Check receipt doesn’t find the transaction that used it, paste its hash here: the one your account sent, or the one a block explorer shows for your Safe.')
+      expect(one(tree, 'check-receipt')).toBeDefined()
+      expect(part(drawn, 'retry-payment')).toBeUndefined()
+    }
+    // a hash that the wallet read for this payment: the screen's check follows
+    vi.mocked(resolveFlatPayment).mockRejectedValue(new Error('not final'))
+    ;(partOf(draw(relayed, used).drawn, OwnSentHash)!.props.onFound as () => void)()
+    await flush()
+    expect(resolveFlatPayment).toHaveBeenCalledOnce()
+    const SENT = `0x${'cd'.repeat(32)}` as Hex
+    // a block is known for it: the wallet checks that one, and asks for no hash
+    const seen = pending(FEE_ACCOUNT, FEE, { included: { transaction: SENT, block: 7n, status: 'paid' } })
+    expect(partOf(draw(seen, used).drawn, OwnSentHash)).toBeUndefined()
+    // the nonce still open: the field is the fold's
+    expect(partOf(draw(relayed).drawn, OwnSentHash)).toBeUndefined()
+  })
+
+  it('offers neither in a build without a relayer', () => {
+    const used = { safe: SAFE, owner: SAFE, nonce: 1n, balance: parseEther('0.0025') } as never
     vi.stubEnv('VITE_FLAT_RELAYER', '')
+    expect(partOf(draw(relayed, used).drawn, OwnSentHash)).toBeUndefined()
     const local = draw(ownSigned)
     expect(partOf(local.drawn, OwnSend)).toBeUndefined()
     // a local chain without a relayer resends directly, as before
