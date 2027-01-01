@@ -26,6 +26,7 @@ import { PHONE_STEP } from './flat-phone'
 import { ASKS_AGAIN, flatRelayUrl, grantFlat, heldRefusal } from './flat-relay'
 import { assertWalletProfile } from './browser-profile'
 import { type Core, Refused, recordStatelessThen } from './keylog'
+import { OwnNotSent } from './own-manage'
 import { assertUnlocked, keyOf } from './sealed'
 import { askPhone } from './signer-exchange'
 import { type PaymentType, type SignerRequest, checkReply, signerRequest } from './signer-request'
@@ -213,7 +214,7 @@ export function addDevice(env: Env, manager: Core, local: Local, code: string, r
   return navigator.locks.request(FLAT_VAULT_LOCK, { mode: 'exclusive' }, async () => {
     const { db, core } = env
     const { client, chain, relayer, testnet } = local
-    if (relayer !== flatRelayUrl()) throw new Error('The configured relayer changed.')
+    if (!local.own && relayer !== flatRelayUrl()) throw new Error('The configured relayer changed.')
     const k = await managing(env, local)
     const invite = readInvite(code)
     if (invite.chain !== chain || invite.manager !== k.manager) throw new Refused(JOIN_REFUSED.other)
@@ -238,6 +239,8 @@ export function addDevice(env: Env, manager: Core, local: Local, code: string, r
       let grant: Hex
       const approved = approvals.get(db)
       if (approved?.digest === bytesToHex(digest)) grant = approved.grant
+      // for the own account, a look at the chain signs nothing
+      else if (local.own === 'check') throw new OwnNotSent()
       else if (k.holder === 'phone') {
         step(PHONE_STEP)
         // the phone shows the key's words, and its reply's proof is checked against this request

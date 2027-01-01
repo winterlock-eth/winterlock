@@ -23,6 +23,7 @@ import {
   editBody, readMember, savedKeys, sendFlatBatch, stored, whenShown, wordsChanged,
 } from './flat-owner'
 import { flatRelayUrl, flatSigners, wordsFlat } from './flat-relay'
+import { OwnCallReady } from './own-manage'
 import { type Core, Refused, recordStatelessThen } from './keylog'
 import { type Sealed, openRecord } from './sealed'
 import { askPhone } from './signer-exchange'
@@ -128,6 +129,9 @@ export const WORDS_CHANGE_REFUSED = {
   typed: (networks: string) => `These words were already replaced on ${networks}. Make other new words instead.`,
   replaced: (networks: string) => `Your phone used words that were already replaced on ${networks}. Nothing was sent. Set the phone up with your newest words, or let it make new ones.`,
   nothing: 'No network is left to change.',
+  // for the person's own account (lib/own-manage.ts)
+  ownStale: (network: string) => `What you approved for ${network} no longer counts there. Go on with the change to approve it again.`,
+  ownAbsent: (network: string) => `Your wallet isn’t set up on ${network} yet. Only the relayer can send the change there.`,
 }
 
 async function journal(db: IDBDatabase): Promise<Journal | undefined> {
@@ -392,11 +396,27 @@ export async function sendWords(env: Env, networks: Connected[], step: (label: s
   })
 }
 
+/** One network's part of the signed change for the person's own account (lib/own-manage.ts), on an
+ * own connection: where keys are missing it hands the call out (OwnCallReady), and it settles the
+ * network once its chain shows the new words. Nothing is signed here: where what was signed no
+ * longer counts, it says so, and the change goes on from its start screen. */
+export function ownWords(env: Env, local: Local) {
+  if (!local.own) throw new Error('Expected a connection for the own account.')
+  return navigator.locks.request(SENDING, { mode: 'exclusive' }, async () => {
+    const j = await journal(env.db)
+    // finished meanwhile, from elsewhere
+    if (!j) return
+    const { state, place } = await deliver(local, j)
+    await settle(env.db, j, { chain: local.chain, state, ...(state === 'new' ? { others: await othersAt(place).catch(() => undefined) } : {}) })
+    if (state !== 'new') throw new Refused(WORDS_CHANGE_REFUSED.ownStale(flatNetworkName(local.chain)))
+  })
+}
+
 /** The missing keys of the change on one network, and how it stands after that. */
 async function deliver(local: Local, j: Journal): Promise<{ state: WordsState; place: Place }> {
   const { chain } = local
   const part = j.parts.find(p => p.chain === chain)
-  const url = flatRelayUrl()
+  const url = local.own ? undefined : flatRelayUrl()
   for (let tries = 1; ; tries++) {
     const place = await placeOf(local, j.genesis, false)
     const state = stateOf(place, j.to, j.payment)
@@ -408,6 +428,7 @@ async function deliver(local: Local, j: Journal): Promise<{ state: WordsState; p
       })
       else await direct(place, state, j, part)
     } catch (e) {
+      if (e instanceof OwnCallReady) throw e
       // Whoever sees the first half can send it alone, and the batch then has nothing to replace.
       // Only the second one is sent after that.
       if (url || tries > 1 || stateOf(await placeOf(local, j.genesis, false), j.to, j.payment) === state) throw e
@@ -427,6 +448,8 @@ async function direct({ local, owner, safe, there, pays }: Place, state: WordsSt
   const edit = (row: bigint, key: Key, { grant, possession }: { grant: Hex; possession: Hex }) => ({ to: owner, value: 0n, data: encodeFunctionData({
     abi: OWNER_ABI, functionName: 'edit', args: [0n, row, key, { deadline: BigInt(part.deadline), proof: grant }, possession, 0n],
   }) })
+  // the sending page reads no creation, so the own account sets no wallet up
+  if (local.own && !there) throw new Refused(WORDS_CHANGE_REFUSED.ownAbsent(flatNetworkName(local.chain)))
   const { data } = await addresses(local, j.genesis)
   await sendFlatBatch(local, [
     ...(there ? [] : [{ to: FLAT_DEPLOYER, value: 0n, data }]),

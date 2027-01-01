@@ -1,0 +1,247 @@
+// Management calls from the person's own account (src/lib/own-manage.ts), on a local chain: the
+// wallet's own flows sign as usual and hand the call out in place of sending it; an ordinary
+// account sends it; the flow, run again, finds it on the chain. A new device, its removal, and a
+// change of recovery words. (The removal of a device with more keys than one round takes:
+// flat-devices.test.ts.)
+import { existsSync, readFileSync } from 'node:fs'
+import { type Address, type Hex, decodeFunctionData, getAddress, hexToBytes, parseEther } from 'viem'
+import { beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { startFlatLocal } from '../scripts/flat-local.mjs'
+import { flatManagerOps } from '../src/core/ops'
+import { type StatelessRecord, all } from '../src/lib/db'
+import { FLAT_DEADLINE_WINDOW, blockTime } from '../src/lib/flat-deadline'
+import { flatNetworkName } from '../src/lib/flat-networks'
+import { addDevice, checkJoin, inviteDevice, joinWallet, readAnswer } from '../src/lib/flat-device-join'
+import { removeDevice, walletDevices } from '../src/lib/flat-devices'
+import { type Local, OWNER_ABI, WORDS_ROW, blockRow, connectFlat, flatPayment, readFlat, setupFlat, stored } from '../src/lib/flat-owner'
+import { WORDS_CHANGE_REFUSED, makeWords, ownWords, readWords, signWords, takeOldWords, unfinishedWords } from '../src/lib/flat-words'
+import type { Core } from '../src/lib/keylog'
+import { type OwnCallOf, OwnCallReady, OwnNotSent, mayOwnSign, ownCallDeadline, ownLocal, timeLeft } from '../src/lib/own-manage'
+import { callJson, sendPageLink } from '../src/lib/own-send'
+import { MULTISEND } from '../src/lib/safe'
+import * as admin from '../src/wasm/admin.js'
+import { directCore, freshDb, wasm } from './flat-helpers'
+import { plain, sendPage } from './send-page-script'
+
+await vi.hoisted(async () => {
+  const { existsSync } = await import('node:fs')
+  const { walletPins } = await import('../scripts/wallet-local')
+  const built = existsSync(new URL('../../contracts/lib/safe-smart-account-v1.4.1/build/forge-out/SafeProxy.sol/SafeProxy.json', import.meta.url))
+  vi.stubGlobal('__LOCAL_SAFE_PINS__', built ? walletPins({ VITE_FLAT_WALLET: '1', VITE_FLAT_RPC: 'http://127.0.0.1:8545/' }, 'development') : null)
+})
+const built = existsSync('../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json') || process.env.FLAT_OWNER_TESTS === '1'
+const quiet = () => {}
+const to = getAddress('0x00000000000000000000000000000000000000ab')
+beforeAll(() => { admin.initSync({ module: readFileSync(new URL('../src/wasm/admin_bg.wasm', import.meta.url)) }) })
+
+async function browser() {
+  const session = flatManagerOps(wasm)
+  const manager: Core = { call: async (method, args, progress) => session[method](args, progress ?? quiet) as any }
+  const { db } = await freshDb()
+  const env = { db, core: directCore() }
+  onTestFinished(async () => {
+    await manager.call('forget')
+    await env.core.call('forgetKeys')
+    db.close()
+  })
+  /** how often the manager's key has signed */
+  const signed = async () => (await all<StatelessRecord>(db, 'stateless')).filter(r => r.signer === 'member').length
+  return { env, manager, signed }
+}
+async function chain(): Promise<Local> {
+  const { proc, url } = await startFlatLocal()
+  onTestFinished(() => { proc.kill(); vi.unstubAllEnvs() })
+  vi.stubEnv('VITE_FLAT_RELAYER', '')
+  vi.stubEnv('VITE_FLAT_RPC', url)
+  return connectFlat(url)
+}
+/** A manager that must not be asked: a look at the chain signs nothing. */
+const idle: Core = { call: async () => { throw new Error('asked to sign') } }
+/** The call a flow hands out for the own account; it fails the test where the flow ends or fails otherwise. */
+async function handedOut(flow: Promise<unknown>): Promise<OwnCallOf> {
+  const e = await flow.then(() => new Error('The flow ended without a call.'), (e: unknown) => e)
+  if (!(e instanceof OwnCallReady)) throw e
+  return e.call
+}
+/** What the site's sending page says of the call (it takes the test networks only: read as Base Sepolia's). */
+function onPage(call: OwnCallOf) {
+  const c = { ...call, chain: 84532 }
+  const read = sendPage.parseInput(sendPageLink('https://site.example/send/', c))
+  expect(plain(sendPage.parseInput(callJson(c)))).toEqual(plain(read))
+  return plain(sendPage.describe(read))
+}
+/** a row's place in its group, as the page names it */
+const inGroup = (row: bigint) => row & ((1n << 64n) - 1n)
+const editOf = (data: Hex) => {
+  const { functionName, args } = decodeFunctionData({ abi: OWNER_ABI, data })
+  expect(functionName).toBe('edit')
+  const [signer, row, key, signed, possession, survivor] = args as readonly [bigint, bigint, { material: Hex; rights: number }, { deadline: bigint; proof: Hex }, Hex, bigint]
+  return { signer, row, key, deadline: signed.deadline, proof: signed.proof, possession, survivor }
+}
+
+describe('the connection for the own account', () => {
+  it('asks no relayer, hands the call out where the flow would send, and a look signs nothing', async () => {
+    const local = { chain: 84532, relayer: 'https://relayer.example', testnet: true, send: async () => { throw new Error('Direct sends are disabled on the test networks.') } } as unknown as Local
+    const own = ownLocal(local)
+    expect([own.relayer, own.own, own.testnet, own.chain]).toEqual([undefined, 'send', true, 84532])
+    const call = await handedOut(own.send(to, '0x1234'))
+    expect(call).toEqual({ chain: 84532, to, data: '0x1234' })
+    await expect(own.send(to, '0x1234', 1n)).rejects.toThrow('carries no ETH')
+    // the wallet's own connection is as it was
+    expect(local.relayer).toBe('https://relayer.example')
+    mayOwnSign(own)
+    mayOwnSign(local)
+    const look = ownLocal(local, true)
+    expect(look.own).toBe('check')
+    expect(() => mayOwnSign(look)).toThrow(OwnNotSent)
+    expect((() => { try { mayOwnSign(look, true) } catch (e) { return e } })()).toMatchObject({ moved: true, message: 'Your wallet’s keys changed since this was signed. Prepare what is left again.' })
+    expect(new OwnNotSent().message).toBe('It isn’t on the chain yet.')
+  })
+
+  it('reads the deadline of a call, the earliest of a batch, and of nothing else', () => {
+    expect(() => ownCallDeadline({ to, data: '0x6a761202' })).toThrow()
+    expect(() => ownCallDeadline({ to: MULTISEND.address, data: '0x8d80ff0a' })).toThrow()
+    // the time left, as the fold says it
+    const at = (seconds: number) => timeLeft(1_800_000_000n, (1_800_000_000 - seconds) * 1000)
+    expect([at(3600).left, at(3599).left, at(120).left, at(119).left, at(60).left, at(59).left, at(0).left]).toEqual(['60 minutes', '59 minutes', '2 minutes', '1 minute', '1 minute', '59 seconds', '0 seconds'])
+    expect([at(1).over, at(0).over, at(-5).over]).toEqual([false, true, true])
+    expect(at(-5).left).toBe('0 seconds')
+  })
+})
+
+describe.skipIf(!built)('a management call from the own account', () => {
+  it('adds a device and removes it again: signed in the wallet, sent by an ordinary account', async () => {
+    const local = await chain()
+    const [a, b] = [await browser(), await browser()]
+    const wallet = await setupFlat(a.env, a.manager, local)
+    await local.send(wallet.safe, '0x', parseEther('1'))
+    const own = ownLocal(local)
+    const look = ownLocal(local, true)
+
+    // --- a new device
+    const code = await inviteDevice(a.env, local)
+    const joining = await joinWallet(b.env, local, code)
+    const read = await readAnswer(a.env, local, code, joining.answer)
+    // a look before anything is signed: nothing is signed for it
+    const before = await a.signed()
+    await expect(addDevice(a.env, idle, look, code, read)).rejects.toThrow(OwnNotSent)
+    expect(await a.signed()).toBe(before)
+    // prepared: the manager's key signs once, and the call is handed out, not sent
+    const add = await handedOut(addDevice(a.env, a.manager, own, code, read))
+    expect(await a.signed()).toBe(before + 1)
+    expect([add.chain, add.to]).toEqual([31337, wallet.owner])
+    const grant = editOf(add.data)
+    expect([grant.row, grant.signer, grant.survivor, grant.key.material]).toEqual([blockRow(1), 0n, 0n, read.material])
+    expect(await checkJoin(b.env, local)).toBe('waiting')
+    // until when: what the wallet's code gave, within the hour
+    const deadline = ownCallDeadline(add)
+    expect(deadline).toBe(grant.deadline)
+    const now = await blockTime(local.client)
+    expect(deadline > now && deadline <= now + FLAT_DEADLINE_WINDOW).toBe(true)
+    // the sending page reads it, and says what the key may do
+    const said = onPage(add)
+    expect(said).toMatchObject({ kind: 'signer', target: wallet.owner.toLowerCase(), fee: null, deadline: Number(deadline) })
+    expect(said.lines.map(l => l.text)).toEqual([
+      `It puts the key ${read.material.slice(0, 10)}…${read.material.slice(-8)} in row ${inGroup(blockRow(1))} of group 1 of this signer contract, for the Safe ${wallet.safe.toLowerCase()}.`,
+      'This key approves the Safe’s transactions and signs messages for the Safe.',
+    ])
+    // looked at again, or prepared again: the same call, and the key doesn't sign twice
+    expect(await handedOut(addDevice(a.env, idle, look, code, read))).toEqual(add)
+    expect(await handedOut(addDevice(a.env, idle, own, code, read))).toEqual(add)
+    expect(await a.signed()).toBe(before + 1)
+    // an ordinary account sends it, and the look finds it
+    await local.send(add.to, add.data)
+    await addDevice(a.env, idle, look, code, read)
+    expect(await checkJoin(b.env, local)).toBe('joined')
+    // the new device pays
+    const { nonce } = await readFlat(b.env, local)
+    await flatPayment(b.env, local, { kind: 'eth', nonce, to, value: 5n })
+    expect(await local.client.getBalance({ address: to })).toBe(5n)
+
+    // --- its removal
+    const list = await walletDevices(a.env, local)
+    const device = list.devices.find(d => !d.mine)!
+    expect(device.keys.map(k => k.row)).toEqual([blockRow(1)])
+    const signedBefore = await a.signed()
+    await expect(removeDevice(a.env, idle, look, device)).rejects.toThrow(OwnNotSent)
+    const removal = await handedOut(removeDevice(a.env, a.manager, own, device))
+    expect(await a.signed()).toBe(signedBefore + 1)
+    // one key: one call of the wallet's signer contract, which empties the row
+    expect(removal.to).toBe(wallet.owner)
+    const gone = editOf(removal.data)
+    expect([gone.row, BigInt(gone.key.material), gone.key.rights, gone.possession]).toEqual([blockRow(1), 0n, 0, '0x'])
+    expect(ownCallDeadline(removal)).toBe(gone.deadline)
+    expect(onPage(removal).lines.map(l => l.text)).toEqual([`It removes the key in row ${inGroup(blockRow(1))} of group 1 of this signer contract.`])
+    // nothing was sent: the device is in the list, and the look says so with the same call
+    expect((await walletDevices(a.env, local)).devices.length).toBe(2)
+    expect(await handedOut(removeDevice(a.env, idle, look, device))).toEqual(removal)
+    expect(await a.signed()).toBe(signedBefore + 1)
+    await local.send(removal.to, removal.data)
+    await removeDevice(a.env, idle, look, device)
+    expect((await walletDevices(a.env, local)).devices.map(d => d.mine)).toEqual([true])
+    // done already: preparing it again signs nothing and hands nothing out
+    await removeDevice(a.env, idle, own, device)
+    // sent a second time by someone who kept the data, it fails and changes nothing
+    await expect(local.send(removal.to, removal.data)).rejects.toThrow()
+  }, 120_000)
+
+  it('changes the recovery words: one call for the network, and the change is settled once the chain shows it', async () => {
+    const local = await chain()
+    const a = await browser()
+    const { env, manager } = a
+    const wallet = await setupFlat(env, manager, local)
+    const old = (await manager.call<string[]>('managerWords', { seed: hexToBytes((await stored(env.db) as unknown as { managerSeed: Hex }).managerSeed) })).join(' ')
+    const networks = [{ chain: local.chain, local }]
+    const read = await readWords(env, networks)
+    const next = await makeWords(manager)
+    // nothing signed yet: nothing to hand out
+    await ownWords(env, ownLocal(local))
+    await signWords(env, manager, read, { old: await takeOldWords(manager, read, old), next: next.seed }, quiet)
+    expect(await unfinishedWords(env.db)).toEqual([31337])
+    const waiting = (await readWords(env, networks)).networks[0]
+    expect(waiting).toMatchObject({ state: 'old', ready: true })
+    // only on a connection for the own account
+    expect(() => ownWords(env, local)).toThrow('own account')
+
+    const signed = await a.signed()
+    const call = await handedOut(ownWords(env, ownLocal(local)))
+    // both keys in one call, through Safe's batch contract: the manager's key, then the words' own payment key
+    expect(call.to).toBe(MULTISEND.address)
+    const said = onPage(call)
+    expect(said).toMatchObject({ kind: 'batch', fee: null, deadline: Number(ownCallDeadline(call)) })
+    expect(said.targets).toEqual([{ address: MULTISEND.address.toLowerCase(), is: 'batcher' }, { address: wallet.owner.toLowerCase(), is: 'signer' }])
+    // nothing is signed for it, and a look hands out the same
+    expect(await handedOut(ownWords(env, ownLocal(local, true)))).toEqual(call)
+    expect(await a.signed()).toBe(signed)
+    expect((await readWords(env, networks)).networks[0]).toMatchObject({ state: 'old', ready: true })
+
+    await local.send(call.to, call.data)
+    await ownWords(env, ownLocal(local, true))
+    // settled: the change is forgotten, and the wallet's keys are the new words'
+    expect(await unfinishedWords(env.db)).toBeUndefined()
+    const after = (await readWords(env, networks)).networks[0]
+    expect(after).not.toHaveProperty('ready')
+    expect('key' in after && 'key' in waiting && after.key !== waiting.key).toBe(true)
+    const row = await local.client.readContract({ address: wallet.owner as Address, abi: OWNER_ABI, functionName: 'rowAt', args: [WORDS_ROW] })
+    expect(BigInt(row.key.material)).not.toBe(0n)
+    // sent again by someone who kept the data, it fails
+    await expect(local.send(call.to, call.data)).rejects.toThrow()
+    // and again: nothing left to do
+    await ownWords(env, ownLocal(local))
+  }, 120_000)
+
+  it('hands out nothing for words whose approval no longer counts', async () => {
+    const local = await chain()
+    const { env, manager } = await browser()
+    await setupFlat(env, manager, local)
+    const old = (await manager.call<string[]>('managerWords', { seed: hexToBytes((await stored(env.db) as unknown as { managerSeed: Hex }).managerSeed) })).join(' ')
+    const networks = [{ chain: local.chain, local }]
+    const read = await readWords(env, networks)
+    await signWords(env, manager, read, { old: await takeOldWords(manager, read, old), next: (await makeWords(manager)).seed }, quiet)
+    // less than five minutes before its deadline
+    await local.client.request({ method: 'evm_increaseTime' as never, params: [3400] as never })
+    await local.client.request({ method: 'evm_mine' as never, params: [] as never })
+    await expect(ownWords(env, ownLocal(local))).rejects.toThrow(WORDS_CHANGE_REFUSED.ownStale(flatNetworkName(31337)))
+    expect(await unfinishedWords(env.db)).toEqual([31337])
+  }, 120_000)
+})

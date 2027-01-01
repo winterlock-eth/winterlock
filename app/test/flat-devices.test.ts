@@ -18,6 +18,8 @@ import { type StatelessRecord, all } from '../src/lib/db'
 import { LEAN160_ID } from '../src/lib/flat-lean160'
 import { BLOCK_ROWS, DEVICE, DEVICE_BLOCKS, OWNER_ABI, TEAM_ROW, blockRow, browserKeys, connectFlat, context, setupFlat, stored } from '../src/lib/flat-owner'
 import { type Core, recordStatelessThen } from '../src/lib/keylog'
+import { OwnCallReady, OwnNotSent, ownCallDeadline, ownLocal } from '../src/lib/own-manage'
+import { MULTISEND } from '../src/lib/safe'
 import { directCore, freshDb, rand, randAddress, wasm } from './flat-helpers'
 
 await vi.hoisted(async () => {
@@ -257,6 +259,36 @@ describe('a local chain', () => {
     await remove((await readDevices(local, owner))[1])
     expect(await removals()).toBe(12)
     expect(steps).toEqual(['Signing the removal', 'Removing the device', 'Signing the removal', 'Removing the device'])
+    expect(await readDevices(local, owner)).toEqual([mine])
+
+    // For the person's own account (lib/own-manage.ts): five keys are two calls, four of them as one
+    // batch. Each is handed out, not sent, and a look at the chain signs nothing.
+    for (const at of [0n, 2n, 3n, 4n, 31n]) await edit(blockRow(1) + at, made, at ? randAddress() : safe, at ? 8 : 24)
+    const five = (await readDevices(local, owner))[1]
+    const idle: Core = { call: async () => { throw new Error('asked to sign') } }
+    const handed = (flow: Promise<unknown>) => flow.then(() => { throw new Error('The flow ended without a call.') }, (e: unknown) => {
+      if (!(e instanceof OwnCallReady)) throw e
+      return e.call
+    })
+    const [mineToSend, look] = [ownLocal(local), ownLocal(local, true)]
+    const batch = await handed(removeDevice(env, manager, mineToSend, five))
+    expect(await removals()).toBe(16)
+    expect(batch.to).toBe(MULTISEND.address)
+    expect(brief([(await readDevices(local, owner))[1]])).toEqual([[1, 0n, 2n, 3n, 4n, 31n]])
+    expect(await handed(removeDevice(env, idle, look, five))).toEqual(batch)
+    // an ordinary account sends the batch: four keys are gone, and the look says that more is left
+    await local.send(batch.to, batch.data)
+    expect(brief([(await readDevices(local, owner))[1]])).toEqual([[1, 31n]])
+    const more = await removeDevice(env, idle, look, five).catch((e: unknown) => e)
+    expect(more).toBeInstanceOf(OwnNotSent)
+    expect((more as OwnNotSent).moved).toBe(true)
+    expect(await removals()).toBe(16)
+    // the last key: one call of the signer contract itself
+    const last = await handed(removeDevice(env, manager, mineToSend, five))
+    expect([await removals(), last.to]).toEqual([17, owner])
+    expect(ownCallDeadline(batch) <= ownCallDeadline(last)).toBe(true)
+    await local.send(last.to, last.data)
+    await removeDevice(env, idle, look, five)
     expect(await readDevices(local, owner)).toEqual([mine])
   }, 120_000)
 })

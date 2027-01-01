@@ -366,7 +366,10 @@ async function connectTestnet(chain: number | undefined) {
   return { chain, client, account, send, relayer, testnet: true }
 }
 
-export type Local = Awaited<ReturnType<typeof connectFlat>>
+/** `own`: the connection of a management flow run for the person's own account (lib/own-manage.ts):
+ * no relayer is asked, and `send` hands the call out in place of sending it. 'check': the flow
+ * signs nothing new. */
+export type Local = Awaited<ReturnType<typeof connectFlat>> & { own?: 'send' | 'check' }
 
 export async function checkedCode(local: Local, address: Address, expected: string) {
   const code = await local.client.getCode({ address })
