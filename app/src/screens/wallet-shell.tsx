@@ -75,7 +75,7 @@ export interface ShellWallet {
 export function ownWaiting(w: Pick<ShellWallet, 'chain' | 'account'>, pending: PendingTransfer): OwnWaiting {
   const { intent } = pending.intent.kind === 'cancel' && pending.original ? pending.original : pending
   const safe = w.account.safe
-  const at = { chain: w.chain, safe, nonce: pending.nonce, href: sendWaiting(w.chain, safe) }
+  const at = { chain: w.chain, safe, nonce: pending.nonce, href: sendWaiting(w.chain, safe), hashes: [pending.hash, ...(pending.original ? [pending.original.hash] : [])] }
   switch (intent.kind) {
     case 'eth':
       return { ...at, d: { kind: 'eth', to: intent.to, value: intent.value } }

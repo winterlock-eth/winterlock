@@ -60,7 +60,7 @@ import { ActivityScreen } from '../src/screens/activity'
 import { hasLocalWallet } from '../src/screens/intro'
 import { Receive } from '../src/screens/receive'
 import { Home, route } from '../src/screens/router'
-import { OwnWaitingContext, SafeScreen, TxPagesContext, reviewPage } from '../src/screens/safe-home'
+import { OwnWaitingContext, SafeScreen, TxPagesContext, notOwn, reviewPage } from '../src/screens/safe-home'
 import { FlatSend, TEXTS as FLAT_SEND_TEXTS } from '../src/screens/flat-send'
 import { type PendingTransfer, RECHECK_MS } from '../src/screens/wallet-send'
 import { SecurityPage } from '../src/screens/security'
@@ -268,7 +268,7 @@ describe('an existing wallet', () => {
     const { own } = shell('/', { pending: PENDING })
     expect(own.type).toBe(OwnWaitingContext.Provider)
     const read = own.props.value as (db: IDBDatabase) => Promise<unknown[]>
-    expect(await read({} as IDBDatabase)).toEqual([{ chain: CHAIN, safe: SAFE, nonce: 3n, d: { kind: 'eth', to: TO, value: 10n ** 15n }, href: `${HOME}/send/waiting` }])
+    expect(await read({} as IDBDatabase)).toEqual([{ chain: CHAIN, safe: SAFE, nonce: 3n, d: { kind: 'eth', to: TO, value: 10n ** 15n }, href: `${HOME}/send/waiting`, hashes: [PENDING.hash] }])
     expect(await (shell('/').own.props.value as typeof read)({} as IDBDatabase)).toEqual([])
   })
 
@@ -296,6 +296,20 @@ describe('an existing wallet', () => {
     expect(ownWaiting({ chain: CHAIN, account }, cancel)).toMatchObject({ nonce: 3n, d: { kind: 'eth', to: TO, value: 10n ** 15n } })
   })
 
+  it('a queue’s entry for the payment that waits here, or for the one its cancellation replaces, is that payment: counted and listed once', () => {
+    const CANCEL = `0x${'CD'.repeat(32)}` as const
+    const cancel = { ...PENDING, hash: CANCEL, to: SAFE, value: 0n, intent: { kind: 'cancel', nonce: 3n }, original: { hash: PENDING.hash, to: TO, value: 10n ** 15n, intent: PENDING.intent } } as PendingTransfer
+    expect(ownWaiting({ chain: CHAIN, account }, PENDING as PendingTransfer).hashes).toEqual([PENDING.hash])
+    const own = [ownWaiting({ chain: CHAIN, account }, cancel)]
+    expect(own[0].hashes).toEqual([CANCEL, PENDING.hash])
+    // the relayer's queue lists the payment it holds, its cancellation, and a team's transaction
+    const queue = [{ hash: PENDING.hash }, { hash: CANCEL.toLowerCase() as `0x${string}` }, { hash: `0x${'ef'.repeat(32)}` as const }]
+    expect(notOwn(queue, own)).toEqual([queue[2]])
+    // nothing waits here, or what waits names no hash (the play page's): the queue as it is
+    expect(notOwn(queue, [])).toEqual(queue)
+    expect(notOwn(queue, [{ }])).toEqual(queue)
+  })
+
   it('a site’s call that waits is the call as the decoder reads it, never a transfer of 0 ETH; a cancellation with no payment kept, a cancellation', () => {
     const data = `0x095ea7b3${TO.slice(2).toLowerCase().padStart(64, '0')}${(5n).toString(16).padStart(64, '0')}` as const
     const callIntent = { kind: 'call', nonce: 3n, to: TOKEN, value: 0n, data }
@@ -308,7 +322,7 @@ describe('an existing wallet', () => {
     const cancelCall = { ...PENDING, to: SAFE, value: 0n, intent: { kind: 'cancel', nonce: 3n }, original: { hash: PENDING.hash, to: TOKEN, value: 0n, intent: callIntent } } as PendingTransfer
     expect(ownWaiting({ chain: CHAIN, account }, cancelCall).d.kind).toBe('allowance')
     const alone = { ...PENDING, to: SAFE, value: 0n, intent: { kind: 'cancel', nonce: 3n } } as PendingTransfer
-    expect(ownWaiting({ chain: CHAIN, account }, alone)).toEqual({ chain: CHAIN, safe: SAFE, nonce: 3n, d: { kind: 'cancel' }, href: `${HOME}/send/waiting` })
+    expect(ownWaiting({ chain: CHAIN, account }, alone)).toEqual({ chain: CHAIN, safe: SAFE, nonce: 3n, d: { kind: 'cancel' }, href: `${HOME}/send/waiting`, hashes: [PENDING.hash] })
   })
 
   it('Home’s Review opens one in the queue on the wallet’s network straight to its transaction; on another network, the waiting screen (Q243)', () => {
