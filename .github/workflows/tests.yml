@@ -178,6 +178,11 @@ jobs:
         run: |
           cargo test
           cargo test --features test-hooks
+      - name: The exit tool, and as built for local chains
+        working-directory: exit
+        run: |
+          cargo test
+          cargo test --features local-chains
 
   app:
     # The app exercises the compiled contracts on local Anvil.

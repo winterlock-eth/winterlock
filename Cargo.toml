@@ -14,6 +14,7 @@ members  = [
   "hardware/board-signer/wasm",
   "android/rust",
   "android/testtool",
+  "exit",
 ]
 # Not a member, with its own Cargo.lock and target/: the board's firmware (Espressif's toolchain
 # and its own .cargo/config.toml; its path dependencies on core/ and logic/ still work).
