@@ -252,7 +252,7 @@ try {
     wallet: true, rpc: '', relayer: OWN ? RELAYER : '',
     env: { VITE_FLAT_NETWORKS: 'testnets', VITE_FLAT_RPC_84532: '', VITE_FLAT_RPC_421614: '', VITE_FLAT_RPC_11155111: '' },
   })
-  assert.equal(JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8')).name, 'Winterlock (Test networks)')
+  assert.equal(JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8')).description, 'Wallet for Sepolia, Arbitrum Sepolia and Base Sepolia.')
   took('the build')
 
   step = 'opening the side panel'

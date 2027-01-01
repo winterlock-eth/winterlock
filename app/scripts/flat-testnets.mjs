@@ -122,7 +122,8 @@ try {
     env: { VITE_FLAT_NETWORKS: 'testnets', VITE_FLAT_RPC_84532: rpcProxy.url, VITE_FLAT_RPC_421614: 'http://127.0.0.1:9', VITE_FLAT_RPC_11155111: 'http://127.0.0.1:9' },
   })
   const manifest = JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8'))
-  assert.equal(manifest.name, 'Winterlock (Test networks)')
+  assert.equal(manifest.name, 'Winterlock')
+  assert.equal(manifest.description, 'Wallet for Sepolia, Arbitrum Sepolia and Base Sepolia.')
   assert.equal(manifest.key, undefined)
   assert.equal(manifest.content_scripts, undefined)
   assert.deepEqual(JSON.parse(readFileSync(join(out, 'networks.json'), 'utf8')), { testnets: [], mainnets: [], ids: [], flatTestnets: true })
@@ -182,7 +183,7 @@ try {
 
   // 1. Setup through the relayer on Base Sepolia, with its terms shown first.
   await start('first')
-  const terms = ['Setup is free: 1 of 1 left today on Base Sepolia.', 'A new wallet comes with 0.01 test ETH for fees and 2 test USDC (1 left today).']
+  const terms = ['Setup is free: 1 of 1 left today on Base Sepolia.', 'A new wallet comes with 0.01 ETH for fees and 2 USDC (1 left today).']
   assert.deepEqual(await lines('setup-terms'), terms)
   await panel.click('network-continue')
   await panel.until(el('wallet-confirm') + ' !== null', 'review', 90_000)
@@ -328,8 +329,9 @@ try {
   assert.equal(refused[1].status, 429)
   assert.equal(refused[1].json.code, 'setup_daily_cap')
   assert.ok(Number(refused[1].retryAfter) > 0)
+  // a grant and a proof of possession each, for this browser's key and for the recovery words' own key
   const signed = await keylog(['flat-grant', 'flat-possession'])
-  assert.equal(signed, 2)
+  assert.equal(signed, 4)
   // Holding again waits for Retry-After: nothing is sent and no key signs.
   await panel.eval(`window.firstRefusal = ${el('error')}`)
   await hold('wallet-confirm')
