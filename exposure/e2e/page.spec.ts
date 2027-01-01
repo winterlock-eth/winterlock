@@ -37,6 +37,7 @@ test('loads under its CSP with nothing from other servers', async ({ page, baseU
   // the fonts are the page's own
   await page.evaluate(() => document.fonts.ready)
   expect(await page.evaluate(() => document.fonts.check('16px "Funnel Display"'))).toBe(true)
+  expect(await page.evaluate(() => document.fonts.check('16px "Atkinson Next"'))).toBe(true)
   // a bad address is refused before anything is sent
   await page.fill('#safe', '0x1234')
   await page.click('#go')
