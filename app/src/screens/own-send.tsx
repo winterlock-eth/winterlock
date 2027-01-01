@@ -53,7 +53,7 @@ export function OwnSend(props: { env: Env; pending: OwnSendOf; what: string; ope
           </p>
         )}
         {!shown ? (
-          <div class="actions row">
+          <div class="actions">
             <button type="button" class="btn btn--secondary" data-testid="own-send-prepare" disabled={act.busy || props.disabled} onClick={prepare}>
               {OWN_TEXTS.prepare}
             </button>
@@ -64,13 +64,13 @@ export function OwnSend(props: { env: Env; pending: OwnSendOf; what: string; ope
             )}
           </div>
         ) : (
-          <div data-testid="own-send-call" data-chain={shown.chain}>
+          <div class="stack stack--sm" data-testid="own-send-call" data-chain={shown.chain}>
             <p>{OWN_TEXTS.how(flatNetworkName(shown.chain))}</p>
             <Addr label={OWN_TEXTS.to} value={shown.to} full iconCopy testid="own-send-to" />
             <p data-testid="own-send-data" data-bytes={(shown.data.length - 2) / 2}>
-              {OWN_TEXTS.data((shown.data.length - 2) / 2)} · <code class="t-small">{shown.data.slice(0, 18)}…{shown.data.slice(-8)}</code>
+              {OWN_TEXTS.data((shown.data.length - 2) / 2)} · <code class="t-small">{shown.data.slice(0, 10)}…{shown.data.slice(-8)}</code>
             </p>
-            <div class="actions row">
+            <div class="actions">
               <CopyButton text={shown.data} label={OWN_TEXTS.copyData} testid="own-send-copy-data" />
               <CopyButton text={callJson(shown)} label={OWN_TEXTS.copyAll} testid="own-send-copy-all" />
               {page && (
@@ -80,7 +80,6 @@ export function OwnSend(props: { env: Env; pending: OwnSendOf; what: string; ope
               )}
             </div>
             <p class="t-small t-muted">{OWN_TEXTS.after(pending.nonce)}</p>
-            <p class="t-small t-muted">{OWN_TEXTS.ordinary}</p>
           </div>
         )}
         <Progress step={act.step} started={act.started} />

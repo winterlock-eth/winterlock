@@ -195,13 +195,15 @@ describe('the fold "Send it yourself"', () => {
     const tree = draw(own)
     expect(one(tree, 'own-send-prepare')).toBeUndefined()
     expect(one(tree, 'own-send-call').props['data-chain']).toBe(84532)
-    expect(text(one(tree, 'own-send-call'))).toContain('Send this from an ordinary account on Base Sepolia, directly to your Safe, with no ETH attached:')
+    expect(text(one(tree, 'own-send-call'))).toContain('Send this from an account of yours on Base Sepolia to your Safe, with no ETH attached:')
     expect(one(tree, 'own-send-data').props['data-bytes']).toBe(204)
     expect(text(one(tree, 'own-send-data'))).toContain('Data · 204 bytes')
     expect(text(one(tree, 'own-send-copy-data'))).toContain(OWN_TEXTS.copyData)
     expect(text(one(tree, 'own-send-copy-all'))).toContain(OWN_TEXTS.copyAll)
     expect(text(tree)).toContain(OWN_TEXTS.after(3n))
-    expect(text(tree)).toContain(OWN_TEXTS.ordinary)
+    // whoever sends it, and however it reaches the Safe, the wallet reads the outcome: no text says
+    // that some kind of account can't send it
+    expect(text(tree)).not.toMatch(/can’t send|can't send/)
     // no sending page in this build: the copy path alone
     expect(one(tree, 'own-send-page')).toBeUndefined()
   })
@@ -270,7 +272,8 @@ describe('the pending screen in a build with a relayer', () => {
     expect(text(tree)).not.toContain('Maximum fee')
     const fold = partOf(drawn, OwnSend)!
     expect(fold.props).toMatchObject({ open: true, what: 'payment', disabled: false, pending: ownSigned })
-    expect(fold.props.onCancel).toBeUndefined()
+    // a cancellation for the own account is in the fold; Cancel tx is the relayer's, as for any payment
+    expect(typeof fold.props.onCancel).toBe('function')
     expect(one(tree, 'own-send').props.open).toBe(true)
     // Check receipt and Cancel tx stay
     expect(one(tree, 'check-receipt')).toBeDefined()
@@ -298,14 +301,37 @@ describe('the pending screen in a build with a relayer', () => {
     expect(text(one(local.tree, 'relayer-cost'))).toContain('Maximum fee')
   })
 
-  it('reviews the cancellation of a payment signed for the own account without asking the relayer', async () => {
+  it('reviews the cancellation of a payment signed for the own account with the relayer’s quote: the way back to a relayer', async () => {
     vi.mocked(readFlat).mockResolvedValue(wallet)
+    vi.mocked(quoteFlat).mockResolvedValue({ total: FEE, receiver: FEE_ACCOUNT } as never)
     const { tree } = draw(ownSigned)
     ;(one(tree, 'review-cancel').props.onClick as () => void)()
     await flush()
-    expect(quoteFlat).not.toHaveBeenCalled()
+    expect(quoteFlat).toHaveBeenCalledOnce()
     const set = hooks.sets.find(([i, v]) => i === CANCEL_STATE && v)
-    expect(set?.[1]).toMatchObject({ wallet, quote: undefined, own: true })
+    expect(set?.[1]).toMatchObject({ wallet, quote: { total: FEE, receiver: FEE_ACCOUNT } })
+    expect(set?.[1]).not.toHaveProperty('own')
+  })
+
+  it('reviews it for the own account from the fold, without asking the relayer', async () => {
+    vi.mocked(readFlat).mockResolvedValue(wallet)
+    const { drawn } = draw(ownSigned)
+    ;(partOf(drawn, OwnSend)!.props.onCancel as () => void)()
+    await flush()
+    expect(quoteFlat).not.toHaveBeenCalled()
+    expect(hooks.sets.find(([i, v]) => i === CANCEL_STATE && v)?.[1]).toMatchObject({ wallet, quote: undefined, own: true })
+  })
+
+  it('signs the relayer’s cancellation of a payment signed for the own account through the relayer', async () => {
+    hooks.seed.set(CANCEL_STATE, { wallet, quote: { total: FEE, receiver: FEE_ACCOUNT } })
+    vi.mocked(cancelPendingFlat).mockResolvedValue({ status: 'success' } as never)
+    const { drawn, tree } = draw(ownSigned)
+    expect(text(one(tree, 'cancel-fee'))).toContain('Maximum fee 0.000363 ETH')
+    ;(part(drawn, 'hold-cancel')!.props.onDone as () => void)()
+    await flush()
+    expect(cancelPendingFlat).toHaveBeenCalledOnce()
+    expect(vi.mocked(cancelPendingFlat).mock.calls[0].slice(0, 3)).toEqual([ENV, LOCAL, HASH])
+    expect(signOwnCancel).not.toHaveBeenCalled()
   })
 
   it('reviews the cancellation of a relayed payment with the relayer’s quote, and for the own account from the fold', async () => {
@@ -342,9 +368,15 @@ describe('the pending screen in a build with a relayer', () => {
     expect(hooks.sets).toContainEqual([CANCEL_STATE, undefined])
   })
 
-  it('never resends or cancels by itself', () => {
-    draw(ownSigned)
-    draw(relayed)
+  it('never resends or cancels by itself: drawn and with its effects run, it sends and signs nothing', async () => {
+    for (const p of [ownSigned, relayed]) {
+      draw(p)
+      // the screen's own effects, started as preact would start them
+      const ends = hooks.effects.splice(0).map((f) => f()).filter((c): c is () => void => typeof c === 'function')
+      await flush()
+      ends.forEach((end) => end())
+    }
+    expect(quoteFlat).not.toHaveBeenCalled()
     expect(resumeFlatPayment).not.toHaveBeenCalled()
     expect(signOwnCancel).not.toHaveBeenCalled()
     expect(cancelPendingFlat).not.toHaveBeenCalled()

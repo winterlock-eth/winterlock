@@ -1771,7 +1771,8 @@ export async function flatPayment(env: Env, local: Local, intent: FlatIntent | S
 }
 
 /** Whether a saved payment's route is still this build's: the relayer it was signed for. One signed
- * without a fee is no relayer's: whoever has its bytes can send it (ownSendCall). */
+ * without a fee is no relayer's. Whoever has a payment's bytes can send it, whichever relayer it
+ * names (ownSendCall), and a cancellation for the own account asks none (signOwnCancel). */
 const sameRoute = (saved: Held, local: Local) => saved.url === undefined || saved.url === local.relayer
 
 /** A payment for the person's own account to send, their own choice at its review: it names no fee
@@ -1808,7 +1809,9 @@ export async function ownSendCall(env: Env, local: Local, expected: Hex, step = 
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, () => overSaved(env.db, async () => {
     const saved = await pendingPayment(env.db, local, expected)
     if (!saved) throw new Error('No matching pending payment.')
-    if (!sameRoute(saved, local) || await local.client.getChainId() !== saved.chain) throw new Error('The relayer or chain changed.')
+    // Whichever relayer this build names: the bytes go to the person, and a fee they name is paid
+    // to the account they were signed for.
+    if (await local.client.getChainId() !== saved.chain) throw new Error('The chain changed.')
     step('Checking the saved payment')
     if ((await checkSaved(env, local, saved, step, true)).included) throw new Error('This transaction is on the chain already. Check its receipt.')
     const tx = fromService(saved.safeTx)
@@ -1912,7 +1915,7 @@ async function approvePayment(env: Env, local: Local, input: FlatIntent | SafeTx
   } else if (reviewed && reviewed !== registration) throw new Error('Review the current signing key.')
   if (nonce !== intent.nonce) throw new Error('The Safe nonce changed. Review the payment again.')
   if (original && (!cancel || original.original || original.registration !== registration || original.safe !== safe ||
-      BigInt(original.safeTx.nonce) !== nonce || intentOf(original).kind === 'cancel' || !sameRoute(original, local)))
+      BigInt(original.safeTx.nonce) !== nonce || intentOf(original).kind === 'cancel' || (!own && !sameRoute(original, local))))
     throw new Error('Review the current signed payment before cancelling.')
   if (cancel && (hold || (!tree && !original))) throw new Error('Only a pending payment or a D6 payment nonce can be cancelled.')
   if (!tree && state.tree && nonce < BigInt(state.tree.start + 2))

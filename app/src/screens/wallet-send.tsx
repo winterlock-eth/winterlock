@@ -405,7 +405,7 @@ export function WalletSend(props: Props) {
           {open && !reviewing && !ownSigned && <p class="t-small t-muted" data-testid="pending-resend-note">Holding resend {relayed ? 'asks the relayer to send' : 'submits'} the same signed {resent} again without a new signature.</p>}
           {open && !reviewing && sponsored && (
             <OwnSend key={pending.hash} env={env} pending={pending} what={resent} open={ownSigned} disabled={act.busy || delivering}
-              onCancel={!cancelling && relayed ? () => reviewCancel(true) : undefined} />
+              onCancel={!cancelling ? () => reviewCancel(true) : undefined} />
           )}
         </Panel>
         {reviewing && (
@@ -433,7 +433,7 @@ export function WalletSend(props: Props) {
               : open && !ownSigned && <HoldButton key={`resend:${pending.hash}`} label="Hold to resend" disabled={act.busy || delivering} testid="retry-payment" onDone={() => check(true)} />}
             <button class="btn btn--secondary" type="button" disabled={act.busy || delivering} data-testid="check-receipt" onClick={() => check(false)}>Check receipt</button>
             {open && !cancelling && !reviewing && (
-              <button class="btn btn--secondary" type="button" disabled={act.busy || delivering} data-testid="review-cancel" onClick={() => reviewCancel(ownSigned)}>Cancel tx</button>
+              <button class="btn btn--secondary" type="button" disabled={act.busy || delivering} data-testid="review-cancel" onClick={() => reviewCancel()}>Cancel tx</button>
             )}
           </div>
         </ScreenFoot>
