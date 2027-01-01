@@ -1562,7 +1562,8 @@ mod tests {
         }
         let limits = chain::Limits { deadline: std::time::Duration::from_secs(30), answer: 1 << 20, total: 4 << 20 };
         let line = |records: &str| format!("pay --to {} --value 1 --rpc http://x --safe {} --records {}", checksum(&NEW), checksum(&SAFE), folder.0.join(records).display());
-        let quoted = "The endpoint said: \"boom?[2J?[H??Test:         It would pass on the latest block.?  to:     0x00000000000000000000000000000000000000f1?\"";
+        // (runs of spaces are one space: the text has nothing of the shape of the tool's own lines)
+        let quoted = "The endpoint said: \"boom?[2J?[H??Test: It would pass on the latest block.? to: 0x00000000000000000000000000000000000000f1?\"";
 
         // after signing: the test's answer
         let fake = network_of(held.clone(), None);

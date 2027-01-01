@@ -26,21 +26,30 @@ pub trait Rpc {
 
 /// Text that did not come from this tool, such as an endpoint's error message, made fit to print
 /// and marked as someone else's words: printable ASCII only, anything else as a question mark, on
-/// one line, at most 200 characters, between double quotes after the name of who said it. So it
-/// can't clear the screen or pass for a line of the tool's own.
+/// one line, at most 200 characters, between double quotes after the name of who said it. A run
+/// of spaces and tabs is one space: many of them could push the text that follows to the start
+/// of a row on the screen, under the tool's own lines. So the text can't clear the screen or pass
+/// for a line of the tool's own.
 pub fn said(who: &str, text: &str) -> String {
     const MOST: usize = 200;
-    let clean: String = text
-        .chars()
-        .take(MOST)
-        .map(|c| match c {
+    let mut clean = String::new();
+    let mut cut = "";
+    let mut blank = false;
+    for c in text.chars() {
+        let c = match c {
+            ' ' | '\t' if blank => continue,
+            ' ' | '\t' => ' ',
             '"' => '\'',
-            ' ' => ' ',
             c if c.is_ascii_graphic() => c,
             _ => '?',
-        })
-        .collect();
-    let cut = if text.chars().nth(MOST).is_some() { " (cut here)" } else { "" };
+        };
+        if clean.len() == MOST {
+            cut = " (cut here)";
+            break;
+        }
+        blank = c == ' ';
+        clean.push(c);
+    }
     format!("{who} said: \"{clean}\"{cut}")
 }
 
@@ -63,6 +72,8 @@ const LIMITS: Limits = Limits { deadline: Duration::from_secs(90), answer: 1 << 
 #[derive(Debug)]
 pub struct Curl {
     url: String,
+    /// Whether the URL names this computer. Then curl uses no proxy.
+    local: bool,
     limits: Limits,
 }
 
@@ -89,14 +100,17 @@ impl Curl {
         if url.chars().any(|c| c.is_control() || c == ' ') || !(lower.starts_with("http://") || lower.starts_with("https://")) {
             return Err("--rpc takes the URL of a JSON-RPC endpoint, which starts with https://.".into());
         }
-        if let Some(rest) = lower.strip_prefix("http://")
-            && !this_computer(rest)
-        {
+        let (plain, rest) = match lower.strip_prefix("http://") {
+            Some(rest) => (true, rest),
+            None => (false, lower.strip_prefix("https://").unwrap_or_default()),
+        };
+        let local = this_computer(rest);
+        if plain && !local {
             return Err("--rpc takes an https:// URL. http:// is taken only for an endpoint on this computer (127.0.0.1, localhost or [::1]): \
                         on the way to another computer, anyone could read and change what is sent."
                 .into());
         }
-        Ok(Curl { url: url.into(), limits: LIMITS })
+        Ok(Curl { url: url.into(), local, limits: LIMITS })
     }
 }
 
@@ -106,8 +120,10 @@ fn quoted(value: &str) -> String {
 }
 
 /// curl's configuration for these requests: one POST each, over one connection, and no request
-/// after one that failed.
-fn configuration(url: &str, bodies: &[String], limits: &Limits) -> String {
+/// after one that failed. curl follows no redirect unless it is told to, and this does not tell
+/// it. `local`: the endpoint is on this computer, and no proxy is used for it, whatever the
+/// environment names: through a proxy the requests would leave this computer.
+fn configuration(url: &str, local: bool, bodies: &[String], limits: &Limits) -> String {
     // fail-early counts for all requests. So does -q, which comes on the command line.
     let mut out = String::from("fail-early\n");
     let seconds = limits.deadline.as_secs().max(1);
@@ -119,6 +135,9 @@ fn configuration(url: &str, bodies: &[String], limits: &Limits) -> String {
         out.push_str("silent\nshow-error\ngloboff\nproto = \"=http,https\"\n");
         out.push_str(&format!("connect-timeout = {}\nmax-time = {seconds}\nmax-filesize = {}\n", seconds.min(20), limits.answer));
         out.push_str("header = \"Content-Type: application/json\"\n");
+        if local {
+            out.push_str("noproxy = \"*\"\n");
+        }
         out.push_str(&format!("url = {}\ndata = {}\n", quoted(url), quoted(body)));
     }
     out
@@ -195,6 +214,13 @@ fn capped(mut from: impl Read, most: usize) -> Vec<u8> {
 
 impl Rpc for Curl {
     fn ask(&self, requests: &[Request]) -> Result<Vec<Answer>, String> {
+        self.ask_in(requests, &[])
+    }
+}
+
+impl Curl {
+    /// Asks with these variables added to curl's environment. The tool adds none: a test does.
+    fn ask_in(&self, requests: &[Request], environment: &[(&str, &str)]) -> Result<Vec<Answer>, String> {
         let limits = self.limits;
         let bodies: Vec<String> = requests
             .iter()
@@ -205,6 +231,7 @@ impl Rpc for Curl {
         // -q first: only this configuration, not a .curlrc of the user.
         let mut child = Command::new("curl")
             .args(["-q", "--config", "-"])
+            .envs(environment.iter().copied())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -215,7 +242,7 @@ impl Rpc for Curl {
         let answers_read = thread::spawn(move || capped(stdout, limits.total));
         let errors_read = thread::spawn(move || capped(stderr, 4_000));
         // curl reads all of its configuration before it sends anything.
-        let written = stdin.write_all(configuration(&self.url, &bodies, &limits).as_bytes());
+        let written = stdin.write_all(configuration(&self.url, self.local, &bodies, &limits).as_bytes());
         drop(stdin);
         // One deadline for all requests together: curl's own limit is for each of them.
         let started = Instant::now();
@@ -349,6 +376,8 @@ pub mod tests {
         Hang,
         /// The connection is closed without an answer.
         Close,
+        /// A redirect to this URL.
+        Redirect(String),
     }
 
     /// An endpoint on this computer for the real `curl`: a thread that answers each request from
@@ -393,6 +422,7 @@ pub mod tests {
                 while let Some(body) = request(&mut stream) {
                     seen.fetch_add(1, Ordering::SeqCst);
                     let asked: Value = serde_json::from_slice(&body).unwrap();
+                    let mut status = "200 OK".to_string();
                     let body = match reply(asked["method"].as_str().unwrap(), &asked["params"]) {
                         Reply::Result(result) => json!({ "jsonrpc": "2.0", "id": asked["id"], "result": result }).to_string().into_bytes(),
                         Reply::Error(message) => json!({ "jsonrpc": "2.0", "id": asked["id"], "error": { "code": 3, "message": message } }).to_string().into_bytes(),
@@ -402,8 +432,12 @@ pub mod tests {
                             break;
                         }
                         Reply::Close => break,
+                        Reply::Redirect(to) => {
+                            status = format!("307 Temporary Redirect\r\nLocation: {to}");
+                            Vec::new()
+                        }
                     };
-                    let head = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n", body.len());
+                    let head = format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n", body.len());
                     if stream.write_all(head.as_bytes()).and_then(|()| stream.write_all(&body)).is_err() {
                         break;
                     }
@@ -444,7 +478,7 @@ pub mod tests {
 
     #[test]
     fn a_configuration_keeps_each_value_in_its_quotes() {
-        let text = configuration("http://h/?a=\"b\\", &[r#"{"method":"eth_chainId"}"#.into(), "{}".into()], &LIMITS);
+        let text = configuration("http://h/?a=\"b\\", false, &[r#"{"method":"eth_chainId"}"#.into(), "{}".into()], &LIMITS);
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines.iter().filter(|l| **l == "next").count(), 1);
         assert!(lines.contains(&r#"url = "http://h/?a=\"b\\""#));
@@ -455,6 +489,32 @@ pub mod tests {
         assert_eq!(lines[0], "fail-early");
         for limit in ["connect-timeout = 20", "max-time = 90", "max-filesize = 1048576"] {
             assert_eq!(lines.iter().filter(|l| **l == limit).count(), 2, "{limit}");
+        }
+        // nothing tells curl to follow a redirect, and for another computer nothing about a proxy
+        let names: Vec<&str> = lines.iter().map(|l| l.split([' ', '=']).next().unwrap()).collect();
+        for name in ["location", "location-trusted", "max-redirs", "proxy", "noproxy", "insecure"] {
+            assert!(!names.contains(&name), "{name}");
+        }
+        // for an endpoint on this computer: no proxy, said for each request
+        let local = configuration("http://127.0.0.1:8545", true, &["{}".into(), "{}".into(), "{}".into()], &LIMITS);
+        assert_eq!(local.lines().filter(|l| *l == "noproxy = \"*\"").count(), 3);
+        assert!(!local.lines().any(|l| l.starts_with("location")));
+    }
+
+    /// Which endpoints are on this computer, whatever the scheme.
+    #[test]
+    fn an_endpoint_on_this_computer_is_known() {
+        for (url, local) in [
+            ("http://127.0.0.1:8545", true),
+            ("http://localhost", true),
+            ("http://[::1]:8545/x", true),
+            ("https://localhost:8545", true),
+            ("HTTPS://LOCALHOST/", true),
+            ("https://rpc.example/v1/key", false),
+            ("https://127.0.0.1.example.org", false),
+            ("https://localhost@example.org/", false),
+        ] {
+            assert_eq!(Curl::new(url).unwrap().local, local, "{url}");
         }
     }
 
@@ -481,9 +541,16 @@ pub mod tests {
     #[test]
     fn an_endpoints_words_are_plain_and_marked() {
         assert_eq!(said("The endpoint", "execution reverted"), "The endpoint said: \"execution reverted\"");
-        let forged = "x\u{1b}[2J\u{1b}[H\r\nTest:         It would pass on the latest block.\n  to: 0x01 \"quoted\" \u{202e}\u{7f}\t\u{0}\u{e9}";
+        let forged = "x\u{1b}[2J\u{1b}[H\r\nTest:         It would pass on the latest block.\n  to: 0x01 \"quoted\" \u{202e}\u{7f}\u{0}\u{e9}";
         let shown = said("The endpoint", forged);
-        assert_eq!(shown, "The endpoint said: \"x?[2J?[H??Test:         It would pass on the latest block.?  to: 0x01 'quoted' ?????\"");
+        // no run of blanks is left that could set "Test:" and what follows apart as the tool sets them
+        assert_eq!(shown, "The endpoint said: \"x?[2J?[H??Test: It would pass on the latest block.? to: 0x01 'quoted' ????\"");
+        assert!(!shown.contains("  "));
+        // spaces and tabs in any mix are one space, at the start and the end too
+        assert_eq!(said("The endpoint", " \t  a \t\t b\t"), "The endpoint said: \" a b \"");
+        // 300 spaces can't fill a row of the screen, and they do not count towards the cut
+        let wide = format!("failed{}Test:{}It would pass", " ".repeat(300), " ".repeat(9));
+        assert_eq!(said("The endpoint", &wide), "The endpoint said: \"failed Test: It would pass\"");
         assert!(shown.chars().all(|c| c == ' ' || c.is_ascii_graphic()));
         assert_eq!(shown.matches('"').count(), 2);
         let long = said("curl", &"a".repeat(500));
@@ -511,6 +578,36 @@ pub mod tests {
         assert_eq!(read[1], Err("The endpoint said: \"reverted ?[2J?[1;1H?Test: It would pass\"".into()));
         assert_eq!(read[2], Ok(json!("0x1234")));
         assert_eq!(server.requests.load(Ordering::SeqCst), 3);
+    }
+
+    /// A proxy that the environment names is not used for an endpoint on this computer: the
+    /// requests would leave the computer through it. The real curl, with an endpoint and a
+    /// second one that plays the proxy.
+    #[test]
+    fn an_endpoint_on_this_computer_is_asked_without_a_proxy() {
+        let endpoint = serve(|_, _| Reply::Result(json!("0x1")));
+        let proxy = serve(|_, _| Reply::Result(json!("0xbad")));
+        let named = [("http_proxy", proxy.url.as_str()), ("ALL_PROXY", proxy.url.as_str()), ("all_proxy", proxy.url.as_str()), ("no_proxy", ""), ("NO_PROXY", "")];
+        let rpc = endpoint.curl(TEST_LIMITS);
+        assert!(rpc.local);
+        assert_eq!(rpc.ask_in(&[("eth_chainId", json!([])), ("eth_blockNumber", json!([]))], &named).unwrap(), vec![Ok(json!("0x1")), Ok(json!("0x1"))]);
+        assert_eq!((endpoint.requests.load(Ordering::SeqCst), proxy.requests.load(Ordering::SeqCst)), (2, 0));
+        // The same environment does send curl to the proxy where the configuration does not
+        // say otherwise: the check above is not empty.
+        let other = Curl { local: false, ..endpoint.curl(TEST_LIMITS) };
+        assert_eq!(other.ask_in(&[("eth_chainId", json!([]))], &named).unwrap(), vec![Ok(json!("0xbad"))]);
+        assert_eq!((endpoint.requests.load(Ordering::SeqCst), proxy.requests.load(Ordering::SeqCst)), (2, 1));
+    }
+
+    /// An endpoint that answers with a redirect: curl does not go where it points.
+    #[test]
+    fn curl_follows_no_redirect() {
+        let elsewhere = serve(|_, _| Reply::Result(json!("0x1")));
+        let to = elsewhere.url.clone();
+        let endpoint = serve(move |_, _| Reply::Redirect(to.clone()));
+        let refused = endpoint.curl(TEST_LIMITS).ask(&[("eth_chainId", json!([]))]).unwrap_err();
+        assert_eq!(refused, "The endpoint did not answer each request with JSON-RPC. The endpoint said: \"\"");
+        assert_eq!((endpoint.requests.load(Ordering::SeqCst), elsewhere.requests.load(Ordering::SeqCst)), (1, 0));
     }
 
     /// An endpoint that does not answer: the tool stops waiting at the deadline of the whole set.
@@ -542,8 +639,9 @@ pub mod tests {
         let large = |id: u64, bytes: usize| Reply::Raw(format!(r#"{{"jsonrpc":"2.0","id":{id},"result":"0x{}"}}"#, "00".repeat(bytes)).into_bytes());
         // one answer of 300,000 bytes where one may have 100,000: curl refuses it
         let server = serve(move |_, _| large(0, 150_000));
+        // (the answer says how long it is, so every curl stops before it reads the body)
         let one = server.curl(Limits { answer: 100_000, ..TEST_LIMITS }).ask(&[("eth_call", json!([]))]).unwrap_err();
-        assert!(one.starts_with("Asking the endpoint failed.") || one.contains("one answer has more than 100000 bytes"), "{one}");
+        assert_eq!(one, "Asking the endpoint failed. curl said: \"curl: (63) Maximum file size exceeded\"");
         // four answers of 60,000 bytes where all together may have 150,000
         let count = Arc::new(AtomicUsize::new(0));
         let next = count.clone();
