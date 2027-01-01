@@ -233,7 +233,7 @@
         <div class="stack">
           <h2 id="h-limits">What this page sends</h2>
           <p>A Safe’s signed transaction, and the management calls of a Winterlock signer contract, alone or as a batch. Nothing else, and never ETH from the account that sends. For now it sends only on the test networks Base Sepolia, Arbitrum Sepolia and Sepolia.</p>
-          <p>Before the button works, the page asks the network through your wallet whether the target is a Safe made by one of Safe’s own factories (version 1.4.1 or 1.5.0) or a Winterlock signer contract, and whether the transaction would succeed. For a Safe it also asks whether what the transaction does inside the Safe would succeed. It asks all of this again when you press the button, and sends only if every answer is still good.</p>
+          <p>Before the button works, the page asks the network through your wallet whether the target is a Safe made by one of Safe’s own factories (version 1.4.1 or 1.5.0) or a Winterlock signer contract, and whether the transaction would succeed. For a Safe it also asks whether what the transaction does inside the Safe would succeed, and whether the Safe holds the ETH for what it sends and for a fee it signed. It asks all of this again when you press the button, and sends only if every answer is still good.</p>
           <p>The signatures are inside the transaction. Sending it from another account changes nothing in what it does. If it was signed with a relayer’s fee, the Safe pays that fee to the relayer’s account, whoever sends it.</p>
         </div>
         <div class="stack">

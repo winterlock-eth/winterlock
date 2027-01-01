@@ -112,7 +112,7 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a payment goes ou
     }
     expect(onPage(call)).toEqual({
       kind: 'safe', target: safe.toLowerCase(), targets: [{ address: safe.toLowerCase(), is: 'safe' }],
-      lines: [{ text: `The Safe pays 0.0000000000000001 ETH to ${to.toLowerCase()}.` }], fee: null, deadline: null,
+      lines: [{ text: `The Safe pays 0.0000000000000001 ETH to ${to.toLowerCase()}.` }], fee: null, holds: null, deadline: null,
     })
     // its checks of the targets, on this chain's contracts: the wallet's signer contract has the
     // pinned code. The Safe here is a local build, whose proxy differs from the released one in

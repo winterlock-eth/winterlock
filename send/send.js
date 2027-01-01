@@ -252,6 +252,34 @@
     };
   }
 
+  /** The ETH that leaves the Safe with its call: what a plain call sends to another address, and
+   * what the parts of a batch send. Other code run as the Safe is not counted. */
+  function ethSent(safe, inner) {
+    if (inner.operation === 0) return inner.to === safe ? 0n : inner.value;
+    if (inner.to !== BATCHER || "0x" + inner.data.slice(0, 8) !== SELECTORS.batch) return 0n;
+    return batchOf(inner.data.slice(8)).reduce((sum, p) => (p.operation === 0 && p.to !== safe ? sum + p.value : sum), 0n);
+  }
+
+  /** What a Safe must hold for a transaction signed with a fee in ETH, or nothing to check: the
+   * ETH it sends, and the fee's fixed part, baseGas at the signed price. The network is asked
+   * about a transaction at a gas price of 0, where a Safe charges no fee, so a Safe that can't
+   * pay it is not found there. */
+  function holdsOf(safe, inner, gas) {
+    return gas.gasPrice !== 0n && gas.gasToken === ZERO ? { value: ethSent(safe, inner), baseGas: gas.baseGas, gasPrice: gas.gasPrice } : null;
+  }
+
+  /** Whether the Safe holds what `holds` says, by its balance; `price`: the network's gas price,
+   * where the wallet gives it. A Safe pays its fee at the signed price or at the sending
+   * transaction's own where that is lower, so the lower of the two counts. An answer that is no
+   * balance is no check. */
+  function checkHolds(holds, balance, price) {
+    const quantity = (v) => typeof v === "string" && /^0x[0-9a-fA-F]+$/.test(v);
+    if (!quantity(balance)) refuse("This page could not read the Safe’s balance through your wallet. It sends nothing to a Safe it could not check.");
+    const at = quantity(price) && BigInt(price) < holds.gasPrice ? BigInt(price) : holds.gasPrice;
+    if (BigInt(balance) < holds.value + holds.baseGas * at)
+      refuse("This page doesn’t send this transaction: the Safe holds less ETH than it sends and pays as its fee. It would fail, and the account that sends it would pay the network fee.");
+  }
+
   /** A Safe's execTransaction, read and written again: only a call that reads back to the same
    * bytes is shown, so what the page shows is what the Safe will read. */
   function readExec(call) {
@@ -267,7 +295,7 @@
       lenWord(inner.data) + pad32(inner.data) + lenWord(signatures) + pad32(signatures);
     if (again !== body) refuse(UNUSUAL);
     if (!signatures) refuse("This transaction has no signature. Nobody can send it yet.");
-    return { kind: "safe", target: call.to, targets: [{ address: call.to, is: "safe" }], lines: innerLines(call.to, inner), fee: feeOf(gas), deadline: null };
+    return { kind: "safe", target: call.to, targets: [{ address: call.to, is: "safe" }], lines: innerLines(call.to, inner), fee: feeOf(gas), holds: holdsOf(call.to, inner, gas), deadline: null };
   }
 
   /** The signed part of a signer contract's call, at byte `off` of `body`: a deadline in seconds
@@ -474,7 +502,7 @@
     return m ? `Your wallet answered: ${m}` : "Your wallet gave no answer.";
   }
 
-  const api = { parseInput, describe, checkTarget, checkSender, checkRan, outcomeOf, untilWords, walletError, networkName, eth, Refused, NETWORKS, SELECTORS, SAFE_PROXIES, SAFE_SINGLETONS, SAFE_EVENTS, SIGNER_PREFIX, RIGHTS, BATCHER, MAX_DATA_BYTES };
+  const api = { parseInput, describe, checkTarget, checkSender, checkRan, checkHolds, outcomeOf, untilWords, walletError, networkName, eth, Refused, NETWORKS, SELECTORS, SAFE_PROXIES, SAFE_SINGLETONS, SAFE_EVENTS, SIGNER_PREFIX, RIGHTS, BATCHER, MAX_DATA_BYTES };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof document === "undefined") return;
 
@@ -647,8 +675,8 @@
   /** Every check of the call on its network, through a wallet that is on it: that the account
    * that sends is an ordinary one, that each target is what the call needs there, that the network
    * expects the transaction to go through and how much gas it takes, that a Safe would run its
-   * call well with the gas the page sends, and at the end that the wallet is still on the
-   * network, so all of it was read there. Returns the gas it takes and the gas limit to send with. */
+   * call well with the gas the page sends and holds the ETH for a fee it signed, and at the end
+   * that the wallet is still on the network, so all of it was read there. Returns the gas it takes and the gas limit to send with. */
   async function checkAll(ask, account, call, what) {
     checkSender(await ask("eth_getCode", [account, "latest"]));
     const notes = [`Your wallet is on ${networkName(call.chain)}.`];
@@ -676,6 +704,16 @@
     // a Safe's answer with exactly the gas that is sent: a call inside the Safe that fails, or
     // that would run out of gas there, is found here and not in a block
     if (what.kind === "safe") checkRan(await expect("eth_call", [{ ...tx, gas: limit }, "latest"]));
+    // a fee in ETH: the Safe's balance against what it sends and pays. A wallet that names no gas
+    // price leaves the signed one
+    if (what.holds) {
+      const balance = await ask("eth_getBalance", [call.to, "latest"]);
+      const price = await ask("eth_gasPrice").catch((e) => {
+        if (e instanceof Stale) throw e;
+        return undefined;
+      });
+      checkHolds(what.holds, balance, price);
+    }
     if (!(await onChain(ask, call))) {
       // what was read may be another network's: none of it stays on the page
       $("checks").replaceChildren();

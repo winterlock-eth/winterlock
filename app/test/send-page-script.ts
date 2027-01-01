@@ -29,4 +29,4 @@ const fixture = { exports: {} as SendPage }
 runInNewContext(readFileSync(new URL('../../send/send.js', import.meta.url), 'utf8'), { module: fixture }, { filename: 'send.js' })
 /** The page's pure part. What it returns was made in another context: compare it with `plain`. */
 export const sendPage = fixture.exports
-export const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value))
+export const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value, (_, v) => (typeof v === 'bigint' ? String(v) : v)))

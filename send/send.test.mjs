@@ -12,7 +12,7 @@ const html = readFileSync(new URL('index.html', import.meta.url), 'utf8')
 const { chain: CHAIN, cases } = JSON.parse(readFileSync(new URL('fixtures.json', import.meta.url), 'utf8'))
 const fixture = { exports: {} }
 runInNewContext(script, { module: fixture }, { filename: 'send.js' })
-const { parseInput, describe, checkTarget, checkSender, checkRan, outcomeOf, untilWords, walletError, networkName, eth, Refused, NETWORKS, SAFE_PROXIES, SAFE_SINGLETONS, SAFE_EVENTS, SIGNER_PREFIX, BATCHER } = fixture.exports
+const { parseInput, describe, checkTarget, checkSender, checkRan, checkHolds, outcomeOf, untilWords, walletError, networkName, eth, Refused, NETWORKS, SAFE_PROXIES, SAFE_SINGLETONS, SAFE_EVENTS, SIGNER_PREFIX, BATCHER } = fixture.exports
 /** Safe's proxies by release, and the proxy a Winterlock wallet's own Safe has. */
 const PROXY = Object.fromEntries(Object.entries(SAFE_PROXIES).map(([code, version]) => [version, code]))
 const SAFE_PROXY_CODE = PROXY['1.4.1']
@@ -121,7 +121,7 @@ test('the networks: the wallet’s three test networks, and a call for any other
 test('a payment: what the Safe pays', () => {
   assert.deepEqual(read('payOwn'), {
     kind: 'safe', target: SAFE, targets: [{ address: SAFE, is: 'safe' }],
-    lines: [{ text: `The Safe pays 0.0001 ETH to ${TO}.` }], fee: null, deadline: null,
+    lines: [{ text: `The Safe pays 0.0001 ETH to ${TO}.` }], fee: null, holds: null, deadline: null,
   })
   assert.deepEqual(read('payRelayed').lines, [{ text: `The Safe pays 0.0001 ETH to ${TO}.` }])
   assert.deepEqual(read('cancel').lines, [{ text: 'A cancellation: it uses the Safe’s next transaction number and does nothing else.' }])
@@ -501,6 +501,9 @@ function wallet(answers = {}, info = {}) {
     eth_getStorageAt: SINGLETON_SLOT,
     eth_estimateGas: '0x186a0',
     eth_call: TRUE,
+    // the Safe holds 1 ETH, and the network's gas price is 1 gwei
+    eth_getBalance: '0xde0b6b3a7640000',
+    eth_gasPrice: '0x3b9aca00',
     eth_sendTransaction: HASH,
     eth_getTransactionReceipt: null,
     ...answers,
@@ -626,6 +629,8 @@ async function open({ hash = '', wallets = [], ethereum, now = DEADLINE - 1800 }
  * order: the sender's code, the Safe's code and the code it runs, the gas, the Safe's own answer,
  * and the network once more. */
 const SAFE_CHECKS = ['eth_getCode', 'eth_getCode', 'eth_getStorageAt', 'eth_estimateGas', 'eth_call', 'eth_chainId']
+/** the same for a Safe's transaction signed with a fee in ETH: the Safe's balance and the network's gas price before the last */
+const FEE_CHECKS = [...SAFE_CHECKS.slice(0, -1), 'eth_getBalance', 'eth_gasPrice', 'eth_chainId']
 const CONNECT = ['eth_requestAccounts', 'eth_chainId', ...SAFE_CHECKS]
 const PRESS = ['eth_accounts', 'eth_chainId', ...SAFE_CHECKS]
 /** a receipt's log of the Safe */
@@ -678,7 +683,11 @@ test('the chosen wallet: its account, the checks through it, then the exact call
   const w = wallet()
   const p = await open({ hash: link('payRelayed'), wallets: [w] })
   await p.choose()
+  // signed with a fee in ETH: the Safe's balance is among the checks
+  const CONNECT = ['eth_requestAccounts', 'eth_chainId', ...FEE_CHECKS]
+  const PRESS = ['eth_accounts', 'eth_chainId', ...FEE_CHECKS]
   assert.deepEqual(w.methods(), CONNECT)
+  assert.deepEqual(plain(w.asked[7].params), [SAFE, 'latest'])
   const tx = { from: ACCOUNT, to: SAFE, data: cases.payRelayed.data, value: '0x0' }
   // 100,000 and a quarter, and 30,000: room for the Safe's own bookkeeping
   const gas = '0x' + (155000).toString(16)
@@ -832,6 +841,57 @@ test('a transaction the network expects to fail is not sent; the network’s ans
     assert.match(q.text('status'), /^The network didn’t confirm that this transaction would succeed, so this page doesn’t send it\.[^:]*$/)
     assert.equal(q.$('send').disabled, true)
   }
+})
+
+test('a Safe that holds too little ETH for what it sends and the fee it signed is not sent to', async () => {
+  // what is read: the ETH that leaves the Safe, and the fee's fixed part at the signed price
+  assert.deepEqual(read('payRelayed').holds, { value: String(10n ** 14n), baseGas: '40000', gasPrice: '1' })
+  assert.deepEqual(read('safeBatchFee').holds, { value: String(10n ** 14n), baseGas: '40000', gasPrice: '1' })
+  assert.deepEqual(read('payFeeOpen').holds, { value: String(10n ** 14n), baseGas: '0', gasPrice: '2000000000' })
+  // no fee, or a fee in a token: nothing to check
+  assert.deepEqual([read('payOwn').holds, read('payFeeToken').holds, read('safeBatch').holds, read('cancel').holds], [null, null, null, null])
+  const hex = (n) => '0x' + n.toString(16)
+  const holds = { value: 10n ** 14n, baseGas: 40000n, gasPrice: 1n }
+  checkHolds(holds, hex(10n ** 14n + 40000n), undefined)
+  refuses(() => checkHolds(holds, hex(10n ** 14n + 39999n), undefined), /the Safe holds less ETH than it sends and pays as its fee/)
+  // the lower of the signed price and the network's counts, and the signed one where the wallet names none
+  const priced = { value: 0n, baseGas: 100000n, gasPrice: 100n * 10n ** 9n }
+  checkHolds(priced, hex(10n ** 14n), hex(10n ** 9n))
+  refuses(() => checkHolds(priced, hex(10n ** 14n - 1n), hex(10n ** 9n)), /holds less ETH/)
+  for (const price of [undefined, null, '0x', 'fast', hex(10n ** 12n)]) refuses(() => checkHolds(priced, hex(10n ** 14n), price), /holds less ETH/)
+  // an answer that is no balance is no check
+  for (const balance of [undefined, null, '', '0x', '12', 12]) refuses(() => checkHolds(holds, balance, undefined), /could not read the Safe’s balance/)
+
+  // on the page: said, Send stays off, and a press that got through sends nothing
+  const poor = wallet({ eth_getBalance: hex(10n ** 14n + 39999n) })
+  const p = await open({ hash: link('payRelayed'), wallets: [poor] })
+  await p.choose()
+  assert.equal(p.text('status'), 'This page doesn’t send this transaction: the Safe holds less ETH than it sends and pays as its fee. It would fail, and the account that sends it would pay the network fee.')
+  assert.deepEqual([p.$('status').classes.has('send-warn'), p.$('send').disabled], [true, true])
+  await p.press('send')
+  assert.deepEqual(poor.sent(), [])
+  // enough by a wei, and a wallet that names no gas price: checked, and sent
+  const enough = wallet({ eth_getBalance: hex(10n ** 14n + 40000n), eth_gasPrice: Object.assign(new Error('no such method'), { code: -32601 }) })
+  const q = await open({ hash: link('payRelayed'), wallets: [enough] })
+  await q.choose()
+  assert.match(q.text('status'), /^Checked: the network expects it to succeed/)
+  assert.equal(await q.click('send'), true)
+  assert.equal(enough.sent().length, 1)
+  // a payment without a fee asks for no balance
+  const none = wallet()
+  const r = await open({ hash: link('payOwn'), wallets: [none] })
+  await r.choose()
+  assert.equal(none.asked.some((a) => a.method === 'eth_getBalance' || a.method === 'eth_gasPrice'), false)
+  // the balance falls between the check and the press: the press finds it
+  let spent = false
+  const falls = wallet({ eth_getBalance: () => (spent ? '0x0' : hex(10n ** 18n)) })
+  const t = await open({ hash: link('payRelayed'), wallets: [falls] })
+  await t.choose()
+  assert.equal(t.$('send').disabled, false)
+  spent = true
+  await t.click('send')
+  assert.match(t.text('status'), /the Safe holds less ETH/)
+  assert.deepEqual(falls.sent(), [])
 })
 
 test('a Safe transaction whose call inside the Safe would fail is not sent, though the network would take it', async () => {

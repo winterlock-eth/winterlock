@@ -78,6 +78,8 @@ const cases: Record<string, { to: Address; data: Hex }> = {
   safeBatch: { to: SAFE, data: execCalldata(batchTx([{ to: TO, value: 10n ** 14n, data: '0x' }, { to: USDC, value: 0n, data: transfer }], 4n), SIGNATURES) },
   safeBatchWithSelf: { to: SAFE, data: execCalldata(batchTx([{ to: SAFE, value: 0n, data: '0x' }, { to: TO, value: 10n ** 14n, data: '0x' }], 4n), SIGNATURES) },
   selfWithEth: { to: SAFE, data: exec({ to: SAFE, nonce: 4n, value: 10n ** 14n }) },
+  // a batch signed with a fee in ETH: what it sends to others counts against the Safe's balance, what it sends to itself doesn't
+  safeBatchFee: { to: SAFE, data: execCalldata({ ...batchTx([{ to: TO, value: 10n ** 14n, data: '0x' }, { to: SAFE, value: 5n, data: '0x' }, { to: USDC, value: 0n, data: transfer }], 4n), baseGas: 40_000n, gasPrice: 1n, refundReceiver: RECEIVER }, SIGNATURES) },
   swapOwner: { to: SAFE, data: onSafe(encodeFunctionData({ abi: OWNERS, functionName: 'swapOwner', args: [PREVIOUS, MEMBER, NEW_OWNER] })) },
   addOwner: { to: SAFE, data: onSafe(encodeFunctionData({ abi: OWNERS, functionName: 'addOwnerWithThreshold', args: [NEW_OWNER, 2n] })) },
   removeOwner: { to: SAFE, data: onSafe(encodeFunctionData({ abi: OWNERS, functionName: 'removeOwner', args: [PREVIOUS, MEMBER, 1n] })) },
