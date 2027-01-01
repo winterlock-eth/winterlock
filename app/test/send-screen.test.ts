@@ -721,7 +721,7 @@ describe('Send from the person’s own account, where the host offers it (SendPo
     expect(made.asked).toHaveLength(1)
     expect(made.asked[0].own).toBeUndefined()
     const offer = one(s.tree, 'own-offer')
-    expect(text(offer)).toContain('Your wallet then signs it without a relayer’s fee, and an ordinary account of yours sends it and pays the network fee.')
+    expect(text(offer)).toContain('You can send it from an ordinary account of your own instead: your wallet then signs it without a relayer’s fee, and that account pays the network fee.')
     expect(text(one(offer, 'own-offer-review'))).toBe('Send it from my own account')
     await s.act((t) => click(t, 'own-offer-review'))
     expect(made.asked).toHaveLength(2)

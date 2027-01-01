@@ -72,7 +72,7 @@ export const SEND_TEXTS = {
   ownChoose: 'Pay the network fee from my own account',
   ownBack: 'Let the relayer send it',
   ownOffer: 'Send it from my own account',
-  ownNote: 'Your wallet then signs it without a relayer’s fee, and an ordinary account of yours sends it and pays the network fee.',
+  ownNote: 'You can send it from an ordinary account of your own instead: your wallet then signs it without a relayer’s fee, and that account pays the network fee.',
   /** data-testid="send-total": what leaves at most, the amount and the fee, where both are ETH */
   total: 'Total at most',
   /** under Details */
