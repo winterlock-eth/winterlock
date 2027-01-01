@@ -143,7 +143,10 @@ function holds(v: View, chain: Chain): string | null {
   const b = balancesOf(v)
   if (!b) return null
   const parts = [`${explain.amount(b.native, 18)} ${chain.native}`]
-  for (const t of b.tokens) if (t.balance !== null && t.balance > 0n) parts.push(`${explain.amount(t.balance, t.token.decimals)} ${t.token.symbol}`)
+  for (const t of b.tokens) {
+    if (t.balance === null) parts.push(`${t.token.symbol} not read`)
+    else if (t.balance > 0n) parts.push(`${explain.amount(t.balance, t.token.decimals)} ${t.token.symbol}`)
+  }
   return `Holds ${parts.join(' · ')}`
 }
 

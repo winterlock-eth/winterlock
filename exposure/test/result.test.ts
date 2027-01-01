@@ -179,3 +179,24 @@ describe('Can’t tell from modules only', () => {
     expect(findAll(next2, (el) => el.tag === 'h2')[0].textContent).toBe('Look at what we couldn’t read')
   })
 })
+
+describe('holds', () => {
+  it('shows "not read" for token balances that could not be read and omits zero balances', async () => {
+    const chain = chainByShortName('eth')!
+    const top = await buildSafe(chain, { owners: 'exposed' })
+    top.report.balances = {
+      native: 1_500_000_000_000_000_000n,
+      tokens: [
+        { token: { address: addr('usdc'), symbol: 'USDC', decimals: 6 }, balance: null },
+        { token: { address: addr('dai'), symbol: 'DAI', decimals: 18 }, balance: 0n },
+        { token: { address: addr('weth'), symbol: 'WETH', decimals: 18 }, balance: 500_000_000_000_000_000n },
+      ],
+    }
+    const nodes = renderResult(top, [], chain) as unknown as FakeEl[]
+    const addrLine = findAll(nodes, (el) => el.attrs.class === 'addr')[0]
+    expect(addrLine.textContent).toContain('Holds 1.5 ETH · USDC not read · 0.5 WETH')
+    expect(addrLine.textContent).not.toContain('DAI')
+    const pictureHolds = findAll(nodes, (el) => el.attrs.class === 'holds')[0]
+    expect(pictureHolds.textContent).toBe('Holds 1.5 ETH · USDC not read · 0.5 WETH')
+  })
+})
