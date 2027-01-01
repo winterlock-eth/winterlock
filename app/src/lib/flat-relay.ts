@@ -111,6 +111,15 @@ export class RelaySlowError extends Error {
   }
 }
 
+/** Requests that ended without any answer of the relayer's: the connection failed. */
+const unanswered = new WeakSet<object>()
+
+/** Whether `e` says the relayer didn't do what it was asked: it refused, it was slow, or it gave no
+ * answer at all. Where that stands in the way of a review, the person's own account can send in the
+ * relayer's place (own-send.ts): their choice, never what the wallet does by itself. */
+export const relayerFailed = (e: unknown): boolean =>
+  e instanceof RelayError || e instanceof RelaySlowError || (typeof e === 'object' && e !== null && unanswered.has(e))
+
 async function request<T>(url: string, path: string, body?: unknown, timeout = 15_000, chain?: number): Promise<T> {
   const testnets = flatTestnets()
   const id = chain ?? (body as { chainId?: unknown } | undefined)?.chainId
@@ -120,7 +129,9 @@ async function request<T>(url: string, path: string, body?: unknown, timeout = 1
     redirect: 'error', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(timeout),
     ...body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) },
   }).catch((e: unknown) => {
-    throw (e as Error)?.name === 'TimeoutError' ? new RelaySlowError(path.startsWith('/flat/') || (path === '/transactions' && body !== undefined), e) : e
+    if ((e as Error)?.name === 'TimeoutError') throw new RelaySlowError(path.startsWith('/flat/') || (path === '/transactions' && body !== undefined), e)
+    if (typeof e === 'object' && e !== null) unanswered.add(e)
+    throw e
   })
   if (!testnets) {
     const json = await response.json()
@@ -395,8 +406,11 @@ export async function quoteFlat(chain: number, wallet: Pick<FlatAccount, 'safe' 
   const terms = await request<Terms & { mode?: string }>(url, '/', undefined, 15_000, chain)
   const receiver = getAddress(terms.feeAccount)
   const here = terms.chains.find(c => c.chainId === chain) as (Terms['chains'][number] & { served?: boolean }) | undefined
-  if (receiver === zeroAddress || !here || here.currencies.ETH !== null || (terms.mode === 'testnet' && here.served !== true))
-    throw new Error(flatTestnets() ? `The relayer doesn’t take payments on ${flatNetworkName(chain)} right now.` : 'The local relayer does not serve this chain in ETH.')
+  if (receiver === zeroAddress || !here || here.currencies.ETH !== null || (terms.mode === 'testnet' && here.served !== true)) {
+    const away = new Error(flatTestnets() ? `The relayer doesn’t take payments on ${flatNetworkName(chain)} right now.` : 'The local relayer does not serve this chain in ETH.')
+    unanswered.add(away)
+    throw away
+  }
   const q = await request<Quote>(url, '/quote', {
     chainId: chain, safe, to: tx.to, value: tx.value.toString(), data: tx.data, operation: tx.operation,
     nonce: tx.nonce.toString(), currency: 'ETH',
