@@ -73,8 +73,9 @@ The tool reads the words from standard input: 12 or 24 words.
   `stty sane` and press Enter to put it right.
 - For the fifth of a second after Enter, the terminal is also without line mode. In that time
   the keys that stop a program, such as Ctrl-C, are read as text and stop nothing, so they
-  cannot leave the terminal in that state. A program that is killed from outside in that time
-  can. `stty sane` puts that right too.
+  cannot leave the terminal in that state. The tool then refuses the text, because it is more
+  than the words. A program that is killed from outside in that time can leave the terminal in
+  that state. `stty sane` puts that right too.
 
 To give the words from a file:
 
@@ -237,7 +238,8 @@ will do. The file `tx.json` holds the same transaction as one line:
 
 The tool writes no file over another. If the file of `--out` exists already, the tool refuses at
 the start, before it asks for the words. Give another name, or remove the file. The same holds
-for the file that `read` writes. So a file with that name after a run is always of that run.
+for the file that `read` writes. So when a run ends with another exit code than 1 or 2, a file
+with that name is of that run.
 
 Step 2. Test the new owner. Let the new owner approve and send a small transaction of the Safe
 with its own wallet. Go on only when that has worked.
