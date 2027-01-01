@@ -448,9 +448,6 @@ fn transact(env: &mut Env, action: &Action, what: &What, keys: Keys) -> Result<D
     if action.export {
         let report = Report { state: &state, safe: Some(safe.address), signer, does: &planned.does, notes, safe_tx: Some((hash, safe.nonce)), to: safe.address, data: &[], from: None, test: Test::None };
         let part = format!("{}:{}", checksum(&member.address), encode0x(&envelope));
-        if let Some(path) = &action.out {
-            write_file(path, &format!("{part}\n"))?;
-        }
         let needed = safe.threshold;
         let text = format!(
             "{}\nThis is the part of one owner. The Safe needs the approval of {needed}. The line below is this member's part.\n\
@@ -767,7 +764,7 @@ mod tests {
     }
 
     /// A Safe with one owner, the member: each action gives an `execTransaction` whose only
-    /// signature is the member's envelope, which the key's verifier takes for the member's digest.
+    /// signature is the member's envelope, and the core's check accepts its proof for the member's digest.
     #[test]
     fn actions_of_a_wallet_with_one_owner() {
         let folder = Folder::new();
@@ -1028,13 +1025,13 @@ mod tests {
         assert_eq!(signatures[97..129], word_u64(130 + 32 + envelope as u64));
         // each envelope is at its owner's place
         let at = |place: usize| &signatures[place + 32..place + 32 + envelope];
-        let proves = |member: &MemberState, words: &str, envelope: &[u8]| {
+        let accepted = |member: &MemberState, words: &str, envelope: &[u8]| {
             let context = act::vote_context(held.chain, member, 0, &member.row(0));
             let digest = sign::vote_digest(&context, &SAFE, &tx).unwrap();
             leansphincs160::verify_proof(&public(words).0.pays, &digest, &envelope[448..])
         };
         let (first, second) = if low == mine.address { ((&mine, ABANDON_12), (&theirs, ABANDON_24)) } else { ((&theirs, ABANDON_24), (&mine, ABANDON_12)) };
-        assert!(proves(first.0, first.1, at(130)) && proves(second.0, second.1, at(130 + 32 + envelope)));
+        assert!(accepted(first.0, first.1, at(130)) && accepted(second.0, second.1, at(130 + 32 + envelope)));
 
         // a part for another transaction, a part of this member itself, and three parts
         let other = ran(&format!("{} --with {part}", pay.replace("--value 7", "--value 8")), ABANDON_12, Some(&rpc));

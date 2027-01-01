@@ -52,7 +52,8 @@ Options of the actions:
 
 For a Safe that needs more than one approval:
   --sender 0x..             An owner that sends the transaction itself.
-  --export                  Print only this member's part: 0xMEMBER:0xPART
+  --export                  Print only this member's part, as one line on
+                            standard output: 0xMEMBER:0xPART
   --with 0xMEMBER:0xPART    Another member's part. May be repeated.
   --with-signature 0xOWNER:0xSIGNATURE
                             An owner's ECDSA signature (65 bytes) of the SafeTx
@@ -321,6 +322,9 @@ fn action(options: &Options) -> Result<Action, String> {
     if export && (sender.is_some() || !with.is_empty() || !with_signature.is_empty()) {
         return Err("--export prints only this member's part. It goes without --sender, --with and --with-signature.".into());
     }
+    if export && options.has("--out") {
+        return Err("--out writes a whole transaction, and --export prints one part of it. Take the part from standard output.".into());
+    }
     Ok(Action {
         task,
         source,
@@ -494,6 +498,7 @@ mod tests {
     #[test]
     fn export_and_from() {
         assert!(act(&format!("pay --to {A} --value 1 --rpc http://x --export")).export);
+        assert!(refused(&format!("pay --to {A} --value 1 --rpc http://x --export --out f")).contains("Take the part from standard output"));
         for other in [format!("--sender {B}"), format!("--with {B}:0x01")] {
             assert!(refused(&format!("pay --to {A} --value 1 --rpc http://x --export {other}")).contains("only this member's part"));
         }

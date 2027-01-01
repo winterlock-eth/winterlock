@@ -31,13 +31,14 @@ The Safe lists a [FlatMember](contracts/src/flat/FlatMember.sol) proxy as one ow
 | [`hardware/board-signer/`](hardware/board-signer/README.md) | ESP32 platform and flash simulations. No hardware signer is approved. |
 | `core/`, `core-wasm/` | The keys' cryptography and rules in `no_std` Rust, for the browser, the board and the phone, and its WebAssembly bindings |
 | `request/` | The signer's [requests and replies](docs/signer-protocol.md) in `no_std` Rust, for the phone and the board: parsing, what is refused, and every digest rebuilt from the contents |
+| [`exit/`](exit/README.md) | A command-line tool for the case that Winterlock's relayer and extension are not available: recovery words in, a signed Safe transaction out, which any account can send. Unaudited, for the test networks |
 | [`formal/`](formal/flat-owner/implementation/README.md) | Flat owner model and bytecode proofs, verifier proofs, device and signing history checks |
 | `exposure/` | The exposure check: a TypeScript library on viem and the page at winterlock.eth/check; `exposure/README.md` |
 | `signer/` | The Python reference and the tools that write the shared test vectors; `signer/README.md` |
 | [`docs/`](docs/README.md) | Design, release evidence, assumptions, measurements and decision history |
 | `index.html`, `fonts/`, `design/`, `wallet/`, `security/`, `compare/`, `how-it-works/`, `docs-site/`, `freeze/`, `freeze-or-fork/`, `proof/`, `board/`, `extension/` | The site at winterlock.eth: the home page, its fonts, the design system's copy the pages load, the wallet, security and comparison pages, how it works, the docs overview and glossary (served at `/docs/`), the freeze scenario, freeze or fork, the proofs, and the board and extension status pages |
 | `build-site.sh` | Assembles the site to publish |
-| `Cargo.toml` | The Rust workspace: `core/`, `core-wasm/`, `request/`, the board's `logic/` and `wasm/`, and `android/`'s crates, with one `Cargo.lock` and `target/` |
+| `Cargo.toml` | The Rust workspace: `core/`, `core-wasm/`, `request/`, `exit/`, the board's `logic/` and `wasm/`, and `android/`'s crates, with one `Cargo.lock` and `target/` |
 
 ## Build and test
 

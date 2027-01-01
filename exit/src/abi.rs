@@ -204,8 +204,8 @@ pub fn approval_digest(row: u128, safe: &Address, safe_tx_hash: &Word, nonce: &U
     )
 }
 
-/// `edit`: the key `next` at the row `target`, granted by the key at the row `signer` and proved by
-/// itself. Anyone can send it until the deadline.
+/// `edit`: the key `next` at the row `target`, with the grant of the key at the row `signer` and
+/// the new key's own signature of the same statement. Anyone can send it until the deadline.
 pub fn edit(signer: u128, target: u128, next: &Key, deadline: u64, grant: &[u8], possession: &[u8], survivor: u128) -> Vec<u8> {
     // Eleven words come first: the two rows, the key's six, the places of the grant and of the
     // possession, and the survivor.
