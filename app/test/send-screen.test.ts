@@ -676,3 +676,120 @@ describe('Send’s fee options (a design option)', () => {
     expect(one(free.s.tree, 'fee-options')).toBeUndefined()
   })
 })
+
+describe('Send from the person’s own account, where the host offers it (SendPort.ownAfter)', () => {
+  /** A host whose relayer refuses the review (`away`), and which reviews for the own account:
+   * no fee, and the hold only signs. */
+  function ownHost(away: boolean) {
+    const made = port()
+    const refusal = new Error('The relayer doesn’t take payments on Base Sepolia right now.')
+    const review = made.host.review
+    made.host.review = async (ask, step) => {
+      if (ask.own) {
+        made.asked.push(ask)
+        return { to: ask.to, amount: parseEther(ask.amount), decimals: 18, unit: 'ETH', nonce: 3, fee: null, less: false, check: check({ to: ask.to }), listed: [], own: true, sends: false }
+      }
+      if (away) {
+        made.asked.push(ask)
+        throw refusal
+      }
+      return review(ask, step)
+    }
+    made.host.ownAfter = (e?: unknown) => e === undefined || e === refusal
+    return made
+  }
+  async function filled(made: ReturnType<typeof port>) {
+    const s = await open(made.host, null)
+    await s.act((t) => type(t, 'to-input', TO))
+    await s.act((t) => type(t, 'amount-input', '0.1'))
+    await s.act((t) => submit(t))
+    return s
+  }
+
+  it('a host without it: no offer after a refusal, no choice on the review', async () => {
+    const s = await filled(port({ refuse: 'The relayer doesn’t take payments on Base Sepolia right now.' }))
+    expect(one(s.tree, 'own-offer')).toBeUndefined()
+    const r = await filled(port())
+    expect(one(r.tree, 'own-choose')).toBeUndefined()
+    expect(one(r.tree, 'own-back')).toBeUndefined()
+  })
+
+  it('after the relayer’s refusal: its words, and under them the way to a review for the own account, never by itself', async () => {
+    const made = ownHost(true)
+    const s = await filled(made)
+    expect(text(one(s.tree, 'error'))).toContain('doesn’t take payments')
+    expect(made.asked).toHaveLength(1)
+    expect(made.asked[0].own).toBeUndefined()
+    const offer = one(s.tree, 'own-offer')
+    expect(text(offer)).toContain('Your wallet then signs it without a relayer’s fee, and an ordinary account of yours sends it and pays the network fee.')
+    expect(text(one(offer, 'own-offer-review'))).toBe('Send it from my own account')
+    await s.act((t) => click(t, 'own-offer-review'))
+    expect(made.asked).toHaveLength(2)
+    expect(made.asked[1]).toMatchObject({ to: TO, amount: '0.1', token: null, own: true })
+    // the review of it: no fee from the wallet, and the hold only signs
+    expect(one(s.tree, 'send-review')).toBeDefined()
+    expect(one(s.tree, 'error')).toBeUndefined()
+    const cost = one(s.tree, 'relayer-cost')
+    expect(cost.props['data-own']).toBe('true')
+    expect(text(cost)).toBe('No fee from your wallet. An ordinary account of yours sends it and pays the network fee.')
+    expect(one(s.tree, 'send-total')).toBeUndefined()
+    expect(hold('hold-send')).toMatchObject({ label: 'Hold to sign', disabled: false })
+    await s.act(() => hold('hold-send')!.onDone())
+    expect(made.signed).toHaveLength(1)
+    expect(made.signed[0]).toMatchObject({ own: true, fee: null, to: TO })
+  })
+
+  it('a refusal that the own account doesn’t get around: no offer', async () => {
+    const made = ownHost(false)
+    made.host.review = async () => {
+      throw new Error('Enter a positive amount within your Safe balance.')
+    }
+    const s = await filled(made)
+    expect(text(one(s.tree, 'error'))).toContain('positive amount')
+    expect(one(s.tree, 'own-offer')).toBeUndefined()
+  })
+
+  it('on a review with the relayer’s fee: a quiet choice under the fee, which reviews afresh for the own account, and the way back', async () => {
+    const made = ownHost(false)
+    const s = await filled(made)
+    expect(text(one(s.tree, 'relayer-cost'))).toMatch(/^Fee/)
+    expect(hold('hold-send')).toMatchObject({ label: 'Hold to sign and send' })
+    const choose = one(s.tree, 'own-choose')
+    expect(text(choose)).toBe('Pay the network fee from my own account')
+    expect(choose.props.class).toBe('btn btn--quiet')
+    await s.act((t) => click(t, 'own-choose'))
+    expect(made.asked.at(-1)).toMatchObject({ own: true, amount: '0.1' })
+    expect(one(s.tree, 'relayer-cost').props['data-own']).toBe('true')
+    expect(one(s.tree, 'own-choose')).toBeUndefined()
+    expect(text(one(s.tree, 'own-back'))).toBe('Let the relayer send it')
+    await s.act((t) => click(t, 'own-back'))
+    expect(made.asked.at(-1)?.own).toBeUndefined()
+    expect(text(one(s.tree, 'relayer-cost'))).toMatch(/^Fee/)
+    expect(hold('hold-send')).toMatchObject({ label: 'Hold to sign and send' })
+    // nothing was signed on the way
+    expect(made.signed).toHaveLength(0)
+  })
+
+  it('after a failed signature: no choice of route either, Change alone', async () => {
+    const made = ownHost(false)
+    made.host.sign = async () => {
+      throw new Error('The Safe nonce changed. Review the payment again.')
+    }
+    const s = await filled(made)
+    expect(one(s.tree, 'own-choose')).toBeDefined()
+    await s.act(() => hold('hold-send')!.onDone())
+    expect(text(one(s.tree, 'error'))).toContain('nonce changed')
+    expect(one(s.tree, 'own-choose')).toBeUndefined()
+    expect(one(s.tree, 'hold-send')).toBeUndefined()
+    expect(one(s.tree, 'edit-payment')).toBeDefined()
+  })
+
+  it('Change leads back to the form without the offer', async () => {
+    const made = ownHost(true)
+    const s = await filled(made)
+    await s.act((t) => click(t, 'own-offer-review'))
+    await s.act((t) => click(t, 'edit-payment'))
+    expect(one(s.tree, 'amount-input')).toBeDefined()
+    expect(one(s.tree, 'own-offer')).toBeUndefined()
+  })
+})

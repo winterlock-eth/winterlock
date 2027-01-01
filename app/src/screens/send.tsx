@@ -66,6 +66,13 @@ export const SEND_TEXTS = {
   atMost: 'at most',
   feeTip: (wallet: boolean) => `The most ${wallet ? 'your wallet' : 'this account'} pays the relayer for sending it.`,
   noFee: 'No fee.',
+  /** a payment for the person's own account to send (lib/own-send.ts): its fee line, the choice of
+   * it under a relayer's fee and the way back, and the offer where the relayer's review failed */
+  ownFee: 'No fee from your wallet. An ordinary account of yours sends it and pays the network fee.',
+  ownChoose: 'Pay the network fee from my own account',
+  ownBack: 'Let the relayer send it',
+  ownOffer: 'Send it from my own account',
+  ownNote: 'Your wallet then signs it without a relayer’s fee, and an ordinary account of yours sends it and pays the network fee.',
   /** data-testid="send-total": what leaves at most, the amount and the fee, where both are ETH */
   total: 'Total at most',
   /** under Details */
@@ -390,7 +397,7 @@ const feePrice = (coin: FeeCoin, chain: number, quotes: Quotes | null): number |
  * drawn anew at each change by a new key. */
 export function ReviewFee(props: { review: SendReview; chain: number; quotes: Quotes | null; wallet: boolean; most?: bigint; mark?: number }) {
   const { fee } = props.review
-  if (!fee) return <p data-testid="relayer-cost">{TEXTS.noFee}</p>
+  if (!fee) return <p data-testid="relayer-cost" data-own={props.review.own ? 'true' : undefined}>{props.review.own ? TEXTS.ownFee : TEXTS.noFee}</p>
   const marked = (figure: ComponentChildren, part: 'coin' | 'usd') =>
     props.mark ? (
       <span class="mark-updated" key={`${part}-${props.mark}`} data-testid={`fee-mark-${part}`}>
@@ -722,6 +729,9 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
   // how often "Send when gas is low" was checked or unchecked on this review: the fee's figures
   // marked at each (ReviewFee)
   const [feeMark, setFeeMark] = useState(0)
+  // the host refused the review in a way the person's own account gets around (SendPort.ownAfter):
+  // under the refusal, the way to a review for it
+  const [ownOffer, setOwnOffer] = useState(false)
 
   // a new review asks the host for its fee options afresh, Normal, no tip and sent at once; back on
   // the form, none
@@ -881,18 +891,21 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
     setInUsd(!dollars)
   }
 
-  /** The host's review of what the form holds: the amount as typed, never parsed here. */
-  async function next(e: Event) {
-    e.preventDefault()
+  /** The host's review of what the form holds: the amount as typed, never parsed here. `own`: for
+   * the person's own account to send, their choice on the form or on a review (SendAsk.own). */
+  async function next(e: Event | null, own = false) {
+    e?.preventDefault()
     if (busy) return
     setInstead(null)
+    setOwnOffer(false)
     const shownName = toName ?? null
     const r = await act.run(async (step) => {
       const recipient = recipientOf(to, names ? named : undefined)
       try {
-        return await port.review({ to: recipient, amount, token, max, balance }, step)
+        return await port.review({ to: recipient, amount, token, max, balance, ...(own ? { own: true } : {}) }, step)
       } catch (err) {
         if (err instanceof TokenRefused) setInstead(err.token)
+        if (!own && port.ownAfter?.(err)) setOwnOffer(true)
         throw err
       }
     })
@@ -922,6 +935,7 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
   /** Back to the form, every field as it stood. */
   function change() {
     act.setError(null)
+    setOwnOffer(false)
     setReview(null)
   }
 
@@ -1012,6 +1026,14 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
             {toAddress && <ToRecipient address={toAddress} chain={chain} from={port.safe} testid="to-address" disabled={busy} ens={toName} elsewhere={elsewhere} onKnown={setRecordName} />}
             {busy && <Progress step={act.step} started={act.started} />}
             <ErrorLine error={act.error} />
+            {ownOffer && !busy && (
+              <div class="stack stack--sm" data-testid="own-offer">
+                <p class="t-small">{TEXTS.ownNote}</p>
+                <button type="button" class="btn btn--secondary" data-testid="own-offer-review" onClick={() => void next(null, true)}>
+                  {TEXTS.ownOffer}
+                </button>
+              </div>
+            )}
             {instead && <TokenInstead token={instead} onSwitch={() => sendInstead(instead)} />}
             {/* the one action, pinned where the review's hold then stands */}
             <ScreenFoot testid="send-form-foot">
@@ -1036,6 +1058,13 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
                     setFeeMark((n) => n + 1)
                   }}
                 />
+              )}
+              {/* the other route for the same payment, where the host has one: reviewed afresh; after
+                  a failed signature, Change alone leads on */}
+              {!busy && (!act.error || act.error === PHONE_CLOSED) && port.ownAfter?.() && (
+                <button type="button" class="btn btn--quiet" data-testid={review.own ? 'own-back' : 'own-choose'} onClick={() => void next(null, !review.own)}>
+                  {review.own ? TEXTS.ownBack : TEXTS.ownChoose}
+                </button>
               )}
               <ReviewFolds>
                 {fees && review.fee && <FeeOptions fees={fees} coin={review.fee.coin} price={feePrice(review.fee.coin, chain, quotes)} choice={feeChoice} onChoice={setFeeChoice} />}

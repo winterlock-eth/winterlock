@@ -24,6 +24,9 @@ export interface SendAsk {
   token: Address | null
   max: boolean
   balance: bigint | null
+  /** for the person's own account to send in place of a relayer (lib/own-send.ts): the host asks
+   * no relayer, and its review has no fee */
+  own?: boolean
 }
 
 /** The review the host gives back: the transfer as it will be signed, in the token's own units. */
@@ -47,6 +50,9 @@ export interface SendReview extends Transfer {
   /** false where the hold only signs it, and others' signatures must follow before it is sent (a
    * team Safe's proposal under its threshold); the hold signs and sends it where unsaid */
   sends?: boolean
+  /** for the person's own account to send (SendAsk.own): no relayer sends it and the account pays no
+   * fee; the hold only signs it */
+  own?: boolean
 }
 
 /** Where Send's screens lead, as the host routes them. */
@@ -84,6 +90,11 @@ export interface SendPort {
   own: OwnAccounts
   /** the review of what the form holds; throws with the words to show where the host refuses it */
   review(ask: SendAsk, step: Step): Promise<SendReview>
+  /** whether the person's own account can send in a relayer's place (SendAsk.own): with no
+   * argument, whether the host offers that at all; with what its review threw, whether that
+   * refusal is one the own account gets around (the relayer refused, or didn't answer). None where
+   * the host has no such way. */
+  ownAfter?(refusal?: unknown): boolean
   /** the fee options for a review with a fee (lib/send-fees.ts): its speeds, a tip in steps and,
    * where the network has one, the low-gas window; none, or null, where the host gives none, and
    * the review shows no options. The review shows the choice; what is signed stays the review. */
