@@ -305,12 +305,16 @@ function nextSection(v: View, p: Paths | null, chain: Chain, top: Address, path:
           { class: 'next__steps' },
           h('li', null, h('h3', null, 'Get the new keys'), h('p', null, 'You need ', hashBasedTerm(p.replace === 1 ? 'a hash-based key' : `${p.replace} hash-based keys`), ', designed to resist quantum computers.'), h('a', { href: '../wallet/' }, 'See the wallet we’re building')),
           h('li', null, h('h3', null, 'Replace the old ones'), h('p', null, `In Safe’s app, in this Safe’s settings. ${r.threshold === 1 ? 'One of today’s signers approves' : `${r.threshold} of today’s signers approve`} each change.`), h('a', { href: `https://app.safe.global/settings/setup?safe=${chain.shortName}:${r.address}`, target: '_blank', rel: 'noopener noreferrer' }, 'Open this Safe’s signers', newTab())),
-          h('li', null, h('h3', null, 'Check again'), h('p', null, 'Come back here, and let us watch it for changes.'), h('a', { href: '../watch/' }, 'Watch this Safe')),
+          h('li', null, h('h3', null, 'Check again'), h('p', null, chain.watched ? 'Come back here, and let us watch it for changes.' : 'Come back here after you change the signers.'), chain.watched && h('a', { href: '../watch/' }, 'Watch this Safe')),
         ),
         also !== null && h('p', { class: 'next__also' }, also),
       )
     }
-    if (r.verdict.kind === 'protected') return section('Nothing to replace', h('p', { class: 't-lead' }, 'Watch it, to see when a signer or a module changes.'), h('p', { class: 'cluster' }, h('a', { class: 'btn btn--primary', href: '../watch/' }, 'Watch this Safe')))
+    if (r.verdict.kind === 'protected') {
+      return chain.watched
+        ? section('Nothing to replace', h('p', { class: 't-lead' }, 'Watch it, to see when a signer shows new exposure, a guard changes, or the Safe gains or loses authority.'), h('p', { class: 'cluster' }, h('a', { class: 'btn btn--primary', href: '../watch/' }, 'Watch this Safe')))
+        : section('Nothing to replace', h('p', { class: 't-lead' }, 'Come back here to check again if its signers or modules change.'))
+    }
     return section('Look at what we couldn’t read', h('p', { class: 't-lead' }, 'We don’t know enough about this Safe to say what to change.'), h('p', { class: 'cluster' }, opener('evidence', 'See the evidence')))
   }
   const f = v.report.facts
