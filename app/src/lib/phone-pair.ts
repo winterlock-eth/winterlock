@@ -64,7 +64,7 @@ export async function checkPhoneGrant(local: Local, a: Pairing, allowEmpty = fal
   const { client } = local
   const { safe, owner, manager, key, stamp } = a
   const blockNumber = await client.getBlockNumber()
-  const [{ member, row }, wallet] = await Promise.all([
+  const [{ member, row, root }, wallet] = await Promise.all([
     readMember(local, owner, manager, blockNumber), readSafe(local, safe, owner, blockNumber),
     checkedCode(local, profile.adapter, profile.runtime), checkedCode(local, profile.dependency, profile.dependencyRuntime),
   ])
@@ -74,7 +74,7 @@ export async function checkPhoneGrant(local: Local, a: Pairing, allowEmpty = fal
     client.readContract({ ...member, functionName: 'rowAt', args: [PHONE_ROW] }),
     client.readContract({ ...member, abi: D6_ABI, functionName: 'retired', args: [id] }),
   ])
-  if (retired || row.stamp !== zeroHash || head.epoch !== 0n) throw new Error('The phone grant was replaced or retired.')
+  if (root.manager !== manager || retired || row.stamp !== zeroHash || head.epoch !== 0n) throw new Error('The phone grant was replaced or retired.')
   const empty = !active && head.writes === 0n && head.digest === zeroHash && tree.stamp === zeroHash && wallet.nonce === 0n
   if (!(allowEmpty && empty) && (!active || head.writes !== 1n || head.digest !== writeDigest(PHONE_ROW, EMPTY_HEAD, key) ||
       tree.stamp !== stamp || tree.key.material !== key.material || tree.key.profile !== id || tree.key.scope !== safe ||

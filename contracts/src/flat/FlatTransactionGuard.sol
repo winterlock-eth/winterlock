@@ -71,8 +71,8 @@ contract FlatTransactionGuard is BaseTransactionGuard {
 
     function _count(address owner, bytes calldata envelope, uint256 nonce) private view {
         if (!_member(owner)) revert PolicyDenied();
-        (uint128 row, uint8 kind,, bytes calldata evidence) = SafeEnvelope.split(envelope);
-        if (kind > 1 || uint256(bytes32(envelope[352:384])) != nonce) revert PolicyDenied();
+        (uint128 row, uint8 kind, address account,, bytes calldata evidence) = SafeEnvelope.split(envelope);
+        if (kind > 1 || account != msg.sender || SafeEnvelope.nonce(envelope) != nonce) revert PolicyDenied();
         FlatOwner.Row memory live = FlatSafeOwner(owner).rowAt(row);
         if (live.stamp == 0) revert PolicyDenied();
         bytes32 root = maxLinks == 0 ? bytes32(0) : FlatSafeOwner(owner).historyRoot(row);

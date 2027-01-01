@@ -27,7 +27,12 @@ import { waitingKey } from '../lib/waiting-badge'
 import type { FoundSafe, JoinPort } from './join'
 import { OwnersScreen, type SignerKinds } from './owners'
 
-type Wallet = Pick<FlatAccount, 'owner' | 'safe'>
+type Wallet = Pick<FlatAccount, 'owner' | 'safe' | 'holder' | 'joined'>
+
+/** Adding a Safe where the phone holds the keys. */
+export const PHONE_ALONE = 'A wallet with its keys on a phone can’t sign for a shared Safe yet.'
+/** And in a browser that joined the wallet, without its words. */
+export const JOINED_ALONE = 'A browser that joined a wallet can’t sign for a shared Safe yet.'
 
 /** Each signer's kind by lower-case address, as the wallet's read classes it: a label, never a
  * check (johba's nit 3 on #307). `yours`: the wallet's own signer, verified by the read that gave
@@ -106,11 +111,14 @@ export function walletWaits(env: Env, wallet: Wallet, chain: number): WaitsReade
  * waits for the wallet's signature at the end (waitsForYou). */
 export function walletJoin(wallet: Wallet, chain: number, manager: () => Core & { end(): void } = flatManagerSession): JoinPort {
   const here = (c: number) => {
+    if (wallet.holder) throw new Error(PHONE_ALONE)
+    if (wallet.joined) throw new Error(JOINED_ALONE)
     if (c !== chain) throw new Error(`This wallet works on ${flatNetworkName(chain)} only.`)
   }
   return {
     chain,
     async find(env, step) {
+      here(chain)
       const config = [chainById(chain)]
       const service = !!config[0].service && (await serviceOn(env.db, SAFE_SERVICE_ID))
       const results = (

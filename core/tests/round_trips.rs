@@ -74,8 +74,9 @@ fn wots_every_key_of_a_small_tree() {
             assert_eq!(rec.key_use().slot, slot);
             let data = ctx.sign_tree(&tr.safe, &tx, &tree, &sk, &rec).unwrap();
             assert_eq!(data[63], slot);
-            assert_eq!(&data[64..384], tx.encode());
-            let (sig, path) = data[416 + 64..].split_at(wots::SIG_BYTES);
+            assert_eq!((&data[64..76], &data[76..96]), (&[0u8; 12][..], &tr.safe[..]));
+            assert_eq!(&data[96..416], tx.encode());
+            let (sig, path) = data[448 + 64..].split_at(wots::SIG_BYTES);
             assert_eq!(path.len(), 4 * wots::N);
             let ki = keylog::key_index(nonce, tr.start, slot, 4).unwrap();
             assert_eq!(ki, rec.key_use().key_index);

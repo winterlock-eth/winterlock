@@ -12,7 +12,7 @@ import {
 import { type Core } from '../src/lib/keylog'
 import { encodeForCore, safeTx } from '../src/lib/safe'
 import { lock, unlock } from '../src/lib/vault'
-import { directCore, freshDb, randAddress, TEST_PASSWORD, wasm } from './flat-helpers'
+import { directCore, freshDb, randAddress, TEST_PASSWORD, VOTE_OP, wasm } from './flat-helpers'
 
 it('accepts a single exact request for this Safe and chain and refuses dropped fields', () => {
   const safe = randAddress()
@@ -73,14 +73,14 @@ it.skipIf(!existsSync('../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json') &
     expect(reviewed.approval?.owner).toBe(eoa.address)
     const call = vi.spyOn(core, 'call')
     await expect(sendFlatRequest(env, local, { ...reviewed, tx: { ...tx, value: 101n } })).rejects.toThrow('Review')
-    expect(call.mock.calls.filter(([name]) => name === 'flatSignVote')).toHaveLength(0)
+    expect(call.mock.calls.filter(([name]) => name === VOTE_OP)).toHaveLength(0)
     const refused = { ...local, send: async () => { throw new Error('RPC refused') } }
     await expect(sendFlatRequest(env, refused, reviewed)).rejects.toThrow('RPC refused')
     expect(await readPendingFlat(env, local)).toMatchObject({ safe, hash, cosigner: eoa.address })
     await lock(db)
     await unlock(db, TEST_PASSWORD)
     await resumeFlatPayment(env, local, undefined, hash)
-    expect(call.mock.calls.filter(([name]) => name === 'flatSignVote')).toHaveLength(1)
+    expect(call.mock.calls.filter(([name]) => name === VOTE_OP)).toHaveLength(1)
     expect(await local.client.getBalance({ address: to })).toBe(200n)
     expect(await readPendingFlat(env, local)).toBeUndefined()
     await expect(review(second)).rejects.toThrow('co-signature')

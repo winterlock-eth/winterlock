@@ -29,7 +29,7 @@ import { addSafe, joinedSafes } from '../src/lib/safe-list'
 import { SAFE_SERVICE_ID, setServiceOn } from '../src/lib/services'
 import { SAFE_141, creationAddress, initializer } from '../src/lib/solo'
 import { kindsOf, walletJoin } from '../src/screens/wallet-team'
-import { directCore, freshDb, wasm } from './flat-helpers'
+import { directCore, freshDb, relayerKeyTypes, wasm } from './flat-helpers'
 
 const CHAIN = 11155111
 const RELAYER_DIR = process.env.RELAYER_DIR
@@ -60,7 +60,7 @@ async function until(proc: ChildProcess, ready: RegExp, what: string) {
   throw new Error(`${what} stopped before it was ready`)
 }
 
-describe.skipIf(!RELAYER_DIR || !built)('Adding a Safe through the relayer on a copy of Sepolia', () => {
+describe.skipIf(!RELAYER_DIR || !built).each(relayerKeyTypes())('Adding a Safe through the relayer on a copy of Sepolia, payment keys of %s', (type) => {
   let anvil: ChildProcess
   let relayer: ChildProcess
   let dir: string
@@ -111,7 +111,7 @@ describe.skipIf(!RELAYER_DIR || !built)('Adding a Safe through the relayer on a 
     env = { db: (await freshDb()).db, core: directCore() }
     // Safe's service would be asked on Sepolia: not from a test
     await setServiceOn(env.db, SAFE_SERVICE_ID, false)
-    const set = await setupFlat(env, manager, await connectFlat())
+    const set = await setupFlat(env, manager, await connectFlat(), undefined, type)
     wallet = { owner: set.owner, safe: set.safe }
     await addSafe(env.db, CHAIN, wallet.safe, true)
 

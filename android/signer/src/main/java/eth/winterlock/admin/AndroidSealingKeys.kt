@@ -11,6 +11,7 @@ internal class AndroidSealingKeys private constructor(private val prefix: String
     constructor() : this("winterlock.testnet.v1.")
 
     companion object {
+        fun signer() = AndroidSealingKeys("winterlock.signer.v1.")
         // Keep the first rehearsal's unpaired D6 tree isolated on an APK update.
         fun flatPrototype() = AndroidSealingKeys("winterlock.flat.lab.v2.")
         fun flatManager() = AndroidSealingKeys("winterlock.flat.manager.v1.")

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { getAddress, toHex, zeroAddress } from 'viem'
-import { LOW_ETH, LowEth, deliverFlat, flatRelayUrl, quoteFlat, withFlatRefund } from '../src/lib/flat-relay'
+import { LOW_ETH, LowEth, RelaySlowError, deliverFlat, flatRelayUrl, quoteFlat, withFlatRefund } from '../src/lib/flat-relay'
 import { safeTx, toService } from '../src/lib/safe'
 
 const url = 'http://127.0.0.1:8547'
@@ -37,6 +37,20 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+it('says in plain words when the relayer or the network is slow, and what was sent then', async () => {
+  const slow = () => fetch.mockRejectedValueOnce(new DOMException('The operation was aborted due to timeout', 'TimeoutError'))
+  slow()
+  const asked = await quoteFlat(chainId, wallet, tx).catch(e => e)
+  expect(asked).toBeInstanceOf(RelaySlowError)
+  expect(asked.message).toBe('The relayer didn’t answer in time. Try again in a minute.')
+  slow()
+  const sent = await deliverFlat({ url, chain: chainId, safe, hash, registration: wallet.registration }, tx, '0x12').catch(e => e)
+  expect(sent.message).toBe('The network is taking longer than usual. What you approved can still go through. Try again in a minute.')
+  // any other failure stays as it is
+  fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  await expect(quoteFlat(chainId, wallet, tx)).rejects.toThrow('Failed to fetch')
+})
+
 it('allows direct execution only without a configured relay and restricts HTTP to loopback', async () => {
   for (const bad of ['https://example.com', 'http://127.0.0.1@evil.example', url + '/api', 'http://a@127.0.0.1'])
     expect(() => flatRelayUrl(bad)).toThrow('local relayer')
@@ -57,6 +71,8 @@ it('supplies only the signed payment and waits for the matching transaction', as
   expect(fetch.mock.calls.map(([path]) => path)).toEqual([url + '/', url + '/quote', url + '/transactions', url + '/transactions/' + hash])
   expect(JSON.parse(String(fetch.mock.calls[2][1]?.body))).toEqual({ chainId, safe, safeTx: fields, signatures: '0x1234' })
   expect(JSON.parse(String(fetch.mock.calls[1][1]?.body))).toEqual({
+    // the row of the key that will vote: a wallet can have several
+    rows: { [wallet.owner]: String(1n << 64n) },
     chainId, safe, to: tx.to, value: '250', data: '0x', operation: 0, nonce: '0', currency: 'ETH',
   })
   for (const [, init] of fetch.mock.calls) expect(init).toMatchObject({ redirect: 'error', credentials: 'omit' })

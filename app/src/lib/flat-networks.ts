@@ -7,12 +7,14 @@
 // On a test network every write and signature first checks, in one eth_call, the node's chain id
 // and the code at each pinned address (flat-owner.ts, addresses): the CREATE2 deployer and the
 // seven shared flat contracts at the manifest's addresses and runtime hashes
-// (contracts/flat-owner.json), and Safe's canonical v1.4.1 contracts (solo.ts, SAFE_141_CODE).
+// (contracts/flat-owner.json), the two of the leanSPHINCS:160-v1 profile
+// (contracts/flat-leansphincs-160.json), and Safe's canonical v1.4.1 contracts (solo.ts, SAFE_141_CODE).
 // Their code is the same on all three networks (eth_getCode, 2026-12-15). Multicall3 isn't pinned:
 // its code differs on Arbitrum Sepolia, and the wallet doesn't call it.
 import { type Address, type Hex, getAddress } from 'viem'
 import manifest from '../../../contracts/flat-owner.json'
 import { chainById } from './chains'
+import { LEAN160_PINS } from './flat-lean160'
 import { MULTISEND } from './safe'
 import { SAFE_141, SAFE_141_CODE } from './solo'
 
@@ -80,6 +82,7 @@ export interface Pin {
 export const TESTNET_PINS: readonly Pin[] = [
   { name: 'CREATE2 deployer', address: getAddress(manifest.deployer), codeHash: manifest.deployerRuntimeKeccak256 as Hex },
   ...Object.entries(manifest.contracts).map(([name, c]) => ({ name, address: getAddress(c.address), codeHash: c.runtimeKeccak256 as Hex })),
+  ...LEAN160_PINS,
   { name: 'SafeL2 1.4.1', address: SAFE_141.singletonL2, codeHash: SAFE_141_CODE.SafeL2 },
   { name: 'SafeProxyFactory 1.4.1', address: SAFE_141.factory, codeHash: SAFE_141_CODE.SafeProxyFactory },
   { name: 'CompatibilityFallbackHandler 1.4.1', address: SAFE_141.fallbackHandler, codeHash: SAFE_141_CODE.CompatibilityFallbackHandler },

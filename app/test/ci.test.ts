@@ -6,7 +6,7 @@ import { compareRuns } from '../e2e/compare-runs'
 
 describe('browser regression coverage', () => {
   it('requires all public cases in trusted runs and keeps private fixtures out of PRs', () => {
-    expect(specs('public')).toEqual(['e2e/flat-local.spec.ts', 'e2e/flat-lock.spec.ts', 'e2e/flat-release.spec.ts'])
+    expect(specs('public')).toEqual(['e2e/flat-local.spec.ts', 'e2e/flat-lock.spec.ts', 'e2e/flat-release.spec.ts', 'e2e/flat-signer.spec.ts'])
     expect(specs('smoke')).toEqual([...specs('public'), 'e2e/flat-packages.spec.ts', 'e2e/flat-feedback.spec.ts', 'e2e/flat-relay.spec.ts'])
     expect(specs('full')).toEqual(specs('smoke'))
     expect(specs('store')).toEqual(['e2e/flat-packages.spec.ts'])

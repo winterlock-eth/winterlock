@@ -5,16 +5,16 @@ use winterlock_core::leansphincs_f;
 // Independent viem CREATE2 + formal/flat-owner/receipts.mjs reconstruction
 // and core-wasm FlatManagerKey, using the rehearsal's public 0x55 fixture.
 // The digests follow FlatOwner.configureDigest and editDigest for DEADLINE.
-const PUBLIC: Word = h32("4642e6158201ec0ec52e4df2b6ea5528d9d0390859f7dd6181aa5561543ba7f5");
-const OWNER: Address = h20("2EC70510731c1cb02457F410Eae5CB96B96770a6");
-const PLAN: Word = h32("39f51c9c3ca10a2cc3e4918c9ecfba08809d084cbb0f55edfaa630c997354666");
-const STAMP: Word = h32("2c9b005c3b9578a97e2e34274bfa90bdd548a43f53a4f974cd515eb4e135049c");
-const INSTALLED: Word = h32("916cbcc45cf27609e0dd01d494c0576b0945e5dfd641402742550a69e0edccea");
+const PUBLIC: Word = h32("f62339ba6ce8ed5e122563fcbf43969397145e53f52f7c02d36840871b2e92b8");
+const OWNER: Address = h20("79C0Ae4eC23deD6069A995DA5859f5949Bd9832b");
+const PLAN: Word = h32("f0d50caec74ffb63e0ce66410277de3ef2e61ce954232f51a4db0bccc8ba848e");
+const STAMP: Word = h32("d9a2a9f0c2affff6a8c78dff418477c7784e973f791c844e2372540684a1700e");
+const INSTALLED: Word = h32("0ca84435ba0f5b9a7417d961ec2921a2f891bc880ee58ef18aad6bc31b3a5a13");
 const NOW: u64 = 1_900_000_000;
 const DEADLINE: u64 = 1_900_003_600;
-const CONFIGURE: Word = h32("547c20b36f4ac0e9babdb81672ff0669d5a6e07375a13a9fc9029b5d614a5ab2");
-const GRANT: Word = h32("d2e699277136f6587878f5821a8c7f069d97940b9f80f43ed8de20585c3c495f");
-const REGISTRATION: &str = "0xd634e0dabc11c97784ee01a5d9737178a2b8a4d1c7212739c431cd5c3c4139c1";
+const CONFIGURE: Word = h32("dc3f744b2de7c8f6d9e0160d3c2358d2bd786e317ddf1aa90c51aa56e4cc1345");
+const GRANT: Word = h32("27027cbc257f0d98b417fb6f2d96ff3f3c6a944b9fe5ffceaa0cfcbeef148920");
+const REGISTRATION: &str = "0xf9a3decf3b2fcc23c38abae3be6731cdecca8923c617d7aa22563eff790e6bfc";
 const MATERIAL: Word = [0xcc; 32];
 const SAFE: Address = [0xbb; 20];
 

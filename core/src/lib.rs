@@ -11,10 +11,17 @@
 //! - [`leansphincs`]: the stateless key (leanSphincs-keccak, pruned at kept-subtree height b)
 //! - [`leansphincs_f`]: a second stateless key type (leanSphincs-f-keccak: smaller signatures and
 //!   less signing work), checked against its upstream Rust signer instead of the Python signer
+//! - [`leansphincs160`]: experimental, a signer for Ethereum's leanSPHINCS:160-v1 key type
+//!   (20-byte hash values), tested against upstream's Python reference signer, not proved; upstream
+//!   is under audit and may change
+//! - [`leansphincs160_budget`]: experimental, that key's signatures counted by the budget machine
+//!   of [`stateless`], for a member's proofs and for Safe's own signer
 //! - [`wots`]: one-time keys of parameter set D6 and their trees
 //! - [`derive`]: stateless keys, tree secret seeds and gas keys under ERC-8499
-//! - [`hbkd`]: hash-based key derivation from BIP-39 (draft ERC-8499)
+//! - [`hbkd`]: hash-based key derivation from BIP-39 (ERC-8499's earlier drafts)
 //!   (feature `hbkd`, on by default)
+//! - [`slip28`]: ERC-8499's key paths (SLIP-0021 nodes, the SLIP-0028 path), and the seed of the
+//!   default leanSPHINCS:160-v1 key from a recovery phrase (feature `hbkd`)
 //! - [`stateless`]: the two stateless key types behind one interface
 //! - [`flat_offline`]: offline D6 payment review, journal reservation and readback
 //! - [`flat_owner`]: v1 signing contexts, management proofs, Safe approval envelopes and D6 reservations
@@ -41,9 +48,13 @@ pub mod hex;
 pub mod keccak;
 pub mod keylog;
 pub mod leansphincs;
+pub mod leansphincs160;
+pub mod leansphincs160_budget;
 pub mod leansphincs_f;
 pub mod phrase;
 pub mod safe;
+#[cfg(feature = "hbkd")]
+pub mod slip28;
 pub mod stateless;
 pub mod u256;
 #[doc(hidden)]

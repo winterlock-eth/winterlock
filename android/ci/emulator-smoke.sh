@@ -178,22 +178,22 @@ upgrade() {
 }
 
 smoke() {
-    local apk=$1 pkg=$2 title=$3 run attempt
+    local apk=$1 pkg=$2 title=$3 activity=$4 shown=$5 run attempt
     check_debug "$apk" "$pkg"
-    if [[ -n $fixtures && $# -gt 3 ]]; then
-        upgrade "$pkg" "${@:4}"
+    if [[ -n $fixtures && $# -gt 5 ]]; then
+        upgrade "$pkg" "${@:6}"
     else
         device install -g "$apk"
     fi
     for run in 1 2; do
         device shell am force-stop "$pkg"
-        device shell am start -W -n "$pkg/eth.winterlock.admin.MainActivity" >"$work/start"
+        device shell am start -W -n "$pkg/eth.winterlock.admin.$activity" >"$work/start"
         grep -Fq 'Status: ok' "$work/start"
         for attempt in {1..10}; do
             if device exec-out uiautomator dump /dev/tty >"$work/ui" &&
                grep -Fq "package=\"$pkg\"" "$work/ui" &&
                grep -Fq "text=\"$title\"" "$work/ui" &&
-               grep -Fq 'text="Signing disabled"' "$work/ui"; then
+               grep -Fq "text=\"$shown\"" "$work/ui"; then
                 echo "$title home screen verified on cold start $run"
                 break
             fi
@@ -207,10 +207,10 @@ smoke() {
         done
     done
 }
-smoke "$1" eth.winterlock.admin 'Winterlock Signer' admin 3 4
-smoke "$2" eth.winterlock.admin.testnet 'Winterlock Signer (Testnet)' testnet 5 6
+smoke "$1" eth.winterlock.admin 'Winterlock Signer' MainActivity 'Signing disabled' admin 3 4
+smoke "$2" eth.winterlock.admin.testnet 'Winterlock Signer (Testnet)' SignerActivity 'Make new words' testnet 5 6
 if [[ -n $fixtures ]]; then
-    smoke "$fixtures/preview.apk" eth.winterlock.admin.testnet.preview 'Winterlock Signer (Preview)'
+    smoke "$fixtures/preview.apk" eth.winterlock.admin.testnet.preview 'Winterlock Signer (Preview)' SignerActivity 'Make new words'
     check_code eth.winterlock.admin 4
     check_code eth.winterlock.admin.testnet 6
 fi

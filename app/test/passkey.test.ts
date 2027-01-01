@@ -98,7 +98,6 @@ describe('the words', () => {
     for (const path of ['/setup/start/create', '/setup/start/wallet/next', '/setup/start/safe/next'])
       expect(line(path)).toBe('One lock only. If you lose it, set this browser up again from your recovery words.')
     expect(line('/setup/device/phone')).toBe('One lock only. If you lose it, set this browser up again with your phone.')
-    expect(line('/setup/device/board')).toBe('One lock only. If you lose it, set this browser up again with your board.')
     expect(line('/flat')).toBe('One lock only. If you lose it, set this browser up again with your manager key.')
     expect(line('/setup/start/phone')).toBe('One lock only. If you lose it, pair your phone with this browser again.')
   })
@@ -106,10 +105,13 @@ describe('the words', () => {
   it('the flat wallet, which has no backup: the setup’s line and the lock’s say so on every path, nothing of a manager key or recovery words', () => {
     expect(NO_BACKUP.on).toBe(false)
     NO_BACKUP.on = true
-    for (const path of ['/setup/start/create', '/setup/start/wallet/next', '/setup/device/phone', '/setup/start/phone'])
+    for (const path of ['/setup/start/create', '/setup/start/wallet/next', '/setup/start/phone'])
       expect(`${TEXTS.oneLock} ${TEXTS.lost(setupPlace(path))}`).toBe('One lock only. If you lose it, this wallet can’t be opened again: the only way on is to delete it and start a new wallet.')
-    expect(TEXTS.forgotLead('passkey')).toBe('Without your passkey, this wallet can’t be opened again: it has no backup. The only way on is to delete it here and start a new wallet.')
-    expect(TEXTS.forgotLead('password')).toBe('Without your password, this wallet can’t be opened again: it has no backup. The only way on is to delete it here and start a new wallet.')
+    // its keys are on the phone, whose setup code sets a browser up again
+    expect(TEXTS.lost(setupPlace('/setup/device/phone'))).toBe('If you lose it, set this browser up again with your phone.')
+    expect(TEXTS.lost(setupPlace('/setup/start/join'))).toBe('If you lose it, join your wallet again from the browser or phone that has its words.')
+    expect(TEXTS.forgotLead('passkey')).toBe('Without your passkey, this browser’s keys can’t be opened again: they have no backup. If another browser or device has this wallet too, delete Winterlock’s keys here and set this browser up again with it. If not, the only way on is to start a new wallet.')
+    expect(TEXTS.forgotLead('password')).toBe('Without your password, this browser’s keys can’t be opened again: they have no backup. If another browser or device has this wallet too, delete Winterlock’s keys here and set this browser up again with it. If not, the only way on is to start a new wallet.')
     for (const t of [TEXTS.lost('words'), TEXTS.forgotLead('passkey'), TEXTS.forgotLead('password')]) expect(t).not.toMatch(/manager key|recovery words|phone|board/)
   })
 
@@ -136,7 +138,7 @@ describe('the words', () => {
   it('never says WebAuthn, PRF, admin key, or the recovery words by their count', () => {
     const words = () => ({
       ...TEXTS,
-      lost: ['words', 'phone', 'board', 'manager', 'companion'].map((a) => TEXTS.lost(a as never)),
+      lost: ['words', 'phone', 'manager', 'companion'].map((a) => TEXTS.lost(a as never)),
       forgotLead: [TEXTS.forgotLead('passkey'), TEXTS.forgotLead('password')],
       readForgotLead: [false, true].flatMap((g) => [false, true].map((p) => TEXTS.readForgotLead(g, p))),
       forgotDetails: [TEXTS.forgotDetails('passkey'), TEXTS.forgotDetails('password')],
@@ -330,7 +332,7 @@ describe('in a page', () => {
     db = await locked()
     await show(db, Unlock)
     await act(() => q('forgot')!.click())
-    expect(q('forgot-lead')!.textContent).toBe('Without your password, this wallet can’t be opened again: it has no backup. The only way on is to delete it here and start a new wallet.')
+    expect(q('forgot-lead')!.textContent).toBe('Without your password, this browser’s keys can’t be opened again: they have no backup. If another browser or device has this wallet too, delete Winterlock’s keys here and set this browser up again with it. If not, the only way on is to start a new wallet.')
     expect(q('forgot-details')).toBeNull()
     expect(q('forget-all')).not.toBeNull()
   })
@@ -551,11 +553,11 @@ describe('in a page', () => {
     await show(db, () => h(Unlock, { path: '/flat/chains' }))
     await act(() => q('forgot')!.click())
     expect(q('forgot-lead')!.textContent).toContain('recovery guardian')
-    expect(q('forgot-lead')!.textContent).not.toContain('it has no backup')
+    expect(q('forgot-lead')!.textContent).not.toContain('no backup')
     expect(TEXTS.readForgotLead(true, true)).toContain('your password above')
     expect(TEXTS.readForgotLead(true, true)).toContain('recovery guardian')
     expect(TEXTS.readForgotLead(false, true)).toContain('your password above')
-    expect(TEXTS.readForgotLead(false, true)).toContain('has no backup')
+    expect(TEXTS.readForgotLead(false, true)).toContain('have no backup')
   })
 })
 

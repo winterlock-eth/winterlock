@@ -174,7 +174,7 @@ fn both_nonces_require_readback_and_reject_damaged_or_conflicting_history() {
         .vote_digest(&SAFE, &Vote::Transaction(next.transaction()), 0)
         .unwrap();
     let envelope = next.sign(&all, &SECRET).unwrap();
-    let (signature, path) = envelope[480..].split_at(wots::SIG_BYTES);
+    let (signature, path) = envelope[448 + 64..].split_at(wots::SIG_BYTES);
     assert_eq!(
         wots::verify_root(&tree.seed, 2, &digest, signature, path),
         Some(tree.root)

@@ -8,7 +8,8 @@ import { walletPins } from '../scripts/wallet-local'
 import {
   FLAT_TESTNETS, TESTNET_PINS, checkTestnetCode, codeHashProbe, endpointProblem, flatNetworkName, flatRpcUrl, flatTestnets, pinProblem,
 } from '../src/lib/flat-networks'
-import { HOSTED_RELAYER, RelayError, flatRelayUrl, flatRelayerTerms, forgetHeldRefusals, grantFlat, heldRefusal, quoteFlat, retryAfterOf, sponsorFlat } from '../src/lib/flat-relay'
+import { LEAN160_PINS } from '../src/lib/flat-lean160'
+import { HOSTED_RELAYER, RelayError, flatRelayUrl, flatRelayerTerms, forgetHeldRefusals, grantFlat, heldRefusal, quoteFlat, removeFlat, retryAfterOf, sponsorFlat } from '../src/lib/flat-relay'
 import { refusalText, retryText, termsText } from '../src/lib/flat-refusals'
 import { MULTISEND, safeTx } from '../src/lib/safe'
 import { DEFAULT_HANDLER } from '../src/lib/safe-settings'
@@ -106,7 +107,7 @@ describe('endpoints', () => {
 })
 
 describe('pinned code', () => {
-  it('pins the seven shared flat contracts, the deployer and Safe’s canonical v1.4.1 release', () => {
+  it('pins the seven shared flat contracts, the 160 type’s two, the deployer and Safe’s canonical v1.4.1 release', () => {
     const named = new Map(TESTNET_PINS.map(p => [p.address, p.codeHash]))
     expect(named.get(getAddress(manifest.deployer))).toBe(manifest.deployerRuntimeKeccak256)
     expect(Object.keys(manifest.contracts)).toHaveLength(7)
@@ -115,7 +116,8 @@ describe('pinned code', () => {
     expect(named.get(SAFE_141.factory)).toBe(SAFE_141_CODE.SafeProxyFactory)
     expect(named.get(SAFE_141.fallbackHandler)).toBe(SAFE_141_CODE.CompatibilityFallbackHandler)
     expect(named.get(MULTISEND.address)).toBe(MULTISEND.codeHash)
-    expect(TESTNET_PINS).toHaveLength(12)
+    for (const p of LEAN160_PINS) expect(named.get(p.address)).toBe(p.codeHash)
+    expect(TESTNET_PINS).toHaveLength(14)
     expect(TESTNET_PINS.some(p => p.address.toLowerCase() === '0xca11bde05977b3631167028862be2a173976ca11')).toBe(false)
   })
 
@@ -173,8 +175,10 @@ describe('the hosted relayer’s answers', () => {
     expect(say(429, 'setup_daily_cap', {}, 3600)).toBe('Today’s free setups on Base Sepolia are used up. They reset at 22:30 your time.')
     expect(say(403, 'setup_off')).toBe('The relayer doesn’t set up wallets on Base Sepolia.')
     expect(say(503, 'chain_not_served', {}, 30)).toBe('The relayer doesn’t serve Base Sepolia right now. Try again in 30 seconds.')
-    expect(say(503, 'setup_pending', {}, 30)).toBe('Your setup was sent and isn’t confirmed yet. Try again in 30 seconds.')
-    expect(say(503, 'setup_not_sent', {}, 30)).toBe('The relayer couldn’t send your setup. Try again in 30 seconds.')
+    expect(say(503, 'setup_pending', {}, 30)).toBe('Your last request was sent and isn’t confirmed yet. Try again in 30 seconds.')
+    expect(say(503, 'setup_overtaken', { chainId: 84532 }, 30)).toBe('Another transaction changed your wallet first, so this one failed. Try again in 30 seconds.')
+    expect(say(429, 'removal_failed_often', { chainId: 84532, resetsAt: '2026-12-16T00:00:00.000Z' }, 9000)).toBe('Too many removals for this wallet failed today. Try again after 00:00 your time.')
+    expect(say(503, 'setup_not_sent', {}, 30)).toBe('The relayer couldn’t send your request. Try again in 30 seconds.')
     expect(say(413, 'setup_too_large')).toBe('This setup is too large for the relayer.')
     expect(say(422, 'setup_too_much_gas')).toBe('This setup needs more gas than the relayer allows on Base Sepolia.')
     expect(say(422, undefined, {}, undefined, 'Invalid flat member or device')).toBe('The relayer found this request invalid (Invalid flat member or device).')
@@ -313,11 +317,49 @@ describe('the hosted relayer’s answers', () => {
     expect(fetch).toHaveBeenCalledTimes(4)
   })
 
+  it('sends an overtaken request again, the same bytes after its Retry-After, at most three times', async () => {
+    vi.stubEnv('VITE_FLAT_NETWORKS', 'testnets')
+    vi.stubEnv('VITE_FLAT_RELAYER', 'https://relayer.example')
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout'] })
+    vi.setSystemTime(now)
+    const [word, hash] = [toHex(7, { size: 32 }), toHex(9, { size: 32 })]
+    const removal = { chainId: 84532, owner: getAddress(toHex(1, { size: 20 })), manager: word, rows: ['1', '2'], deadline: '1765900000', proofs: [word, word] }
+    const overtaken = (seconds = 30) => Response.json({ error: 'overtaken', code: 'setup_overtaken', chainId: 84532 }, { status: 503, headers: { 'retry-after': String(seconds) } })
+    const done = () => Response.json({ chainId: 84532, owner: removal.owner, rows: removal.rows, txHash: hash })
+    const run = async (answers: Response[], again?: () => void) => {
+      fetch.mockReset()
+      for (const a of answers) fetch.mockResolvedValueOnce(a)
+      const at: number[] = []
+      const result = removeFlat('https://relayer.example', removal, again && (() => { at.push(Date.now()); again() })).catch(e => e)
+      await vi.runAllTimersAsync()
+      return { result: await result, at, bodies: fetch.mock.calls.map(([, init]) => String(init?.body)) }
+    }
+    const again = vi.fn()
+    const twice = await run([overtaken(), overtaken(), done()], again)
+    expect(twice.result).toBe(hash)
+    expect(again).toHaveBeenCalledTimes(2)
+    expect(twice.bodies).toEqual(Array(3).fill(JSON.stringify(removal)))
+    expect(twice.at[1] - twice.at[0]).toBeGreaterThanOrEqual(30_000)
+    // no end to it: the refusal, and the next request waits
+    const endless = await run(Array.from({ length: 5 }, () => overtaken()), again)
+    expect(endless.result).toMatchObject({ status: 503, code: 'setup_overtaken' })
+    expect(endless.bodies).toHaveLength(4)
+    expect(() => heldRefusal('/flat/remove', true, 84532)).toThrow('Another transaction changed your wallet first')
+    forgetHeldRefusals()
+    // another refusal, a long wait, and a caller that reads nothing on chain: not again
+    const other = Response.json({ error: 'busy', code: 'setup_pending' }, { status: 503, headers: { 'retry-after': '30' } })
+    for (const [answer, told] of [[other, again], [overtaken(3600), again], [overtaken(), undefined]] as const) {
+      expect((await run([answer, done()], told)).bodies).toHaveLength(1)
+      forgetHeldRefusals()
+    }
+  })
+
   it('takes Retry-After from the header, else from the refusal or the relayer’s documented waits', () => {
     expect(retryAfterOf('120', 429, 'rate_limited', {}, now)).toBe(120)
     expect(retryAfterOf(new Date(now + 90_000).toUTCString(), 503, 'node_failed', {}, now)).toBe(90)
     // a page of another origin can't read the header unless the relayer exposes it
     expect(retryAfterOf(null, 429, 'setup_daily_cap', { resetsAt: '2026-12-16T00:00:00.000Z' }, now)).toBe(9000)
+    expect(retryAfterOf(null, 429, 'removal_failed_often', { resetsAt: '2026-12-16T00:00:00.000Z' }, now)).toBe(9000)
     expect(retryAfterOf(null, 429, 'rate_limited', {}, now)).toBe(60)
     expect(retryAfterOf(null, 503, 'busy_node_calls', {}, now)).toBe(60)
     expect(retryAfterOf(null, 503, 'setup_pending', {}, now)).toBe(30)

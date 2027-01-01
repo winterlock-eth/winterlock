@@ -12,5 +12,12 @@ interface TestnetCopy {
   giveUsdc(account: Address, amount: bigint): Promise<unknown>
 }
 
-export function stageTestnet(url: string, chainId: number): Promise<TestnetCopy>
+export function stageTestnet(url: string, chainId: number, deployGas?: bigint): Promise<TestnetCopy>
 export function startTestnetCopy(chainId?: number): Promise<TestnetCopy & { proc: ChildProcess }>
+export function startTestnetRelayer(copy: TestnetCopy, chainId: number, dir: string, settings?: Record<string, number | bigint>): Promise<{
+  url: string
+  setupAccount: Address
+  senderAccount: Address
+  feeAccount: Address
+  stop(): Promise<void>
+}>

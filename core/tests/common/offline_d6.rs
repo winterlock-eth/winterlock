@@ -98,7 +98,7 @@ impl Device {
         let which = envelope[63];
         let vote = flat_owner::Vote::Transaction(reviewed.transaction());
         let digest = self.ctx.vote_digest(&SAFE, &vote, which).unwrap();
-        let (sig, path) = envelope[480..].split_at(wots::SIG_BYTES);
+        let (sig, path) = envelope[512..].split_at(wots::SIG_BYTES);
         assert_eq!(
             wots::verify_root(&self.tree.seed, u64::from(which), &digest, sig, path),
             Some(self.tree.root)

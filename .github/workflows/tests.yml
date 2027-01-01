@@ -158,6 +158,19 @@ jobs:
       - name: Device decision and log replay rules
         working-directory: device
         run: cargo test
+      - name: The signer's requests, and without typed data as a board reads them
+        working-directory: request
+        run: |
+          cargo test
+          cargo test --no-default-features
+      - name: The signer's requests without std, for a 32-bit chip
+        working-directory: request
+        # A stock target in place of the ESP32's, whose toolchain is Espressif's (request/check.sh).
+        run: |
+          rustup target add thumbv7m-none-eabi
+          for features in winterlock-core/tiny-keccak winterlock-core/tiny-keccak,typed-data; do
+            cargo build --lib --target thumbv7m-none-eabi --no-default-features --features "$features"
+          done
       - name: The board's logic
         working-directory: hardware/board-signer/logic
         run: |
@@ -221,10 +234,14 @@ jobs:
         run: |
           python3 -B -m unittest discover -s app/scripts -p test_store_release.py
           node --test app/scripts/submit-stores.test.mjs
+      - name: The signer app's core as a phone on local chains, for flat-phone-core.test.ts
+        run: cargo build --locked --release -p winterlock-admin-tool --example signer_phone --features winterlock-admin/flat-prototype
       - name: The app
         working-directory: app
         env:
           FLAT_OWNER_TESTS: "1"
+          # A missing phone fails flat-phone-core.test.ts where it would skip it.
+          PHONE_CORE_TESTS: "1"
         run: |
           npm ci --no-audit --no-fund
           npm run wasm

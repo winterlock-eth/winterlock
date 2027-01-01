@@ -1,28 +1,31 @@
 // Round 3's side doors, ported from branch wallet-screens-3 (ed99eb5f; PR #198, closed; gone from
-// the wallet with #252, consolidation/wallet-boot, 15 Dec): More options' choices of where the
+// the wallet with #252, consolidation/wallet-boot, 15 Dec): More options' choice of where the
 // manager key lives (screens/setup.tsx, AdminDeviceChoices), and the intro that "I have a wallet"
 // and "I have a Safe" opened before the password (screens/intro.tsx, Intro). On the play page
 // (play/states-welcome.ts) and in the wallet's welcome in every build (browser-wallet.tsx; Max,
 // Q290, Q298), where each starts a setup (setupAt). More options cleaned up (Max, 18 Dec, on Q266: "now it feels packed
-// with info I don't really understand"; Q274): one question and the phone's and the board's
-// choices, a line each, no tips, no notes; the manager key as the glossary names it
-// (design-system/glossary.md). The intros end on creating the wallet here first; the
-// wallet's says so before its line on sending the funds in (Max, on Q289).
+// with info I don't really understand"; Q274): one question and the phone's choice, a line,
+// no tips, no notes; the manager key as the glossary names it (design-system/glossary.md). The
+// board's choice is gone: it made an ordinary wallet in this browser, with no board in it. The
+// intros end on creating the wallet here first; the wallet's says so before its line on sending
+// the funds in (Max, on Q289).
 
 import { useEffect, useRef } from 'preact/hooks'
 import { Screen, ScreenFoot, go } from '../ui'
 import type { ReadyPath } from './ready-over'
 
-export type AdminDevice = 'phone' | 'board'
+export type AdminDevice = 'phone'
 
 /** More options' words, in one place. */
 export const MORE_TEXTS = {
   ask: 'Where should your manager key live?',
   phone: 'An old phone with Winterlock Signer',
-  board: 'The Winterlock board, over USB',
+  have: 'Is your wallet in another browser already?',
+  join: 'Join a wallet',
 } as const
 
-export function AdminDeviceChoices(props: { onChoose(d: AdminDevice): void; disabled?: boolean }) {
+/** More options' choices: where the manager key lives, and a wallet that another browser has. */
+export function AdminDeviceChoices(props: { onChoose(d: AdminDevice): void; onJoin?(): void; disabled?: boolean }) {
   return (
     <>
       <p data-testid="admin-ask">{MORE_TEXTS.ask}</p>
@@ -30,10 +33,17 @@ export function AdminDeviceChoices(props: { onChoose(d: AdminDevice): void; disa
         <button type="button" class="btn btn--secondary" data-testid="admin-phone" disabled={props.disabled} onClick={() => props.onChoose('phone')}>
           {MORE_TEXTS.phone}
         </button>
-        <button type="button" class="btn btn--secondary" data-testid="admin-board" disabled={props.disabled} onClick={() => props.onChoose('board')}>
-          {MORE_TEXTS.board}
-        </button>
       </div>
+      {props.onJoin && (
+        <>
+          <p data-testid="join-ask">{MORE_TEXTS.have}</p>
+          <div class="actions">
+            <button type="button" class="btn btn--secondary" data-testid="welcome-join" disabled={props.disabled} onClick={props.onJoin}>
+              {MORE_TEXTS.join}
+            </button>
+          </div>
+        </>
+      )}
     </>
   )
 }
@@ -52,16 +62,22 @@ export function introAt(path: string): IntroKind | null {
 /** The intro's two ways out: Back to the welcome, Create wallet on to the password and then the setup. */
 export const introWays = (kind: IntroKind) => ({ back: '/', next: `/setup/start/${kind}/next` })
 
+/** Where a wallet whose keys the offline phone holds starts: More options' phone. */
+export const PHONE_SETUP = '/setup/device/phone'
+
+/** Where a browser joins a wallet it doesn't have the words of (screens/device-join.tsx). */
+export const JOIN_SETUP = '/setup/start/join'
+
 /** The setup a route starts, by the path it came from, kept by the route through the password and
  * the review: the welcome's "Create a new wallet" at /setup/start/create, the intros' Create wallet
- * at /setup/start/wallet/next and /setup/start/safe/next, and More options' phone and board at
- * /setup/device/phone and /setup/device/board, which make the wallet in this browser too (Max,
- * Q285); null on any other route. */
+ * at /setup/start/wallet/next and /setup/start/safe/next, and More options' phone at
+ * /setup/device/phone (Max, Q285), which reads the phone's setup code first; null on any other
+ * route. */
 export function setupAt(path: string): ReadyPath | null {
   if (path === '/setup/start/create') return 'create'
+  if (path === PHONE_SETUP) return 'phone'
   const p = path.split('/').filter(Boolean)
-  if (p.length === 4 && p[0] === 'setup' && p[1] === 'start' && isKind(p[2]) && p[3] === 'next') return p[2]
-  return p.length === 3 && p[0] === 'setup' && p[1] === 'device' && (p[2] === 'phone' || p[2] === 'board') ? 'more' : null
+  return p.length === 4 && p[0] === 'setup' && p[1] === 'start' && isKind(p[2]) && p[3] === 'next' ? p[2] : null
 }
 
 /** Both intros' line on creating the wallet here first (Max, 18 Dec, on Q266: "it should all end

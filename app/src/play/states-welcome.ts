@@ -66,7 +66,7 @@ export const WELCOME_STATES: State[] = [
   },
   {
     id: 'welcome-doors-more',
-    label: 'The same, More options open and cleaned up (Max, on Q266; Q274): one question, “Where should your manager key live?”, and two choices, an old phone with Winterlock Signer or the Winterlock board over USB; no tips, no notes, no third line. Opened in place (Q289): the link where it was, the screen scrolled down just enough to show the choices and the links, more room over the links',
+    label: 'The same, More options open and cleaned up (Max, on Q266; Q274): one question, “Where should your manager key live?”, and one choice, an old phone with Winterlock Signer; no tips, no notes. Opened in place (Q289): the link where it was, the screen scrolled down just enough to show the choice and the links, more room over the links',
     route: '/welcome/doors',
     seed: doors,
     then: async () => {
@@ -82,5 +82,5 @@ export const WELCOME_STATES: State[] = [
   { id: 'home-ready-create', label: 'Its end after “Create a new wallet”: “Your wallet is ready.” and Done; Done or Escape closes it, focus back on Home', route: '/', seed: madeNow('create') },
   { id: 'home-ready-wallet', label: 'Its end after “I have a wallet”: “Your wallet is ready. Next, send your coins here from your other wallet.”, Show my address (Receive) and Later', route: '/', seed: madeNow('wallet') },
   { id: 'home-ready-safe', label: 'Its end after “I have a Safe”: “Your wallet is ready. Next, add your Safe to sign for it here.”, Add your Safe (Add a Safe) and Later', route: '/', seed: madeNow('safe') },
-  { id: 'home-ready-more', label: 'Its end after More options, the phone or the board (pending Q285): “Your wallet is ready. Your keys stay encrypted in this browser. You can manage lock settings in Security.” and Done', route: '/', seed: madeNow('more') },
+  { id: 'home-ready-phone', label: 'Its end after More options’ phone (Q285): “Your wallet is ready. Your keys stay on your phone. It approves each payment and message.” and Done', route: '/', seed: madeNow('phone') },
 ]

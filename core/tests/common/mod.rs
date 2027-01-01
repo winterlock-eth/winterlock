@@ -23,6 +23,19 @@ pub const KAT: &str = include_str!("../../../contracts/test/fixtures/leansphincs
 pub const LEANSPHINCS_F: &str = include_str!("../vectors/leansphincs_f.json");
 /// The upstream leanSphincs-f-keccak known answers (SPHINCs- at 61b63f1, copied unchanged).
 pub const KAT_F: &str = include_str!("../../../contracts/test/fixtures/leansphincs-f-keccak-kat.json");
+/// leanSPHINCS:160-v1 (experimental) from upstream's Python reference signer
+/// (signer/tools/leansphincs160_vectors.py): the standard profile.
+pub const LEANSPHINCS160: &str = include_str!("../vectors/leansphincs160.json");
+/// The same for the automated profile: one key and two signatures.
+pub const LEANSPHINCS160_AUTOMATED: &str = include_str!("../vectors/leansphincs160_automated.json");
+/// Upstream's ten valid leanSPHINCS:160-v1 vectors (ethereum/lean-sphincs at 395169fc, copied by
+/// contracts/script/leansphincs160-vectors.py).
+pub const L160_UPSTREAM: &str = include_str!("../../../contracts/test/fixtures/leansphincs-160-upstream.json");
+/// The reference signer's proofs for the contracts' tests of the adapter LeanSphincs160Profile, of
+/// the rehearsal on local Safes and of the exit to Safe's signer (the same script).
+pub const L160_ADAPTER: &str = include_str!("../../../contracts/test/fixtures/leansphincs-160-adapter.json");
+pub const L160_REHEARSAL: &str = include_str!("../../../contracts/test/fixtures/leansphincs-160-rehearsal.json");
+pub const L160_EXIT: &str = include_str!("../../../contracts/test/fixtures/leansphincs-160-exit.json");
 
 pub fn load(s: &str) -> Value {
     serde_json::from_str(s).expect("vector JSON")

@@ -1,0 +1,24 @@
+[package]
+name         = "winterlock-request"
+version      = "0.1.0"
+edition      = "2024"
+rust-version = "1.88"
+description  = "The signer's requests and replies (docs/signer-protocol.md): parsing, the refusals, and every digest rebuilt from a request's contents. no_std with alloc."
+license      = "MIT"
+publish      = false
+
+[features]
+default      = ["typed-data"]
+# Kind 12, EIP-712 typed data from JSON. Without it such a request is refused.
+typed-data   = ["dep:serde_json"]
+# Local test chains (31337 and 31338), for lab builds only.
+local-chains = []
+
+[dependencies]
+# The program that uses this crate picks the core's keccak256 backend.
+winterlock-core = { path = "../core", default-features = false }
+serde_json      = { version = "1", default-features = false, features = ["alloc"], optional = true }
+
+[dev-dependencies]
+winterlock-core = { path = "../core" }
+serde_json      = "1"

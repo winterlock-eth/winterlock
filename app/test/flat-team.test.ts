@@ -6,12 +6,18 @@ import { flatManagerOps } from '../src/core/ops'
 import { type Ctx, safeState } from '../src/lib/chain'
 import type { ChainConfig } from '../src/lib/chains'
 import { type Listed, checkConfirmations, safeTxData } from '../src/lib/confirmations'
+import manifest from '../../contracts/flat-owner.json'
 import { type StatelessRecord, all, get } from '../src/lib/db'
+import { D6_ABI } from '../src/lib/flat-d6'
+import { flatDeadline } from '../src/lib/flat-deadline'
+import { paysFrom, readDevices } from '../src/lib/flat-devices'
+import { LEAN160_ID } from '../src/lib/flat-lean160'
 import {
-  FACTORY_ABI, type Local, OWNER_ABI, TEAM_ROW, connectFlat, grantTeamKey, readFlat, readJoin, replaceFlatDevice, setupFlat, stored,
+  DEVICE, FACTORY_ABI, type Local, OWNER_ABI, RemovedKeyError, TEAM_ROW, connectFlat, context, grantTeamKey, readFlat, readJoin, replaceFlatDevice, setupFlat, stored,
   teamState, teamVote,
 } from '../src/lib/flat-owner'
-import { type Core, Refused } from '../src/lib/keylog'
+import { type Core, Refused, recordStatelessThen } from '../src/lib/keylog'
+import type { PaymentType } from '../src/lib/signer-request'
 import { type SafeTx, batchTx, cancelTx, execCalldata, pack, parseSignature, safeTx } from '../src/lib/safe'
 import { TEAM_TEXTS } from '../src/lib/team-send'
 import { DEFAULT_HANDLER, SENTINEL, SLOTS } from '../src/lib/safe-settings'
@@ -28,12 +34,12 @@ await vi.hoisted(async () => {
 
 const CHECK_ABI = parseAbi(['function checkNSignatures(bytes32 dataHash, bytes data, bytes signatures, uint256 requiredSignatures) view'])
 
-async function wallet(local: Local) {
+async function wallet(local: Local, type: PaymentType) {
   const session = flatManagerOps(wasm)
   const manager: Core = { call: async (method, args, progress) => session[method](args, progress ?? (() => {})) as any }
   const { db } = await freshDb()
   const env = { db, core: directCore() }
-  return { env, manager, ...await setupFlat(env, manager, local) }
+  return { env, manager, ...await setupFlat(env, manager, local, undefined, type) }
 }
 
 type Wallet = Awaited<ReturnType<typeof wallet>>
@@ -41,7 +47,11 @@ type Chain = Awaited<ReturnType<typeof startFlatLocal>>
 
 const artifacts = existsSync('../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json')
 // One Anvil for every scenario, run in order: each starts from the chain the one before left.
-describe.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a 2-of-3 team Safe on Anvil', () => {
+// Run with two wallets of leanSPHINCS-f payment keys, with two of leanSPHINCS:160-v1 ones, whose
+// keys for the team Safe are of that type too, and with one of each.
+describe.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1').each([
+  ['leanSphincsF', 'leanSphincsF'], ['leanSphincs160', 'leanSphincs160'], ['leanSphincs160', 'leanSphincsF'],
+] as const)('a 2-of-3 team Safe on Anvil, its Winterlock signers’ keys of %s and %s', (typeA, typeB) => {
   let chain: Chain
   let client: Chain['client']
   let local: Local
@@ -82,9 +92,9 @@ describe.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a 2-of-3 te
     chain = await startFlatLocal()
     client = chain.client
     local = await connectFlat(chain.url)
-    a = await wallet(local)
+    a = await wallet(local, typeA)
     wallets.push(a)
-    b = await wallet(local)
+    b = await wallet(local, typeB)
     wallets.push(b)
     // Two Winterlock signers and an ordinary key.
     key = randAddress()
@@ -100,6 +110,12 @@ describe.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a 2-of-3 te
     chain?.proc.kill()
   })
 
+  it('reads each wallet’s own Safe as verified: its member allows the two key types it was made with and nothing else', async () => {
+    for (const w of [a, b]) expect((await readFlat(w.env, local)).verifiedQuorum).toBe(true)
+    const allowed = (owner: Address) => client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'active', args: [LEAN160_ID] })
+    expect([await allowed(a.owner), await allowed(b.owner)]).toEqual([true, true])
+  })
+
   it('reads the Safe and what each signer is', async () => {
     expect(await teamState(a.env, local, team)).toEqual({
       owner: a.owner, safe: team, threshold: 2n, nonce: 0n, balance: 0n,
@@ -111,7 +127,9 @@ describe.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a 2-of-3 te
     const before = await kinds(a.env.db)
     granted = await grantTeamKey(a.env, a.manager, local, team)
     expect(granted.registration).toMatch(/^0x[0-9a-f]{64}$/)
-    expect(await rowOf(a.owner, TEAM_ROW)).toMatchObject({ stamp: granted.registration, key: { scope: team, rights: 8, height: 0 } })
+    expect(await rowOf(a.owner, TEAM_ROW)).toMatchObject({
+      stamp: granted.registration, key: { scope: team, rights: 8, height: 0, profile: typeA === 'leanSphincs160' ? LEAN160_ID : manifest.profiles.leanSphincsF.id },
+    })
     expect(await kinds(a.env.db)).toEqual([...before, 'flat-grant', 'flat-possession'])
     expect(await grantTeamKey(a.env, a.manager, local, team)).toEqual(granted)
     expect(await kinds(a.env.db)).toEqual([...before, 'flat-grant', 'flat-possession'])
@@ -293,7 +311,7 @@ describe.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a 2-of-3 te
     expect((await counted(later, [listed(vl)])).sigs).toHaveLength(1)
     // a byte of the proof changed; the same transfer at the next nonce; another transfer
     const forged = hexToBytes(va)
-    forged[97 + 416 + 100] ^= 1
+    forged[97 + 448 + 100] ^= 1
     const sameAtNext = (await teamVote(a.env, local, team, safeTx({ to, value: 1n, nonce: 2n }))).signature
     const refused = await counted(next, [listed(bytesToHex(forged)), listed(sameAtNext), listed(vl)])
     expect(refused.list.map(x => [x.counts, x.why])).toEqual([[false, 'invalid'], [false, 'invalid'], [false, 'invalid']])
@@ -307,5 +325,43 @@ describe.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a 2-of-3 te
     expect(used.list.map(x => [x.counts, x.why])).toEqual([[false, 'invalid'], [false, 'invalid']])
     // and the later one is next in turn
     expect((await counted(later, [listed(vl)])).sigs).toHaveLength(1)
+  })
+
+  it('takes a key whose type its manager ended as no key, though its row is as it was', async () => {
+    const { owner, safe, env, manager } = a
+    const abi = D6_ABI
+    const profileOf = parseAbi([
+      'struct Profile { address adapter; bytes32 runtime; address dependency; bytes32 dependencyRuntime; bytes32 parameters; bool oneTime; }',
+      'function profileOf(bytes32) view returns (Profile)',
+    ])
+    const keys = await stored(env.db) as { managerSeed: Hex; managerDerivation: string; manager: Hex }
+    const [plan, { stamp }, lean160, deadline] = await Promise.all([
+      client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'planHash' }), rowOf(owner, 0n),
+      client.readContract({ address: owner, abi: profileOf, functionName: 'profileOf', args: [LEAN160_ID] }), flatDeadline(local.client),
+    ])
+    const intent = {
+      ctx: context(local.chain, owner, plan, 0n, stamp), op: 0,
+      body: hexToBytes(encodeAbiParameters(parseAbiParameters('bytes32,bool,uint64'), [LEAN160_ID, false, deadline])),
+    }
+    const digest = await env.core.call<Uint8Array>('flatOperationDigest', intent)
+    expect(toHex(digest)).toBe(await client.readContract({ address: owner, abi, functionName: 'configureDigest', args: [0n, LEAN160_ID, false, deadline] }))
+    await manager.call('openFlatManager', { seed: hexToBytes(keys.managerSeed), derivation: keys.managerDerivation, expected: hexToBytes(keys.manager) })
+    const proof = toHex(await recordStatelessThen(env.db, env.core, { kind: 'flat', signer: 'member', publicKey: keys.manager }, digest,
+      { kind: 'flat-configure', chain: local.chain, detail: LEAN160_ID }, records => manager.call<Uint8Array>('flatSignConfigure', { ...intent, records })))
+    const before = [await rowOf(owner, DEVICE), await rowOf(owner, TEAM_ROW + 1n)]
+    await local.send(owner, encodeFunctionData({ abi, functionName: 'configure', args: [0n, lean160, false, { deadline, proof }, 0n] }))
+    expect([await rowOf(owner, DEVICE), await rowOf(owner, TEAM_ROW + 1n)]).toEqual(before)
+
+    const ended = typeA === 'leanSphincs160'
+    const [device] = await readDevices(local, owner)
+    expect(device.keys.map(k => k.ended ?? false)).toEqual([ended, ended])
+    expect([safe, team].map(s => paysFrom(device, s))).toEqual([!ended, !ended])
+    expect((await teamState(env, local, team)).registration === undefined).toBe(ended)
+    if (!ended) return void expect((await readFlat(env, local)).verifiedQuorum).toBeUndefined()
+    await expect(readFlat(env, local)).rejects.toThrow(RemovedKeyError)
+    const signed = (await kinds(env.db)).length
+    await expect(teamVote(env, local, team, next)).rejects.toThrow('no payment key')
+    await expect(grantTeamKey(env, manager, local, team)).rejects.toThrow()
+    expect((await kinds(env.db)).length).toBe(signed)
   })
 })

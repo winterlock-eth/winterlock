@@ -1,11 +1,14 @@
 // BrowserWallet's creation under the panel over Home (screens/browser-wallet.tsx, createUnder):
 // rendered in a small DOM (test/mini-dom.ts) with the flat-owner calls, the manager worker, the
 // relayer's terms and WalletShell as stand-ins, and a fresh IndexedDB vault:
-//   - each welcome door (/setup/start/create, /setup/start/wallet/next, /setup/start/safe/next,
-//     /setup/device/phone, /setup/device/board) reaches confirmEnrollment and carries ReadyOver
-//     over the reviewed Safe to /, then ends on its own ReadyAt once readFlat finishes;
+//   - each welcome door (/setup/start/create, /setup/start/wallet/next, /setup/start/safe/next)
+//     reaches confirmEnrollment and carries ReadyOver over the reviewed Safe to /, then ends on
+//     its own ReadyAt once readFlat finishes;
+//   - /setup/device/phone reads the phone's setup code first, and starts no manager session;
 //   - a failed creation drops the panel back to the review with its error, ends the manager
-//     session, and leaves Hold ready to run again and succeed.
+//     session, and leaves Hold ready to run again and succeed;
+//   - a browser that joins a wallet makes none of its own: it waits for the wallet, over a restart
+//     too, and one whose key was removed says so and joins again.
 
 import { type VNode, h, render } from 'preact'
 import { act } from 'preact/test-utils'
@@ -21,6 +24,7 @@ import { DomEvent, MiniDocument, type MiniElement, MiniNode } from './mini-dom'
 const F = vi.hoisted(() => ({
   connectFlat: vi.fn(),
   prepareEnrollment: vi.fn(),
+  preparePhoneEnrollment: vi.fn(),
   confirmEnrollment: vi.fn(),
   stored: vi.fn(),
   readFlat: vi.fn(),
@@ -29,6 +33,12 @@ const F = vi.hoisted(() => ({
   selectFlatNetwork: vi.fn(),
   flatRelayerTerms: vi.fn(),
   managerEnd: vi.fn(),
+  joinWallet: vi.fn(),
+  checkJoin: vi.fn(),
+  currentJoin: vi.fn(),
+  inviteDevice: vi.fn(),
+  readAnswer: vi.fn(),
+  addDevice: vi.fn(),
   shells: [] as { path: string; wallet: { account: FlatAccount; chain: number; outcome?: VNode } | null }[],
 }))
 
@@ -46,12 +56,27 @@ vi.mock('../src/lib/flat-owner', async (orig) => ({
   ...(await orig<typeof import('../src/lib/flat-owner')>()),
   connectFlat: F.connectFlat,
   prepareEnrollment: F.prepareEnrollment,
+  preparePhoneEnrollment: F.preparePhoneEnrollment,
   confirmEnrollment: F.confirmEnrollment,
   stored: F.stored,
   readFlat: F.readFlat,
   readPendingFlat: F.readPendingFlat,
   lastFlatOutcome: F.lastFlatOutcome,
   selectFlatNetwork: F.selectFlatNetwork,
+}))
+vi.mock('../src/lib/flat-device-join', async (orig) => ({
+  ...(await orig<typeof import('../src/lib/flat-device-join')>()),
+  joinWallet: F.joinWallet,
+  checkJoin: F.checkJoin,
+  currentJoin: F.currentJoin,
+  inviteDevice: F.inviteDevice,
+  readAnswer: F.readAnswer,
+  addDevice: F.addDevice,
+}))
+vi.mock('../src/screens/signer-exchange', () => ({
+  SignerExchange: () => null,
+  SetupCodeReader: ({ onRead }: { onRead: (manager: string) => void }) =>
+    h('button', { type: 'button', 'data-testid': 'read-code', onClick: () => onRead('0x5678') }, 'Read'),
 }))
 vi.mock('../src/screens/wallet-shell', async (orig) => ({
   ...(await orig<typeof import('../src/screens/wallet-shell')>()),
@@ -69,7 +94,9 @@ vi.mock('../src/screens/wallet-shell', async (orig) => ({
 const { WalletContext } = await import('../src/wallet-context')
 const { default: BrowserWallet } = await import('../src/screens/browser-wallet')
 const { submit, submitClock, submitSeen, submitStrip } = await import('../src/lib/submit-strip')
-const { PAYMENT_SAVED } = await import('../src/lib/flat-owner')
+const { OldWalletError, PAYMENT_SAVED, RemovedKeyError } = await import('../src/lib/flat-owner')
+const { JOIN_REFUSED, inviteText } = await import('../src/lib/flat-device-join')
+const { JOIN_TEXTS } = await import('../src/screens/device-join')
 
 const CHAIN = 84532
 const OWNER = getAddress('0x0000000000000000000000000000000000000a11')
@@ -98,10 +125,12 @@ const q = (id: string) => doc.querySelector(`[data-testid="${id}"]`)
 const settle = () => act(() => new Promise<void>((r) => setTimeout(r, 0)))
 
 async function until(ready: () => boolean, label: string) {
-  for (let i = 0; i < 60; i++) {
+  // by the clock, not by turns: a busy host gives other work many turns first
+  const end = Date.now() + 4_000
+  do {
     if (ready()) return
     await settle()
-  }
+  } while (Date.now() < end)
   throw new Error(`timed out waiting for ${label}`)
 }
 
@@ -115,8 +144,8 @@ async function mount(path: string) {
   await settle()
 }
 
-async function holdConfirm() {
-  const btn = q('wallet-confirm')
+async function holdConfirm(id = 'wallet-confirm') {
+  const btn = q(id)
   expect(btn, 'Hold button').not.toBeNull()
   vi.useFakeTimers()
   try {
@@ -151,7 +180,7 @@ beforeEach(async () => {
   vi.stubGlobal('removeEventListener', page.removeEventListener.bind(page))
   root = doc.body.appendChild(doc.createElement('div'))
   F.shells.length = 0
-  for (const fn of [F.connectFlat, F.prepareEnrollment, F.confirmEnrollment, F.stored, F.readFlat, F.readPendingFlat, F.lastFlatOutcome, F.selectFlatNetwork, F.flatRelayerTerms, F.managerEnd])
+  for (const fn of [F.connectFlat, F.prepareEnrollment, F.preparePhoneEnrollment, F.confirmEnrollment, F.stored, F.readFlat, F.readPendingFlat, F.lastFlatOutcome, F.selectFlatNetwork, F.flatRelayerTerms, F.managerEnd, F.joinWallet, F.checkJoin, F.currentJoin, F.inviteDevice, F.readAnswer, F.addDevice])
     fn.mockReset()
   F.connectFlat.mockResolvedValue(LOCAL)
   F.prepareEnrollment.mockResolvedValue(REVIEW)
@@ -173,8 +202,6 @@ describe('createUnder and the welcome doors', () => {
     ['/setup/start/create', 'create'],
     ['/setup/start/wallet/next', 'wallet'],
     ['/setup/start/safe/next', 'safe'],
-    ['/setup/device/phone', 'more'],
-    ['/setup/device/board', 'more'],
   ] as const)('%s reaches confirmEnrollment and carries ReadyOver (%s) to /', async (path, wantEnd) => {
     const enroll = deferred<FlatAccount>()
     F.confirmEnrollment.mockImplementation(async (env, _manager, _local, review) => {
@@ -212,11 +239,54 @@ describe('createUnder and the welcome doors', () => {
     await until(() => q('ready-over')?.getAttribute('data-at') === wantEnd, `ReadyOver end ${wantEnd}`)
     expect(F.shells.at(-1)?.wallet?.account).toEqual(ACCOUNT)
 
+    // Closed, it stays closed when Home comes back after Security.
+    await act(() => q(wantEnd === 'create' ? 'ready-over-done' : 'ready-over-go')!.click())
+    expect(q('ready-over')).toBeNull()
+    await mount('/security')
+    expect(q('wallet-shell')).toBeNull()
+    await mount('/')
+    await until(() => q('wallet-shell') !== null, 'Home after Security')
+    expect(q('ready-over')).toBeNull()
+    F.readFlat.mockClear()
+
     // A fresh visit to / does not replay the carried panel.
     await act(() => render(null, root as never))
     await mount('/')
-    await until(() => F.readFlat.mock.calls.length === 2, 'second readFlat on /')
+    await until(() => F.readFlat.mock.calls.length === 1, 'readFlat on /')
     expect(q('ready-over')).toBeNull()
+  })
+
+  it('the phone’s setup reads its code first and signs nothing here', async () => {
+    const review: Enrollment = { chain: CHAIN, owner: OWNER, safe: SAFE, phone: '0x5678' }
+    F.preparePhoneEnrollment.mockResolvedValue(review)
+    // The record is written once the hold's faked clock is gone (holdConfirm): a write the database
+    // schedules on the faked clock is lost when the real one returns, and the setup never ends.
+    const held = deferred<void>()
+    F.confirmEnrollment.mockImplementation(async (env, _manager, _local, { chain }) => {
+      await held.promise
+      await writeStrict(env.db, 'settings', [{ key: 'flat-owner.v1', value: { chain } }])
+      return { ...ACCOUNT, holder: 'phone' }
+    })
+    F.stored.mockResolvedValue({ chain: CHAIN })
+    F.readFlat.mockResolvedValue({ ...ACCOUNT, holder: 'phone' })
+    await mount('/setup/device/phone')
+    await until(() => q('network-continue') !== null, 'network choice')
+    await act(() => q('network-continue')!.click())
+    await until(() => q('read-code') !== null, 'the setup code’s reader')
+    expect(F.prepareEnrollment).not.toHaveBeenCalled()
+    await act(() => q('read-code')!.click())
+    await until(() => q('wallet-confirm') !== null, 'review')
+    expect(F.preparePhoneEnrollment.mock.calls[0][2]).toBe('0x5678')
+    expect(root.textContent).toContain('This browser stores no signing key.')
+    expect(root.textContent).not.toContain('This browser holds the manager key')
+    location.hash = '#/setup/device/phone'
+    await holdConfirm()
+    held.resolve()
+    await until(() => location.hash === '/', 'navigation to /')
+    expect(F.confirmEnrollment.mock.calls[0][3]).toEqual(review)
+    await mount('/')
+    await until(() => q('ready-over')?.getAttribute('data-at') === 'phone', 'ReadyOver end phone')
+    expect(F.managerEnd).not.toHaveBeenCalled()
   })
 
   it('returns to the review on a failed creation with Hold able to run again', async () => {
@@ -263,6 +333,128 @@ describe('createUnder and the welcome doors', () => {
   })
 })
 
+describe('a browser that joins a wallet', () => {
+  const JOINING = { chain: CHAIN, safe: SAFE, answer: 'winterlock-key-1.abc', code: 'marble orbit velvet canyon ribbon stadium walnut zebra' }
+  const CODE = (chain: number) => inviteText({
+    chain, manager: `0x${'11'.repeat(32)}`, block: 1, type: 'leanSphincs160', head: { digest: `0x${'22'.repeat(32)}`, epoch: 1n, writes: 1n }, deadline: 9n })
+  const paste = async (code: string) => {
+    // while the screen looks for an answer given before, its field is disabled and there is no Next
+    await until(() => q('join-next') !== null, 'the code’s field ready')
+    await act(() => {
+      const field = q('join-code-entry')!
+      ;(field as unknown as { value: string }).value = code
+      field.dispatchEvent(new DomEvent('input', { bubbles: true }))
+    })
+  }
+  const next = async () => {
+    await act(() => q('join-next')!.click())
+    await settle()
+  }
+
+  it('answers its code on the code’s network, makes no wallet, and opens it once it is added', async () => {
+    F.joinWallet.mockResolvedValue(JOINING)
+    F.checkJoin.mockResolvedValue('waiting')
+    // no network is chosen before the code names one
+    F.connectFlat.mockImplementation(async () => {
+      if (!F.selectFlatNetwork.mock.calls.length) throw new Error('Choose a network first.')
+      return LOCAL
+    })
+    await mount('/setup/start/join')
+    await until(() => q('join-next') !== null, 'the code’s field')
+    expect(q('error')).toBeNull()
+    // no code, one of a network this wallet doesn't have, then the wallet's
+    await paste('hello')
+    await next()
+    expect(q('error')?.textContent).toBe(JOIN_REFUSED.code)
+    await paste(CODE(1))
+    await next()
+    expect(q('error')?.textContent).toBe(JOIN_REFUSED.unlisted(1))
+    expect(F.joinWallet).not.toHaveBeenCalled()
+    await paste(CODE(CHAIN))
+    await next()
+    await until(() => q('join-answer') !== null, 'the answer')
+    expect(F.selectFlatNetwork).toHaveBeenLastCalledWith(CHAIN)
+    expect(F.joinWallet.mock.calls[0][2]).toBe(CODE(CHAIN))
+    expect(root.textContent).toContain(JOINING.code)
+    expect([F.prepareEnrollment.mock.calls.length, F.managerEnd.mock.calls.length]).toEqual([0, 0])
+  })
+
+  it('waits on after a restart, and then opens the wallet by itself', async () => {
+    const record = { joined: true, enrolling: true, chain: CHAIN }
+    await writeStrict(db, 'settings', [{ key: 'flat-owner.v1', value: record }])
+    F.stored.mockResolvedValue(record)
+    F.currentJoin.mockResolvedValue(JOINING)
+    F.checkJoin.mockImplementation(async () => {
+      F.stored.mockResolvedValue({ joined: true, chain: CHAIN })
+      return 'joined'
+    })
+    F.readFlat.mockResolvedValue({ ...ACCOUNT, joined: true, row: (1n << 64n) + (1n << 32n) })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true, advanceTimeDelta: 200 })
+    await mount('/')
+    await vi.waitFor(() => expect(q('join-answer')).not.toBeNull())
+    expect(F.readFlat).not.toHaveBeenCalled()
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000) })
+    await vi.waitFor(() => expect(q('wallet-shell')?.getAttribute('data-safe')).toBe(SAFE))
+  })
+
+  it('says that a wallet is of an earlier version, and offers no new one in its place', async () => {
+    await writeStrict(db, 'settings', [{ key: 'flat-owner.v1', value: { chain: CHAIN } }])
+    F.stored.mockRejectedValue(new OldWalletError())
+    await mount('/')
+    await until(() => q('old-wallet') !== null, 'the earlier wallet')
+    expect(root.textContent).toContain('earlier test version of Winterlock')
+    expect(root.textContent).toContain('deletes this wallet’s keys')
+    expect([q('error'), q('network-choice')]).toEqual([null, null])
+    expect(F.readFlat).not.toHaveBeenCalled()
+  })
+
+  it.each([[true, 'join-again'], [false, 'key-gone-devices']] as const)('says that its key was removed (joined: %s)', async (joined, way) => {
+    await writeStrict(db, 'settings', [{ key: 'flat-owner.v1', value: { chain: CHAIN } }])
+    F.stored.mockResolvedValue({ chain: CHAIN, ...(joined ? { joined } : {}) })
+    F.readFlat.mockRejectedValue(new RemovedKeyError(CHAIN, SAFE, joined))
+    await mount('/')
+    await until(() => q('key-gone') !== null, 'the removed key')
+    expect(root.textContent).toContain(JOIN_TEXTS.goneLead('Base Sepolia'))
+    expect(['join-again', 'key-gone-devices'].filter((id) => q(id))).toEqual([way])
+    if (!joined) return
+    await act(() => q('join-again')!.click())
+    expect(location.hash).toBe('/setup/start/join')
+    await mount('/setup/start/join')
+    await until(() => q('join-code-entry') !== null, 'the code’s field')
+  })
+})
+
+describe('adding a device', () => {
+  it('grants the device whose words it shows, whatever is typed while its answer is read', async () => {
+    await writeStrict(db, 'settings', [{ key: 'flat-owner.v1', value: { chain: CHAIN } }])
+    F.stored.mockResolvedValue({ chain: CHAIN })
+    F.readFlat.mockResolvedValue(ACCOUNT)
+    F.inviteDevice.mockResolvedValue('winterlock-join-1.abc')
+    const read = deferred<object>()
+    F.readAnswer.mockReturnValue(read.promise)
+    await mount('/security/devices/add')
+    await until(() => q('join-answer-entry') !== null, 'the answer’s field')
+    const type = (text: string) => act(() => {
+      const field = q('join-answer-entry')!
+      ;(field as unknown as { value: string }).value = text
+      field.dispatchEvent(new DomEvent('input', { bubbles: true }))
+    })
+    await type('answer of A')
+    await act(() => q('device-add-next')!.click())
+    await until(() => F.readAnswer.mock.calls.length === 1, 'the answer being read')
+    expect(q('join-answer-entry')!.hasAttribute('disabled')).toBe(true)
+    // a browser fires no input in a disabled field; the grant doesn't rest on that
+    await type('answer of B')
+    const device = { chain: CHAIN, safe: SAFE, type: 'leanSphincs160', material: `0x${'11'.repeat(32)}`, code: 'the words of A', answer: 'answer of A' }
+    read.resolve(device)
+    await until(() => q('device-review') !== null, 'the review')
+    expect(q('new-device-code')!.textContent).toContain('the words of A')
+    await holdConfirm('device-add-hold')
+    await until(() => q('device-added') !== null, 'the device added')
+    expect(F.addDevice.mock.calls[0].slice(3, 5)).toEqual(['winterlock-join-1.abc', device])
+  })
+})
+
 describe('the submitting strip (#364)', () => {
   it('says a payment is still pending until it is in a block, not until that block is final', async () => {
     await writeStrict(db, 'settings', [{ key: 'flat-owner.v1', value: { chain: CHAIN } }])
@@ -283,6 +475,7 @@ describe('the submitting strip (#364)', () => {
 describe('the submitting strip on Settings and Security', () => {
   /** A delivery that ends while `path` shows, the wallet then holding `pending`. */
   async function deliveredOn(path: string, pending?: object) {
+    F.stored.mockResolvedValue({ chain: CHAIN })
     await mount(path)
     let end!: () => void
     const out = submit('sending', CHAIN, SAFE, async (step) => {

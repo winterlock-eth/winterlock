@@ -53,9 +53,11 @@ it('keeps the production device and manager worker tables disjoint and flat-only
     'forgetKeys', 'newDeviceKey', 'safeTxHash', 'statelessStep',
     'flatOperationDigest', 'flatOriginalVerify', 'flatOriginalKey', 'flatOriginalOperation', 'flatOriginalVote',
     'flatSignPossession', 'flatVoteDigest', 'flatSignVote', 'flatBuildTree', 'flatTreeUse', 'flatSignTree',
+    'flatL160Key', 'flatL160Possession', 'flatL160Vote', 'flatL160Step', 'flatL160Verify', 'flatL160CheckCode',
   ].sort())
   expect(Object.keys(flatManagerOps(wasm)).sort()).toEqual([
-    'forget', 'openFlatManager', 'flatSignConfigure', 'flatSignGrant', 'flatSignRetire',
+    'forget', 'openFlatManager', 'flatSignConfigure', 'flatSignGrant', 'flatSignRetire', 'openFlatWords', 'flatWordsPossession', 'flatManagerPossession',
+    'managerWords', 'managerSeed',
   ].sort())
 })
 

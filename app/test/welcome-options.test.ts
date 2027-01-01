@@ -19,7 +19,7 @@ import { DOORS, READY_OVER, WELCOME_STATES } from '../src/play/states-welcome'
 import { CHAIN, WALLET, network, standIns } from '../src/play/world'
 import { Welcome } from '../src/screens/onboarding'
 import { OVER_TEXTS, type ReadyAt, ReadyOver } from '../src/screens/ready-over'
-import { Intro, TEXTS, introAt, introWays, setupAt } from '../src/screens/side-doors'
+import { Intro, JOIN_SETUP, TEXTS, introAt, introWays, setupAt } from '../src/screens/side-doors'
 import { Term, TurningMark, VersionLine } from '../src/ui'
 import { Feedback } from '../src/feedback'
 import { DomEvent, MiniDocument, type MiniElement } from './mini-dom'
@@ -49,7 +49,7 @@ describe('the play states', () => {
       'home-ready-create',
       'home-ready-wallet',
       'home-ready-safe',
-      'home-ready-more',
+      'home-ready-phone',
     ])
     for (const s of WELCOME_STATES) expect(STATES.filter((t) => t.id === s.id), s.id).toHaveLength(1)
     // the play page still opens on the local wallet's welcome
@@ -87,7 +87,7 @@ describe('the play states', () => {
   })
 
   it('seed the wallet just made, alone and chosen, and put the panel over its Home until Home is left', async () => {
-    const at: Record<string, ReadyAt> = { 'home-ready-creating': 'creating', 'home-ready-create': 'create', 'home-ready-wallet': 'wallet', 'home-ready-safe': 'safe', 'home-ready-more': 'more' }
+    const at: Record<string, ReadyAt> = { 'home-ready-creating': 'creating', 'home-ready-create': 'create', 'home-ready-wallet': 'wallet', 'home-ready-safe': 'safe', 'home-ready-phone': 'phone' }
     for (const [id, want] of Object.entries(at)) {
       const state = WELCOME_STATES.find((s) => s.id === id)!
       expect(state.route, id).toBe('/')
@@ -114,27 +114,27 @@ describe('the welcome', () => {
     expect(find(plain, testid('welcome-create'))).toHaveLength(1)
   })
 
-  it('with its doors: round 3’s two side doors, each opening its intro, and More options cleaned up: one question, the phone and the board, no tips, no notes', () => {
+  it('with its doors: round 3’s two side doors, each opening its intro, and More options cleaned up: the phone and a wallet to join, each under its question, no tips, no notes', () => {
     const w = expand(Welcome({ doors: true })) as Node
     expect(find(w, (n) => n.props.class === 'welcome__doors').map(text)).toEqual(['I have a walletI have a Safe'])
     expect(['/setup/start/wallet', '/setup/start/safe'].map(introAt)).toEqual(['wallet', 'safe'])
     // each door's setup (Q290): the path it came from, through the password and the review, for
-    // the panel's end; More options' phone and board make the wallet in this browser too (Q285)
-    expect(['/setup/start/create', introWays('wallet').next, introWays('safe').next, '/setup/device/phone', '/setup/device/board'].map(setupAt)).toEqual(['create', 'wallet', 'safe', 'more', 'more'])
-    for (const path of ['/', '/setup/start/wallet', '/setup/start/safe', '/setup/start/phone', '/setup/start/create/next', '/setup/start/other/next', '/setup/device', '/setup/device/usb', '/setup/device/phone/x'])
+    // the panel's end; More options' phone keeps the keys (Q285)
+    expect(['/setup/start/create', introWays('wallet').next, introWays('safe').next, '/setup/device/phone'].map(setupAt)).toEqual(['create', 'wallet', 'safe', 'phone'])
+    for (const path of ['/', '/setup/start/wallet', '/setup/start/safe', '/setup/start/phone', '/setup/start/create/next', '/setup/start/other/next', '/setup/device', '/setup/device/board', '/setup/device/usb', '/setup/device/phone/x'])
       expect(setupAt(path), path).toBeNull()
     const more = find(w, testid('welcome-more'))[0]
     expect(text(find(more, testid('go-setup')))).toBe('More options')
     expect(more.props.class).toContain('disclosure--link')
     const body = find(more, (n) => n.props.class === 'disclosure__body')[0]
     expect(text(find(body, testid('admin-ask')))).toBe('Where should your manager key live?')
-    expect(find(body, testid('admin-choices')).flatMap((c) => find(c, (n) => n.type === 'button')).map(text)).toEqual([
-      'An old phone with Winterlock Signer',
-      'The Winterlock board, over USB',
-    ])
+    expect(find(body, testid('admin-choices')).flatMap((c) => find(c, (n) => n.type === 'button')).map(text)).toEqual(['An old phone with Winterlock Signer'])
     // nothing else: no term, no small print
     expect(find(body, (n) => n.type === Term || n.props.class === 't-small')).toEqual([])
-    expect(find(body, (n) => n.type === 'p').map(text)).toEqual(['Where should your manager key live?'])
+    expect(find(body, (n) => n.type === 'p').map(text)).toEqual(['Where should your manager key live?', 'Is your wallet in another browser already?'])
+    expect(find(body, testid('welcome-join')).map(text)).toEqual(['Join a wallet'])
+    // no setup of its own: it opens in the wallet, behind the password (browser-wallet.tsx)
+    expect(setupAt(JOIN_SETUP)).toBeNull()
   })
 })
 
@@ -203,7 +203,7 @@ describe('the panel over Home, in a page', () => {
       create: ['Your wallet is ready.', ['Done']],
       wallet: ['Your wallet is ready.Next, send your coins here from your other wallet.', ['Show my address', 'Later']],
       safe: ['Your wallet is ready.Next, add your Safe to sign for it here.', ['Add your Safe', 'Later']],
-      more: ['Your wallet is ready.Your keys stay encrypted in this browser. You can manage lock settings in Security.', ['Done']],
+      phone: ['Your wallet is ready.Your keys stay on your phone. It approves each payment and message.', ['Done']],
     }
     for (const [at, [words, ways]] of Object.entries(want)) {
       await show(at as ReadyAt)
@@ -214,14 +214,14 @@ describe('the panel over Home, in a page', () => {
       expect(under().inert, at).toBe(true)
       await act(() => render(null, root as never))
     }
-    expect(OVER_TEXTS.ends.more.go).toBe('Done')
+    expect(OVER_TEXTS.ends.phone.go).toBe('Done')
   })
 
   it('Done, Later and Escape close it: Home no longer inert, focus on its first control', async () => {
     for (const [at, close] of [
       ['create', () => (q('ready-over-done') as MiniElement).click()],
       ['wallet', () => (q('ready-over-later') as MiniElement).click()],
-      ['more', () => void doc.activeElement!.dispatchEvent(new DomEvent('keydown', { bubbles: true, key: 'Escape' }))],
+      ['phone', () => void doc.activeElement!.dispatchEvent(new DomEvent('keydown', { bubbles: true, key: 'Escape' }))],
     ] as const) {
       await show(at)
       await act(close)

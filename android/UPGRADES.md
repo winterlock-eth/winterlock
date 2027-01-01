@@ -22,7 +22,8 @@ a separate ADB server and a disposable lock screen. It verifies the target
 emulator and debug package metadata, stages and abandons an update, performs
 an in-place replacement and checks that Android refuses a downgrade. The
 separate preview package must install alongside both IDs. Each app must
-show its own label and **Signing disabled** on two cold starts.
+show its own label on two cold starts, with **Signing disabled** in the plain package and
+**Make new words** in the others.
 
 [Instrumentation](signer/src/androidTest/java/eth/winterlock/admin/UpgradeCheck.kt)
 runs each phase in a different process. Both package variants exercise the

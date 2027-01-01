@@ -20,50 +20,42 @@ fn payment() -> SafeTx {
         data,
         safe_tx_gas: U256::from_u64(50_000),
         base_gas: U256::from_u64(100_000),
-        gas_price: U256::from_u64(3),
-        gas_token: USDC,
+        gas_price: U256::from_u64(1),
         refund_receiver: [4; 20],
         ..SafeTx::default()
     }
 }
 
 #[test]
-fn pinned_token_and_separate_refund() {
+fn listed_token_and_separate_refund() {
     let mut tx = payment();
     let t = transfer(&tx, &place()).unwrap();
-    assert!(!t.raw_call && !t.cancel && t.refund_usdc);
-    assert_eq!(t.amount_usdc.as_deref(), Some("4.000001"));
+    assert!(!t.raw_call && !t.cancel);
+    assert_eq!(t.token_amount.as_deref(), Some("4.000001"));
+    assert_eq!(t.token_symbol.as_deref(), Some("USDC"));
     assert_eq!(t.token_units.as_deref(), Some("4000001"));
     assert_eq!(t.target, checksummed(&USDC));
     assert_eq!(t.recipient, checksummed(&[3; 20]));
-    assert_eq!(t.gas_token, t.target);
     assert_eq!(t.receiver, checksummed(&[4; 20]));
-    assert_eq!(t.base_refund, "0.3");
-    assert_eq!(t.refund_at_limit, "0.45");
-    assert_eq!(t.refund_units, "450000");
+    assert_eq!(t.base_refund, "0.0000000000001");
+    assert_eq!(t.refund_at_limit, "0.00000000000015");
+    assert_eq!(t.refund_units, "150000");
     assert_eq!(t.calldata, hex::encode0x(&tx.data));
     assert_eq!(t.selector.as_deref(), Some("0xa9059cbb"));
 
+    // The same bytes to an unlisted contract, or on a network that lists another address.
+    let mut other = place();
+    other.chain = 421614;
+    let elsewhere = transfer(&tx, &other).unwrap();
+    assert!(elsewhere.raw_call && elsewhere.token_amount.is_none() && elsewhere.token_symbol.is_none());
     tx.to = [8; 20];
     tx.data[36..].fill(0xff);
     let unknown = transfer(&tx, &place()).unwrap();
-    assert!(unknown.raw_call && unknown.refund_usdc);
-    assert_eq!(unknown.amount_usdc, None);
+    assert!(unknown.raw_call && unknown.token_amount.is_none());
     assert_eq!(
         unknown.token_units.unwrap(),
         "115792089237316195423570985008687907853269984665640564039457584007913129639935"
     );
-    tx.to = USDC;
-    let mut other = place();
-    other.chain = 421614;
-    assert!(transfer(&tx, &other).is_err());
-    tx.gas_token = [0; 20];
-    let other_chain = transfer(&tx, &other).unwrap();
-    assert!(other_chain.raw_call && !other_chain.refund_usdc);
-    assert_eq!(other_chain.amount_usdc, None);
-    let on_sepolia = transfer(&tx, &place()).unwrap();
-    assert!(!on_sepolia.raw_call && !on_sepolia.refund_usdc);
-    assert_eq!(on_sepolia.refund_at_limit, "0.00000000000045");
 }
 
 #[test]
@@ -73,7 +65,7 @@ fn contract_calls_preserve_selector_entire_payload_and_eth() {
     tx.data = vec![0xde, 0xad, 0xbe, 0xef, 0, 0, 0, 1];
     tx.value = U256::from_u64(17);
     let r = transfer(&tx, &place()).unwrap();
-    assert!(r.raw_call && r.refund_usdc);
+    assert!(r.raw_call);
     assert_eq!(r.selector.as_deref(), Some("0xdeadbeef"));
     assert_eq!(r.calldata, "0xdeadbeef00000001");
     assert_eq!(r.value_wei, "17");
@@ -109,8 +101,11 @@ fn refuse_ambiguous_or_dangerous_requests() {
     rejects(|t| t.to = place().owner);
     rejects(|t| t.to = place().safe);
     rejects(|t| t.to = [0; 20]);
-    rejects(|t| t.operation = Operation::DelegateCall);
-    rejects(|t| t.gas_token = [5; 20]);
+    rejects(|t| t.operation = winterlock_core::safe::Operation::DelegateCall);
+    rejects(|t| t.gas_token = USDC);
+    rejects(|t| t.gas_price = U256::from_u64(2));
+    rejects(|t| t.data[16..36].copy_from_slice(&USDC));
+    rejects(|t| (t.to, t.data) = ([8; 20], vec![]));
     rejects(|t| t.refund_receiver = [0; 20]);
     rejects(|t| t.base_gas = U256::from_u64(u64::MAX));
 }

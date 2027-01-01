@@ -147,7 +147,7 @@ export const JOIN_TEXTS = {
   open: 'Open the Safe',
   again: 'Try again',
   unheld: 'Adding the key starts with the hold on its review.',
-  askLead: 'Send the Safe’s signers your signer address. Once one of them adds it, the Safe is under “Safes you sign for” here.',
+  askLead: 'Send this Safe’s signers your signer address, for this Safe only: a Safe of an older version can’t use it and could be locked for good. Once one of them adds it, the Safe is under “Safes you sign for” here.',
   yourAddress: 'Your signer address',
   copy: COPY_TEXTS.copy,
   copied: COPY_TEXTS.copied,
@@ -731,13 +731,34 @@ function useAsk(chain: number, safe: Address, you: Address): AskState {
   return askState(state)
 }
 
-/** Ask to be added: the member's signer address to send, and what to ask the Safe's signers. */
-function AskScreen(props: { chain: number; safe: Address; owner: Address }) {
+/** Ask to be added: the member's signer address to send, and what to ask the Safe's signers. Not
+ * for a Safe the wallet doesn't sign for, also where this screen is opened directly: Safe 1.3 takes
+ * the signer and then accepts none of its signatures, which locks a Safe that needs them. */
+function AskScreen(props: { chain: number; safe: Address; owner: Address; port: JoinPort }) {
   const T = JOIN_TEXTS
-  const db = useApp().env.db
+  const env = useApp().env
+  const db = env.db
   const ask = useAsk(props.chain, props.safe, props.owner)
+  const [own, setOwn] = useState<JoinRead | { failed: string } | undefined>(undefined)
+  useEffect(() => {
+    let live = true
+    props.port.read?.(env, props.chain, props.safe).then(
+      (r) => live && setOwn(r),
+      (e) => live && setOwn({ failed: e instanceof Error ? e.message : String(e) }),
+    )
+    return () => {
+      live = false
+    }
+  }, [])
   const [copied, copy] = useCopy(props.owner)
   const asked = ask.kind === 'reading' || ask.kind === 'failed' ? null : askWords(ask, false)
+  const why = own && ('failed' in own ? <ErrorLine error={own.failed} /> : own.refused && <Refused why={own.refused} />)
+  if (props.port.read && (!own || why))
+    return (
+      <Screen title={T.ask} back={joinRoute(props.chain, props.safe)} testid="join-step" data={{ step: 'ask' }}>
+        {why || <p>{T.askReading}</p>}
+      </Screen>
+    )
   return (
     <Screen title={T.ask} back={joinRoute(props.chain, props.safe)} testid="join-step" data={{ step: 'ask' }}>
       <p>{T.askLead}</p>
@@ -805,7 +826,7 @@ export function JoinPage(props: { p: string[]; owner: string; port: JoinPort }) 
   if (step === 'review') return <ReviewScreen {...of} />
   if (step === 'sending') return <SendingScreen {...of} />
   if (step === 'done') return <DoneScreen {...of} />
-  if (step === 'ask') return <AskScreen chain={chain} safe={safe} owner={owner} />
+  if (step === 'ask') return <AskScreen {...of} owner={owner} />
   // the play page's refusals, stand-ins for the wallet's read, whatever the Safe's settings:
   // refused[/<why>], a module where none is named; a name that is none, the Safe's own
   if (step === 'refused' && !port.read) return <SafeScreen {...of} owner={owner} refused={routeRefusal(why)} />

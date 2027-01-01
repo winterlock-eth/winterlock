@@ -7,7 +7,7 @@
 //   a flat manager      short-lived: a single flat manager key for configuration, grants and
 //                       retirement. The worker never returns the seed.
 
-import { derivation, type Derivation } from '../lib/derivation'
+import { type Derivation, type ManagerDerivation, derivation, managerDerivation } from '../lib/derivation'
 import type * as Wasm from '../wasm/core.js'
 
 export type Progress = (done: number, total: number) => void
@@ -29,6 +29,9 @@ export function build(builder: { total(): number; done(): number; step(n: number
 
 type FlatKey = { derivation: Derivation; seed: Uint8Array; keptLeaves: Uint8Array; publicKey: Uint8Array }
 type FlatOriginal = { seed: Uint8Array; publicKey: Uint8Array; records: Uint8Array }
+/** A leanSPHINCS:160-v1 device key as the app keeps it: 32 random bytes of its own, never recovery
+ * words, with its 40-byte public key and its kept nodes, and the records of its signatures. */
+type FlatL160 = { entropy: Uint8Array; publicKey: Uint8Array; keptNodes: Uint8Array; records: Uint8Array }
 type FlatOperation = { ctx: Uint8Array; op: number; body: Uint8Array }
 type FlatSeed = { derivation: Derivation; seed: Uint8Array; issuerCtx: Uint8Array; salt: Uint8Array }
 type FlatTree = { safe: Uint8Array; start: number }
@@ -89,6 +92,36 @@ export function deviceOps(w: typeof Wasm): Record<string, Op> {
     flatOriginalVote(a: FlatVote & FlatOriginal) {
       return w.flat_original_vote(a.seed, a.publicKey, a.ctx, a.safe, a.message, a.payload, a.records)
     },
+    // leanSPHINCS:160-v1 device keys (experimental: tested, not proved). Each call opens the key
+    // from its entropy and kept nodes and checks that it is the enrolled public key. None is kept
+    // in the device worker between signatures.
+    flatL160Key(a: { entropy: Uint8Array }) {
+      const k = w.flat_l160_key(a.entropy)
+      try {
+        return { publicKey: k.public_key(), material: k.material(), keptNodes: k.kept_nodes() }
+      } finally {
+        k.free()
+      }
+    },
+    flatL160Possession(a: FlatOperation & FlatL160) {
+      if (a.op !== 2) throw new Error('Expected a possession request.')
+      return w.flat_l160_operation(a.entropy, a.publicKey, a.keptNodes, a.ctx, a.op, a.body, a.records)
+    },
+    flatL160Vote(a: FlatVote & FlatL160) {
+      return w.flat_l160_vote(a.entropy, a.publicKey, a.keptNodes, a.ctx, a.safe, a.message, a.payload, a.records)
+    },
+    /** Eight words to compare on two devices before a key is allowed. No secret. */
+    flatL160CheckCode(a: { material: Uint8Array }) {
+      return w.flat_l160_check_code(a.material)
+    },
+    /** As statelessStep, for a leanSPHINCS:160-v1 device key and with its limit: 1 record it first, 2 sign, 0 the budget is spent. */
+    flatL160Step(a: { records: Uint8Array; digest: Uint8Array }) {
+      return w.flat_l160_step(a.records, a.digest)
+    },
+    /** Whether `proof` (6,812 bytes) starts with `publicKey` (40 bytes) and holds its signature of `digest`. */
+    flatL160Verify(a: { publicKey: Uint8Array; digest: Uint8Array; proof: Uint8Array }) {
+      return w.flat_l160_verify(a.publicKey, a.digest, a.proof)
+    },
     flatSignPossession(a: FlatOperation & FlatKey & { records: Uint8Array }) {
       if (a.op !== 2) throw new Error('Expected a possession request.')
       return deviceKey(a.seed, a.keptLeaves, a.publicKey, a.derivation).flat_sign_operation(a.ctx, a.op, a.body, a.records)
@@ -124,10 +157,14 @@ export function deviceOps(w: typeof Wasm): Record<string, Op> {
  * derivation or saved public key is invalid. End the worker after the operation. */
 export function flatManagerOps(w: typeof Wasm): Record<string, Op> {
   let key: Wasm.FlatManagerKey | undefined
+  // the words' default key by ERC-8499, held for its one proof of possession
+  let words: Wasm.FlatWordsKey | undefined
 
   function forget() {
     key?.free()
     key = undefined
+    words?.free()
+    words = undefined
     return true
   }
 
@@ -138,9 +175,17 @@ export function flatManagerOps(w: typeof Wasm): Record<string, Op> {
 
   return {
     forget,
-    openFlatManager(a: { seed: Uint8Array; derivation?: Derivation; expected?: Uint8Array }) {
+    /** The recovery words of a manager seed: 12 for 16 bytes, 24 for 32. */
+    managerWords(a: { seed: Uint8Array }) {
+      return w.flat_manager_words(a.seed).split(' ')
+    },
+    /** The manager seed of 12 or 24 typed words; a refusal is a code that repeats none of them. */
+    managerSeed(a: { text: string }) {
+      return w.flat_manager_seed(a.text)
+    },
+    openFlatManager(a: { seed: Uint8Array; derivation?: ManagerDerivation; expected?: Uint8Array }) {
       forget()
-      const next = w.FlatManagerKey.from_seed_versioned(a.seed, derivation(a.derivation))
+      const next = w.FlatManagerKey.from_seed_versioned(a.seed, managerDerivation(a.derivation))
       const material = next.public_key()
       const expected = a.expected
       if (expected !== undefined &&
@@ -151,12 +196,30 @@ export function flatManagerOps(w: typeof Wasm): Record<string, Op> {
       key = next
       return material
     },
+    /** Makes the words' default key and gives its material. Only its possession can be signed here. */
+    openFlatWords(a: { seed: Uint8Array }) {
+      words?.free()
+      words = undefined
+      words = w.FlatWordsKey.from_seed(a.seed)
+      return words.material()
+    },
+    flatWordsPossession(a: FlatOperation & { records: Uint8Array }) {
+      if (a.op !== 2) throw new Error('Expected a possession request.')
+      if (!words) throw new Error('Open the words’ key first.')
+      return words.possession(a.ctx, a.body, a.records)
+    },
     flatSignConfigure(a: FlatOperation & { records: Uint8Array }) {
       if (a.op !== 0) throw new Error('Expected a verifier configuration request.')
       return current().flat_sign_operation(a.ctx, a.op, a.body, a.records)
     },
     flatSignGrant(a: FlatOperation & { records: Uint8Array }) {
       if (a.op !== 1) throw new Error('Expected a grant request.')
+      return current().flat_sign_operation(a.ctx, a.op, a.body, a.records)
+    },
+    /** The proof that this manager key holds itself, for the change that makes it the wallet's: an
+     * edit of the manager's own row, which the manager before it signs. */
+    flatManagerPossession(a: FlatOperation & { records: Uint8Array }) {
+      if (a.op !== 2) throw new Error('Expected a possession request.')
       return current().flat_sign_operation(a.ctx, a.op, a.body, a.records)
     },
     flatSignRetire(a: FlatOperation & { records: Uint8Array }) {

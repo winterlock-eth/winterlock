@@ -5,7 +5,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import eth.winterlock.admin.core.diagnosticCode
 
-/** All package variants show this screen. Never open a previous installation's data. */
+/** The plain package shows this screen. SignerActivity is the testnet signer. Never open a previous installation's data. */
 class MainActivity : ComponentActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)

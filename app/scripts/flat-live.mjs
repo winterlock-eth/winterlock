@@ -1,19 +1,24 @@
-// The flat wallet on Base Sepolia itself, through the hosted relayer (#273): a development build with
-// VITE_FLAT_WALLET=1 VITE_FLAT_NETWORKS=testnets and no endpoint of its own, so that the side panel
-// reads Base Sepolia through chains.ts's public RPC and sets up and pays through the default
+// The flat wallet on a test network itself, through the hosted relayer (#273): a development build
+// with VITE_FLAT_WALLET=1 VITE_FLAT_NETWORKS=testnets and no endpoint of its own, so that the side
+// panel reads the network through chains.ts's public RPC and sets up and pays through the default
 // relayer. Run by hand, never in CI (npm run flat:live): it spends one of the relayer's free setups
-// with its first ETH, and one payment's fee.
+// with its first ETH, and each payment's fee. Base Sepolia, or the FLAT_LIVE_CHAIN named: 11155111
+// for Sepolia. One payment, or two with FLAT_LIVE_PAYMENTS=2. With FLAT_LIVE_STATE=<file> it uses
+// the relayer of one's own that wrote it (flat-live-relayer.mjs) instead of the hosted one, counts
+// nothing in the ledger, and pays 0.001 ETH back to the test account behind that relayer.
 //
-//   0. The relayer's GET /: Base Sepolia served, setups left today, and first ETH left today with a
+//   0. The relayer's GET /: the network served, setups left today, and first ETH left today with a
 //      setup account that can give it. Without the first ETH it waits up to 20 minutes, checking
 //      every 2; anything else stops the run before the browser starts.
-//   1. A new wallet on Base Sepolia through the panel. On chain: the Safe exists, owned by the
+//   1. A new wallet on the network through the panel. On chain: the Safe exists, owned by the
 //      wallet's member, and received the first ETH in the setup transaction (and the test USDC if
-//      the relayer gave them).
-//   2. 0.0001 ETH to 0x…dEaD through the panel. The pending screen until the payment is final (Base
-//      Sepolia's safe block, about 2 minutes), which it checks again by itself: nothing is pressed
-//      there. Then `done` says paid. On chain: the fee came out of the first ETH, and the relayer
-//      had one payment.
+//      the relayer gave them); the payment key's row has the type a new wallet's key gets
+//      (NEW_PAYMENT_KEY).
+//   2. 0.0001 ETH to 0x…dEaD through the panel. The pending screen until the payment is final (the
+//      network's safe block: about 2 minutes on Base Sepolia, longer on Sepolia), which it checks
+//      again by itself: nothing is pressed there. Then `done` says paid. On chain: the fee came out
+//      of the first ETH, and the relayer had one payment more. The log has the quote's gas, the
+//      receipt's and what the Safe refunded. A second payment is one after the Safe's first nonce.
 //
 // Guards: the panel's requests to the RPC must be reads, and any other is failed before it leaves;
 // one setup request a run, at most two in all as counted in a ledger kept across runs
@@ -32,19 +37,36 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createPublicClient, formatEther, formatUnits, getAddress, http, parseAbi, parseEther, parseEventLogs } from 'viem'
 import { chainById } from '../src/lib/chains.ts'
-import { buildLocalExtension, el, openSidePanel } from './flat-panel.mjs'
+import { buildLocalExtension, el, openSend, openSidePanel } from './flat-panel.mjs'
 
-const CHAIN = 84532
+const CHAIN = Number(process.env.FLAT_LIVE_CHAIN || 84532)
+/** By network, the relayer's gas cap for a setup (its config.ts): it gives first ETH only while the
+ * setup account holds the grant and this gas at twice today's price. */
+const SETUP_MAX_GAS = { 84532: 2_150_000n, 11155111: 6_600_000n }[CHAIN]
+assert.ok(SETUP_MAX_GAS, 'FLAT_LIVE_CHAIN is 84532 (Base Sepolia) or 11155111 (Sepolia)')
+const PAYMENTS = Number(process.env.FLAT_LIVE_PAYMENTS || 1)
+assert.ok(PAYMENTS === 1 || PAYMENTS === 2, 'FLAT_LIVE_PAYMENTS is 1 or 2')
 const { defaultRpc: RPC, explorer: EXPLORER, name: NETWORK } = chainById(CHAIN)
 /** The relayer a test networks build takes when it names none (flat-relay.ts, HOSTED_RELAYER). */
-const RELAYER = /HOSTED_RELAYER = '([^']+)'/.exec(readFileSync(new URL('../src/lib/flat-relay.ts', import.meta.url), 'utf8'))?.[1]
-assert.ok(RELAYER?.startsWith('https://'), 'flat-relay.ts names no hosted relayer')
-const TO = getAddress('0x000000000000000000000000000000000000dEaD')
-const AMOUNT = '0.0001'
+const OWN = process.env.FLAT_LIVE_STATE ? JSON.parse(readFileSync(process.env.FLAT_LIVE_STATE, 'utf8')) : undefined
+const RELAYER = OWN ? OWN.url : /HOSTED_RELAYER = '([^']+)'/.exec(readFileSync(new URL('../src/lib/flat-relay.ts', import.meta.url), 'utf8'))?.[1]
+assert.ok(RELAYER?.startsWith(OWN ? 'http://127.0.0.1:' : 'https://'), 'no relayer: a hosted one in flat-relay.ts, or one of your own on this machine')
+/** The type a new wallet's payment key gets (flat-owner.ts), and its profile's id on chain. */
+const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
+const KEY_TYPE = /NEW_PAYMENT_KEY: PaymentType = '([^']+)'/.exec(read('../src/lib/flat-owner.ts'))?.[1]
+const KEY_PROFILE = {
+  leanSphincsF: JSON.parse(read('../../contracts/flat-owner.json')).profiles.leanSphincsF.id,
+  leanSphincs160: JSON.parse(read('../../contracts/flat-leansphincs-160.json')).profile.id,
+}[KEY_TYPE]
+assert.ok(KEY_PROFILE, 'flat-owner.ts names no known type for a new payment key')
+const ROW_ABI = parseAbi([
+  'struct Key { bytes32 profile; bytes32 material; address scope; uint64 start; uint8 height; uint8 rights; }',
+  'struct Row { Key key; bytes32 stamp; uint64 era; uint64 epoch; }',
+  'function rowAt(uint128 row) view returns (Row)',
+])
+const TO = getAddress(OWN ? OWN.funder : '0x000000000000000000000000000000000000dEaD')
+const AMOUNT = OWN ? '0.001' : '0.0001'
 const PAYMENT = parseEther(AMOUNT)
-/** The relayer's gas cap for a setup on Base Sepolia (its config.ts): it gives first ETH only while
- * the setup account holds the grant and this gas at twice today's price. */
-const SETUP_MAX_GAS = 2_150_000n
 const WAIT_FOR_ETH_MS = 20 * 60_000
 const RECHECK_MS = 2 * 60_000
 const LEDGER = process.env.FLAT_LIVE_LEDGER || join(tmpdir(), 'flat-live-ledger.json')
@@ -78,7 +100,7 @@ const note = text => {
 }
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 
-/** The relayer's terms for Base Sepolia, and whether its setup account can give the first ETH now. */
+/** The relayer's terms for the network, and whether its setup account can give the first ETH now. */
 async function terms() {
   const answer = await fetch(RELAYER + '/', { redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(20_000) })
   if (!answer.ok) stop(`The relayer's GET / answered ${answer.status}.`)
@@ -180,6 +202,7 @@ let setupsThisRun = 0
 /** Counts a setup request before it leaves, or says why it may not. */
 function spendSetup() {
   if (setupsThisRun >= 1) return 'a second setup request in one run'
+  if (OWN) return void setupsThisRun++
   if (ledger.setups.length >= SETUPS_IN_ALL) return `a setup past the ${SETUPS_IN_ALL} allowed in all (${LEDGER})`
   setupsThisRun++
   ledger.setups.push({ at: new Date().toISOString(), chainId: CHAIN })
@@ -196,9 +219,9 @@ async function failed(e) {
   process.exitCode = 1
 }
 
-const report = {}
+const report = { payments: [] }
 try {
-  if (ledger.setups.length >= SETUPS_IN_ALL)
+  if (!OWN && ledger.setups.length >= SETUPS_IN_ALL)
     stop(`${ledger.setups.length} setups are recorded in ${LEDGER} already: the live run allows ${SETUPS_IN_ALL} in all.`)
   assert.equal(await client.getChainId(), CHAIN)
 
@@ -226,7 +249,7 @@ try {
   dir = mkdtempSync(join(tmpdir(), 'flat-live-'))
   const out = join(dir, 'package')
   buildLocalExtension(out, {
-    wallet: true, rpc: '', relayer: '',
+    wallet: true, rpc: '', relayer: OWN ? RELAYER : '',
     env: { VITE_FLAT_NETWORKS: 'testnets', VITE_FLAT_RPC_84532: '', VITE_FLAT_RPC_421614: '', VITE_FLAT_RPC_11155111: '' },
   })
   assert.equal(JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8')).name, 'Winterlock (Test networks)')
@@ -272,7 +295,12 @@ try {
   await panel.click('password-set')
   await panel.until(el('network-choice') + ' !== null', 'network choice', 120_000)
   const options = await panel.eval(`[...document.querySelectorAll('[data-testid="network-option"]')].map(o => [o.dataset.chain, o.checked])`)
-  assert.deepEqual(options.find(([, on]) => on), [String(CHAIN), true])
+  assert.ok(options.some(([chain]) => chain === String(CHAIN)))
+  if (!options.some(([chain, on]) => on && chain === String(CHAIN))) {
+    const option = `document.querySelector('[data-testid="network-option"][data-chain="${CHAIN}"]')`
+    await panel.eval(option + '.click()')
+    await panel.until(option + '.checked', `${NETWORK} chosen`)
+  }
   await panel.until(`${el('setup-terms')}?.dataset.state !== 'reading'`, 'relayer terms', 60_000)
   report.terms = await lines('setup-terms')
   await show('network choice')
@@ -316,6 +344,10 @@ try {
   assert.ok(setupReceipt.blockNumber > before)
   assert.equal(getAddress(setupTx.from), getAddress(all.accounts.setup))
   assert.deepEqual(await client.readContract({ address: safe, abi: parseAbi(['function getOwners() view returns (address[])']), functionName: 'getOwners' }), [owner])
+  const { key } = await client.readContract({ address: owner, abi: ROW_ABI, functionName: 'rowAt', args: [1n << 64n] })
+  assert.equal(key.profile, KEY_PROFILE, `the payment key's row has another type than ${KEY_TYPE}`)
+  assert.equal(getAddress(key.scope), safe)
+  console.log(`The payment key on chain is of the type ${KEY_TYPE}.`)
   const block = setupReceipt.blockNumber
   const setupBlock = await client.getBlock({ blockNumber: block })
   console.log(`Setup ${setupHash} in block ${block}: ${setupReceipt.gasUsed} gas, value ${formatEther(setupTx.value)} ETH.`)
@@ -338,80 +370,87 @@ try {
   if (shown !== String(now)) note(`Home shows a balance of ${shown} wei; the Safe holds ${now} wei.`)
   console.log(`Setup confirmed on chain: the Safe exists and received ${formatEther(eth.wei)} ETH (block time ${new Date(Number(setupBlock.timestamp) * 1000).toISOString()}).`)
 
-  // 2. The payment, its fee from the first ETH.
-  step = 'the payment form'
-  await panel.click('new-transfer')
-  await panel.until(el('amount-input') + ' !== null', 'transfer form')
-  await set('to-input', TO)
-  await set('amount-input', AMOUNT)
-  await show('transfer form')
-  mark = Date.now()
-  step = 'the payment review'
-  await panel.click('review')
-  await either('hold-send', 'the payment review', 180_000)
-  await show('payment review')
-  took('the payment review (quote)')
-  const quote = watcher.answers('POST', '/quote').at(-1)?.json
-  assert.equal(quote?.safe, safe)
-  assert.equal(quote.currency, 'ETH')
-  console.log(`Quote: at most ${formatEther(BigInt(quote.total))} ETH (gas estimate ${quote.estimate?.gas}, price ${quote.estimate?.gasPrice} wei).`)
-  const paying = await client.getBalance({ address: safe })
+  // 2. The payments, their fees from the first ETH.
+  for (let n = 1; n <= PAYMENTS; n++) {
+    step = 'the payment form'
+    await panel.eval("location.hash = '#/'")
+    await openSend(panel)
+    await set('to-input', TO)
+    await set('amount-input', AMOUNT)
+    await show('transfer form')
+    mark = Date.now()
+    step = 'the payment review'
+    await panel.click('review')
+    await either('hold-send', 'the payment review', 180_000)
+    await show('payment review')
+    took('the payment review (quote)')
+    const quote = watcher.answers('POST', '/quote').at(-1)?.json
+    assert.equal(quote?.safe, safe)
+    assert.equal(quote.currency, 'ETH')
+    console.log(`Quote: at most ${formatEther(BigInt(quote.total))} ETH (gas estimate ${quote.estimate?.gas}, price ${quote.estimate?.gasPrice} wei).`)
+    const paying = await client.getBalance({ address: safe })
 
-  step = 'the payment'
-  await hold('hold-send')
-  await panel.until(`${el('pending-included')} !== null || ${el('done')} !== null || !!${el('error')}?.textContent`, 'the payment included', 240_000)
-  if (!await panel.eval(`${el('send-pending')} !== null || ${el('done')} !== null`)) {
-    await show('error at the payment')
-    stop(`The panel showed an error at the payment: ${await text('error')}`)
-  }
-  took('the payment, from the hold to its inclusion')
-  await show('pending')
-  step = 'the payment’s confirmation'
-  // The screen checks the receipt again by itself (src/screens/wallet-send.tsx, every 20 s): nothing
-  // here presses Check receipt or anything else on it.
-  const deadline = Date.now() + 15 * 60_000
-  while (!await panel.eval(`${el('done')}?.dataset.status ?? ''`)) {
-    if (Date.now() > deadline) {
-      await show('still pending')
-      stop('The payment wasn’t final after 15 minutes on the pending screen.')
+    step = 'the payment'
+    await hold('hold-send')
+    // a second payment's screens may still show the first one's outcome
+    const over = `(${el('done')} !== null && ${el('done')}.dataset.hash !== ${JSON.stringify(report.payments.at(-1) ?? '')})`
+    await panel.until(`${el('pending-included')} !== null || ${over} || !!${el('error')}?.textContent`, 'the payment included', 240_000)
+    if (!await panel.eval(`${el('send-pending')} !== null || ${over}`)) {
+      await show('error at the payment')
+      stop(`The panel showed an error at the payment: ${await text('error')}`)
     }
-    await sleep(5_000)
+    took('the payment, from the hold to its inclusion')
+    await show('pending')
+    step = 'the payment’s confirmation'
+    // The screen checks the receipt again by itself (src/screens/wallet-send.tsx, every 20 s): nothing
+    // here presses Check receipt or anything else on it.
+    const deadline = Date.now() + 15 * 60_000
+    while (!await panel.eval(`${over} && !!${el('done')}.dataset.status`)) {
+      if (Date.now() > deadline) {
+        await show('still pending')
+        stop('The payment wasn’t final after 15 minutes on the pending screen.')
+      }
+      await sleep(5_000)
+    }
+    took('the payment’s confirmation, by the screen’s own checks')
+    await show('done')
+    const status = await panel.eval(`${el('done')}.dataset.status`)
+    if (status !== 'paid') stop(`The panel says the payment is ${status}: ${await text('done')}`)
+    const payHash = await panel.eval(`${el('done')}.dataset.hash`)
+    report.payments.push(payHash)
+    const receipt = await client.getTransactionReceipt({ hash: payHash })
+    assert.equal(receipt.status, 'success')
+    assert.equal(getAddress(receipt.to), safe)
+    assert.equal(getAddress(receipt.from), getAddress(all.accounts.sender))
+    const [event, ...others] = parseEventLogs({
+      abi: parseAbi(['event ExecutionSuccess(bytes32 indexed txHash, uint256 payment)']),
+      logs: receipt.logs.filter(l => getAddress(l.address) === safe),
+    })
+    assert.equal(others.length, 0)
+    const relayed = watcher.answers('POST', '/transactions')
+    assert.equal(relayed.length, n)
+    assert.equal(event.args.txHash, relayed.at(-1).json.id)
+    const fee = event.args.payment
+    assert.ok(fee > 0n && fee <= BigInt(quote.total))
+    const [pre, post] = await Promise.all([
+      client.getBalance({ address: safe, blockNumber: receipt.blockNumber - 1n }), client.getBalance({ address: safe, blockNumber: receipt.blockNumber }),
+    ])
+    assert.equal(pre - post, PAYMENT + fee, 'the Safe paid another amount than the payment and its fee')
+    assert.equal(pre, paying)
+    report.fee = (report.fee ?? 0n) + fee
+    report.left = post
+    console.log(`Paid ${AMOUNT} ETH to ${TO} in ${payHash} (block ${receipt.blockNumber}); fee ${formatEther(fee)} ETH of at most ${formatEther(BigInt(quote.total))}; the Safe has ${formatEther(post)} ETH of its ${formatEther(eth.wei)} first ETH left.`)
+    const cost = receipt.gasUsed * receipt.effectiveGasPrice + BigInt(receipt.l1Fee ?? 0)
+    console.log(`Gas of payment ${n}: quoted ${quote.estimate?.gas} at ${quote.estimate?.gasPrice} wei, used ${receipt.gasUsed} at ${receipt.effectiveGasPrice} wei; the Safe refunded ${fee} wei. ` +
+      `The relayer's sender ${fee < cost ? 'lost' : 'kept'} ${formatEther(fee < cost ? cost - fee : fee - cost)} ETH.`)
   }
-  took('the payment’s confirmation, by the screen’s own checks')
-  await show('done')
-  const status = await panel.eval(`${el('done')}.dataset.status`)
-  if (status !== 'paid') stop(`The panel says the payment is ${status}: ${await text('done')}`)
-  const payHash = await panel.eval(`${el('done')}.dataset.hash`)
-  report.payment = payHash
-  const receipt = await client.getTransactionReceipt({ hash: payHash })
-  assert.equal(receipt.status, 'success')
-  assert.equal(getAddress(receipt.to), safe)
-  assert.equal(getAddress(receipt.from), getAddress(all.accounts.sender))
-  const [event, ...others] = parseEventLogs({
-    abi: parseAbi(['event ExecutionSuccess(bytes32 indexed txHash, uint256 payment)']),
-    logs: receipt.logs.filter(l => getAddress(l.address) === safe),
-  })
-  assert.equal(others.length, 0)
-  const relayed = watcher.answers('POST', '/transactions')
-  assert.equal(relayed.length, 1)
-  assert.equal(event.args.txHash, relayed[0].json.id)
-  const fee = event.args.payment
-  assert.ok(fee > 0n && fee <= BigInt(quote.total))
-  const [pre, post] = await Promise.all([
-    client.getBalance({ address: safe, blockNumber: receipt.blockNumber - 1n }), client.getBalance({ address: safe, blockNumber: receipt.blockNumber }),
-  ])
-  assert.equal(pre - post, PAYMENT + fee, 'the Safe paid another amount than the payment and its fee')
-  assert.equal(pre, paying)
-  report.fee = fee
-  report.left = post
-  console.log(`Paid ${AMOUNT} ETH to ${TO} in ${payHash} (block ${receipt.blockNumber}); fee ${formatEther(fee)} ETH of at most ${formatEther(BigInt(quote.total))}; the Safe has ${formatEther(post)} ETH of its ${formatEther(eth.wei)} first ETH left.`)
 
   assert.deepEqual(watcher.seen.refused, [])
   assert.deepEqual(watcher.seen.problems, [])
   if (panel.problems.length) note('The panel reported: ' + panel.problems.join(' | '))
   const hosts = [...watcher.seen.hosts].filter(h => h !== new URL(RPC).host && h !== new URL(RELAYER).host)
   if (hosts.length) note('The panel also reached: ' + hosts.join(', '))
-  console.log('\nThe live run on Base Sepolia passed.')
+  console.log('\nThe live run on ' + NETWORK + ' passed.')
 } catch (e) {
   if (e instanceof Rehearsed) console.log('\nRehearsal: stopped at the setup review; nothing was sent.')
   else await failed(e)
@@ -434,8 +473,8 @@ try {
   console.log('Times (s): ' + times.map(([s, t]) => `${s} ${t.toFixed(1)}`).join('; '))
   if (report.safe) console.log(`Safe: ${report.safe} ${link('address', report.safe)}`)
   if (report.setup) console.log(`Setup: ${report.setup} ${link('tx', report.setup)}`)
-  if (report.payment) console.log(`Payment: ${report.payment} ${link('tx', report.payment)}`)
+  for (const hash of report.payments) console.log(`Payment: ${hash} ${link('tx', hash)}`)
   if (report.fee !== undefined) console.log(`Fee: ${formatEther(report.fee)} ETH`)
   if (notes.length) console.log('Notes:\n- ' + notes.join('\n- '))
-  console.log(`Setups recorded in ${LEDGER}: ${ledger.setups.length} of ${SETUPS_IN_ALL}.`)
+  if (!OWN) console.log(`Setups recorded in ${LEDGER}: ${ledger.setups.length} of ${SETUPS_IN_ALL}.`)
 }

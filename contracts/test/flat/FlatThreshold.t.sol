@@ -56,7 +56,8 @@ abstract contract FlatThresholdTest is MemberFixture {
         FlatOwner.Vote memory v = FlatOwner.Vote(row, address(safe), safe.hash(t), false, t.nonce, 0);
         bytes memory sig = proof("member", owner.approvalDigest(v));
         return SafeHarness.contractSig(
-            address(owner), bytes.concat(abi.encode(row, uint8(0)), SafeHarness.words(t), abi.encode(sig.length), sig)
+            address(owner),
+            bytes.concat(abi.encode(row, uint8(0), address(safe)), SafeHarness.words(t), abi.encode(sig.length), sig)
         );
     }
 
@@ -121,7 +122,10 @@ abstract contract FlatThresholdTest is MemberFixture {
             FlatOwner.Vote memory v = FlatOwner.Vote(row, address(safe), safe.hash(t), false, t.nonce, 0);
             bytes memory sig = proof(k.material, a.approvalDigest(v));
             OwnerSignature memory vote = SafeHarness.contractSig(
-                address(a), bytes.concat(abi.encode(row, uint8(0)), SafeHarness.words(t), abi.encode(sig.length), sig)
+                address(a),
+                bytes.concat(
+                    abi.encode(row, uint8(0), address(safe)), SafeHarness.words(t), abi.encode(sig.length), sig
+                )
             );
             bytes memory both = SafeHarness.pack(vote, sign(b, 1, t));
             vm.expectRevert(FlatOwner.Forbidden.selector);
@@ -135,7 +139,7 @@ abstract contract FlatThresholdTest is MemberFixture {
             bytes memory sig = proof(k.material, a.approvalDigest(v));
             vm.prank(address(safe));
             vm.expectRevert(FlatOwner.Forbidden.selector);
-            a.isValidSignature(digest, bytes.concat(abi.encode(row, uint8(2), message, sig.length), sig));
+            a.isValidSignature(digest, bytes.concat(abi.encode(row, uint8(2), address(safe), message, sig.length), sig));
         }
 
         bytes memory oldVotes = bundle(t, 1, 1);

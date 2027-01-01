@@ -8,7 +8,8 @@ import { EMPTY_HEAD, flatBootstrap } from '../src/lib/flat-bootstrap'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
 import { flatManagerOps } from '../src/core/ops'
 import { type StatelessRecord, all, putSetting } from '../src/lib/db'
-import { DEVICE, confirmEnrollment, connectFlat, prepareEnrollment, readFlat, replaceFlatDevice, setupFlat, stored } from '../src/lib/flat-owner'
+import { LEAN160_ID, LEAN160_PROOF_BYTES } from '../src/lib/flat-lean160'
+import { DEVICE, WORDS_ROW, confirmEnrollment, connectFlat, prepareEnrollment, readFlat, replaceFlatDevice, setupFlat, stored } from '../src/lib/flat-owner'
 import { sponsorFlat } from '../src/lib/flat-relay'
 import type { Core } from '../src/lib/keylog'
 import { MULTISEND, multiSendData } from '../src/lib/safe'
@@ -23,6 +24,8 @@ const abi = parseAbi([
   'function historyRoot(uint128) view returns (bytes32)',
   'function edit(uint128,uint128,(bytes32,bytes32,address,uint64,uint8,uint8),Signed,bytes,uint128)',
 ])
+// Each scenario once with a leanSPHINCS-f payment key and once with a leanSPHINCS:160-v1 one.
+const TYPES = [['leanSphincsF', manifest.profiles.leanSphincsF.id as Hex, 4_660], ['leanSphincs160', LEAN160_ID, LEAN160_PROOF_BYTES]] as const
 type Request = Parameters<typeof sponsorFlat>[1]
 
 afterEach(() => {
@@ -40,7 +43,12 @@ it('rejects a response naming another device, chain or Safe and malformed receip
 })
 
 const artifacts = existsSync(resolve('../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json'))
-it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('signs before deployment and recovers a sponsored replacement with no browser RPC writes', async () => {
+it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1').each(TYPES)('signs before deployment and recovers a sponsored replacement with no browser RPC writes (%s)', async (type, profile, proofBytes) => {
+  const lean = type === 'leanSphincs160'
+  // The words' own key: the manager's statement for it, and its own. A key signs again without a
+  // new record only what it recorded last, so the first setup's second attempt records the
+  // manager's two statements again.
+  const extra = 4
   const { proc, url, client, account, deployer, factory } = await startFlatLocal()
   const session = flatManagerOps(wasm)
   const member: Core = { call: async (method, args, progress) => session[method](args, progress ?? (() => {})) as any }
@@ -64,16 +72,19 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('signs before depl
       const fields = ['chainId', 'deadline', 'device', 'grant', 'manager', 'owner', 'possession', 'safe']
       if (setups.length === 3 || setups.length === 4) fields.push('retire')
       if (setups.length === 5) fields.push('resumeRetired')
+      if (lean) fields.push('keyType')
+      if (setups.length <= 2) fields.push('words')
       expect(Object.keys(setup).sort()).toEqual(fields.sort())
-      const { owner, safe, manager, device, grant, possession, chainId, retire } = setup
-      expect([size(manager), size(device), size(grant), size(possession)]).toEqual([32, 32, 4660, 4660])
+      const { owner, safe, manager, device, grant, possession, chainId, retire, words } = setup
+      expect(setup.keyType).toBe(lean ? 4 : undefined)
+      expect([size(manager), size(device), size(grant), size(possession)]).toEqual([32, 32, 4660, proofBytes])
       // One deadline for every proof: the latest block's timestamp plus one hour.
       const deadline = BigInt(setup.deadline)
       expect(deadline).toBe((await client.getBlock()).timestamp + 3600n)
       const result = { owner, safe, device, chainId }
       // A claim of earlier inclusion is never sufficient on its own.
       if (setups.length === 1) return Response.json({ ...result, txHash: null })
-      const key = [manifest.profiles.leanSphincsF.id as Hex, device, safe, 0n, 0, 24] as const
+      const key = [profile, device, safe, 0n, 0, 24] as const
       const edit = encodeFunctionData({ abi, functionName: 'edit', args: [0n, 1n << 64n, key, { deadline, proof: grant }, possession, 0n] })
       const calls = []
       if (setups.length === 2) {
@@ -92,6 +103,12 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('signs before depl
       }
       // A third party could submit just the first signed operation.
       if (setups.length !== 4) calls.push({ to: owner, data: edit, value: 0n })
+      if (words) {
+        expect([size(words.device), size(words.grant), size(words.possession)]).toEqual([32, 4660, LEAN160_PROOF_BYTES])
+        calls.push({ to: owner, value: 0n, data: encodeFunctionData({
+          abi, functionName: 'edit', args: [0n, WORDS_ROW, [LEAN160_ID, words.device, safe, 0n, 0, 8], { deadline, proof: words.grant }, words.possession, 0n],
+        }) })
+      }
       const txHash = await client.sendTransaction({ chain: null, account, to: MULTISEND.address, data: multiSendData(calls) })
       expect((await client.waitForTransactionReceipt({ hash: txHash })).status).toBe('success')
       if (setups.length === 3) throw new Error('lost response')
@@ -101,11 +118,11 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('signs before depl
     const local = await connectFlat(browser)
     expect(local.account).toBe(zeroAddress)
     await expect(local.send(zeroAddress, '0x')).rejects.toThrow('disabled')
-    await expect(setupFlat(env, member, local)).rejects.toThrow()
-    const before = await setupFlat(env, member, local)
+    await expect(setupFlat(env, member, local, undefined, type)).rejects.toThrow()
+    const before = await setupFlat(env, member, local, undefined, type)
     expect(before.safe).toBe(setups[0].safe)
     expect(before.registration).not.toBe(zeroHash)
-    expect((await all<StatelessRecord>(db, 'stateless')).length).toBe(2)
+    expect((await all<StatelessRecord>(db, 'stateless')).length).toBe(2 + extra)
     expect(await setupFlat(env, member, local)).toEqual(before)
     await expect(replaceFlatDevice(env, member, local, before)).rejects.toThrow('lost response')
     await expect(readFlat(env, local)).rejects.toThrow('finish device replacement')
@@ -113,7 +130,7 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('signs before depl
     expect(after.registration).not.toBe(before.registration)
     expect(after.safe).toBe(before.safe)
     expect(setups).toHaveLength(3)
-    expect((await all<StatelessRecord>(db, 'stateless')).length).toBe(5)
+    expect((await all<StatelessRecord>(db, 'stateless')).length).toBe(5 + extra)
     await expect(replaceFlatDevice(env, member, local, after)).rejects.toThrow('only the retirement landed')
     await expect(readFlat(env, local)).rejects.toThrow('finish device replacement')
     // An empty row in a retired group cannot start a second setup. A
@@ -138,7 +155,7 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('signs before depl
     expect(BigInt(setups[4].deadline)).toBeGreaterThan(BigInt(deadline))
     expect([setups[4].grant, setups[4].possession]).not.toContain(grant)
     expect([setups[4].grant, setups[4].possession]).not.toContain(possession)
-    expect((await all<StatelessRecord>(db, 'stateless')).length).toBe(10)
+    expect((await all<StatelessRecord>(db, 'stateless')).length).toBe(10 + extra)
     expect(reads).toContain('eth_call')
     expect(reads).not.toContain('eth_accounts')
     expect(reads).not.toContain('eth_sendTransaction')
@@ -150,7 +167,7 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('signs before depl
   }
 }, 120_000)
 
-it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('binds creation to the reviewed local chain, addresses and sealed device across an interrupted enrollment', async () => {
+it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1').each(TYPES)('binds creation to the reviewed local chain, addresses and sealed device across an interrupted enrollment (%s)', async (type, keyProfile) => {
   const { proc, url, client } = await startFlatLocal()
   const session = flatManagerOps(wasm)
   const member: Core = { call: async (method, args, progress) => session[method](args, progress ?? (() => {})) as any }
@@ -158,7 +175,7 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('binds creation to
   const env = { db, core: directCore() }
   try {
     const local = await connectFlat(url)
-    const review = await prepareEnrollment(env, member, local)
+    const review = await prepareEnrollment(env, member, local, undefined, type)
     expect(await prepareEnrollment(env, member, local)).toEqual(review)
     await expect(setupFlat(env, member, local)).rejects.toThrow('Confirm')
     await expect(readFlat(env, local)).rejects.toThrow('Confirm')
@@ -172,13 +189,15 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('binds creation to
     const profile = manifest.profiles.leanSphincsF.id as Hex
     const bootstrap = flatBootstrap(review.chain, review.owner, profile, (await stored(db)).manager)
     const predicted = bootstrap.grantStamp(DEVICE, EMPTY_HEAD, {
-      profile, material: review.device, scope: review.safe, start: 0n, height: 0, rights: 24,
+      profile: keyProfile, material: review.device!, scope: review.safe, start: 0n, height: 0, rights: 24,
     })
+    // The device's grant and the words' own key's go to the owner in one batch.
+    const registers = MULTISEND.address
     const interrupted = {
       ...local,
       send: async (...args: Parameters<typeof local.send>) => {
         const receipt = await local.send(...args)
-        if (args[0] === review.owner) throw new Error('registration response lost')
+        if (args[0] === registers) throw new Error('registration response lost')
         return receipt
       },
     }
@@ -201,7 +220,7 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('binds creation to
     await expect(confirmEnrollment(env, member, local, review)).rejects.toThrow('reviewed')
     await expect(prepareEnrollment(env, member, local)).rejects.toThrow('new enrollment')
     expect(await client.getBlockNumber({ cacheTime: 0 })).toBe(after)
-    expect(await all(db, 'stateless')).toHaveLength(2)
+    expect(await all(db, 'stateless')).toHaveLength(4)
   } finally {
     await member.call('forget')
     await env.core.call('forgetKeys')

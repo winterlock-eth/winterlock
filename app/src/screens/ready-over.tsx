@@ -8,8 +8,9 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { TurningMark, go } from '../ui'
 
-/** The setup's paths: the welcome's "Create a new wallet", its two side doors and More options. */
-export type ReadyPath = 'create' | 'wallet' | 'safe' | 'more'
+/** The setup's paths: the welcome's "Create a new wallet", its two side doors and More options,
+ * where the phone keeps the keys. */
+export type ReadyPath = 'create' | 'wallet' | 'safe' | 'phone'
 
 /** What the panel shows: the wallet being made, or a path's end. */
 export type ReadyAt = 'creating' | ReadyPath
@@ -22,8 +23,7 @@ export const OVER_TEXTS = {
     create: { go: 'Done' },
     wallet: { line: 'Next, send your coins here from your other wallet.', go: 'Show my address' },
     safe: { line: 'Next, add your Safe to sign for it here.', go: 'Add your Safe' },
-    // pending Max's Q285
-    more: { line: 'Your keys stay encrypted in this browser. You can manage lock settings in Security.', go: 'Done' },
+    phone: { line: 'Your keys stay on your phone. It approves each payment and message.', go: 'Done' },
   },
 } as const
 
@@ -34,10 +34,11 @@ const onwards = (path: ReadyPath, receive: string) => (path === 'wallet' ? recei
 /** The line under "Your wallet is ready.", where the path has one. */
 const lineOf = (at: ReadyAt) => (at === 'creating' ? undefined : (OVER_TEXTS.ends[at] as { line?: string }).line)
 
-/** Home (`children`) under the panel. `receive`: the wallet's Receive. `onClose`: Done, Later or
- * Escape closed it. */
-export function ReadyOver(props: { at: ReadyAt; receive: string; onClose?: () => void; children: ComponentChildren }) {
-  const [open, setOpen] = useState(true)
+/** Home (`children`) under the panel. `receive`: the wallet's Receive. `onClose`: a button
+ * or Escape closed it; `closed`: it was before, and Home comes back from another screen without it. */
+export function ReadyOver(props: { at: ReadyAt; receive: string; closed?: boolean; onClose?: () => void; children: ComponentChildren }) {
+  const [open, setOpen] = useState(!props.closed)
+  const shown = useRef(open)
   const under = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const creating = props.at === 'creating'
@@ -48,14 +49,14 @@ export function ReadyOver(props: { at: ReadyAt; receive: string; onClose?: () =>
   }
   // a path's button: the panel closes, and its route opens
   const onward = (to: string) => {
-    setOpen(false)
+    close()
     go(to)
   }
   // focus on the panel's first button, or the panel while it has none; on Home's first control (the
   // account's, in the bar) once it closes
   useEffect(() => {
     if (open) (panel.current?.querySelector<HTMLElement>('.btn') ?? panel.current)?.focus()
-    else under.current?.querySelector<HTMLElement>('a[href], button')?.focus()
+    else if (shown.current) under.current?.querySelector<HTMLElement>('a[href], button')?.focus()
   }, [open, creating])
   // Escape closes it, but not while the wallet is made
   useEffect(() => {

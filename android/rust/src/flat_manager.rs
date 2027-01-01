@@ -2,7 +2,7 @@
 //! digests are computed here. The caller must exclusively seal the pair under
 //! this manager's public key and compare readback before requesting signatures.
 //! The phone, not the request, sets the deadline both statements sign.
-use super::{InputError, checksummed, seed16};
+use super::{InputError, checksummed};
 use crate::flat_prototype::{CHAIN, HEIGHT, ROW, field, invalid};
 use winterlock_core::{
     U256,
@@ -21,7 +21,7 @@ const MANAGER: Word = h32("42db16e8a5ead64e15f7b2101cef65931abc4c8a63e39b9cfd393
 const D6: Word = h32("c777b4d3beb8e9a52b221b8b71e5926afbd69156442f9b5b25afdaae282d03e5");
 const DEPLOYER: Address = h20("4e59b44847b379578588920cA78FbF26c0B4956C");
 const SALT: Word = h32("810ebd654e6438d559a8c4ea2546fdc404b6982523aede8db34466b18120ee2e");
-const PREFIX_HASH: Word = h32("45ef26bf78f91689d3e30c0ca164661fa4c04003b51e572de56bf8513d87fe91");
+const PREFIX_HASH: Word = h32("361894e0259b32d00d9a4cde09795717a8f4e56672331aed62f0ecce8034ca7e");
 const MANIFEST: &str = include_str!("../../../contracts/flat-owner.json");
 /// Seconds after the phone's review until the signed statements stop landing.
 /// The caller passes the phone's clock. A request cannot extend the deadline.
@@ -44,14 +44,16 @@ fn member(public: &Word) -> Result<Address, InputError> {
 }
 
 fn manager_key(mut seed: Vec<u8>) -> Result<Key, InputError> {
-    let entropy = seed16(&seed);
+    let key = if let Ok(entropy) = seed.as_slice().try_into() {
+        Derivation::Slip28.phrase_key(entropy).map_err(invalid)
+    } else if let Ok(entropy) = seed.as_slice().try_into() {
+        Derivation::Slip28.phrase_key_12(entropy).map_err(invalid)
+    } else {
+        Err(invalid("A manager key comes from 24 or 12 words."))
+    };
     seed.fill(0);
     std::hint::black_box(&seed);
-    let mut entropy = entropy?;
-    let key = Derivation::Evm.phrase_key_12(&entropy);
-    entropy.fill(0);
-    std::hint::black_box(&entropy);
-    key.map_err(invalid)
+    key
 }
 
 #[uniffi::export]

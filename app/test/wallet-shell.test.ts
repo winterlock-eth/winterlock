@@ -438,24 +438,24 @@ describe('the routes the test networks’ wallet takes', () => {
   const local = { DEV: true, VITE_FLAT_RPC: 'http://127.0.0.1:8545' }
 
   it('our screens’ routes on the test networks; the local chain’s as before', () => {
-    for (const path of ['/', '/settings', '/settings/lock', '/settings/password', '/settings/networks', '/security', '/security/lock', '/security/password', HOME, `${HOME}/details`, `${HOME}/waiting`, `${HOME}/receive`, `${HOME}/send`, `${HOME}/send/pick/native`, `${HOME}/send/token/${TOKEN}`, `${HOME}/send/waiting`, `${HOME}/activity`, `${HOME}/activity/back`, `${HOME}/activity/native`, `${HOME}/activity/${TOKEN}`, `${HOME}/activity/tx/${TX_HASH}`, `${HOME}/activity/tx/${TX_HASH}%3A7`, `${HOME}/token/native`, `${HOME}/owners`, `${HOME}/tx/${TX_HASH}`, '/join', `/join/${CHAIN}/${SAFE}`, `/join/${CHAIN}/${SAFE}/sending`, `/join/${SAFE}`, `${HOME}/sites`, `/safe/84532/${OTHER}/sites`])
+    for (const path of ['/', '/settings', '/settings/lock', '/settings/password', '/settings/networks', '/security', '/security/lock', '/security/password', '/security/change-words', '/security/devices', '/security/devices/add', '/security/devices/0', '/security/devices/15', '/security/devices/1/remove', HOME, `${HOME}/details`, `${HOME}/waiting`, `${HOME}/receive`, `${HOME}/send`, `${HOME}/send/pick/native`, `${HOME}/send/token/${TOKEN}`, `${HOME}/send/waiting`, `${HOME}/activity`, `${HOME}/activity/back`, `${HOME}/activity/native`, `${HOME}/activity/${TOKEN}`, `${HOME}/activity/tx/${TX_HASH}`, `${HOME}/activity/tx/${TX_HASH}%3A7`, `${HOME}/token/native`, `${HOME}/owners`, `${HOME}/tx/${TX_HASH}`, '/join', `/join/${CHAIN}/${SAFE}`, `/join/${CHAIN}/${SAFE}/sending`, `/join/${SAFE}`, `${HOME}/sites`, `/safe/84532/${OTHER}/sites`])
       expect(walletRoute(path, testnets, true), path).toBe('ordinary')
-    for (const path of ['/join/scan', `/join/31337/${SAFE}`, `/join/${CHAIN}/${SAFE}/refused`, '/join/0xab', `/join/${SAFE}/key`, '/words', `${HOME}/tx/0xab`, `${HOME}/activity/usdc`, `${HOME}/activity/back/native`, `${HOME}/activity/native/84532`, `${HOME}/activity/tx`, `${HOME}/activity/tx/0xab`, `${HOME}/activity/tx/${TX_HASH}%3A`, `${HOME}/activity/tx/${TX_HASH}/84532`, `${HOME}/send/pick/usdc`, `${HOME}/send/waiting/0xab`, `/safe/31337/${SAFE}`, `/safe/1/${SAFE}/details`, '/settings/Networks', '/security/words24', `${HOME}/sites/x`, `/safe/1/${SAFE}/sites`])
+    for (const path of ['/security/devices/16', '/security/devices/add/remove', '/security/devices/1/removed', '/security/remove', '/join/scan', `/join/31337/${SAFE}`, `/join/${CHAIN}/${SAFE}/refused`, '/join/0xab', `/join/${SAFE}/key`, '/words', `${HOME}/tx/0xab`, `${HOME}/activity/usdc`, `${HOME}/activity/back/native`, `${HOME}/activity/native/84532`, `${HOME}/activity/tx`, `${HOME}/activity/tx/0xab`, `${HOME}/activity/tx/${TX_HASH}%3A`, `${HOME}/activity/tx/${TX_HASH}/84532`, `${HOME}/send/pick/usdc`, `${HOME}/send/waiting/0xab`, `/safe/31337/${SAFE}`, `/safe/1/${SAFE}/details`, '/settings/Networks', '/security/words24', '/security/devices/16', '/security/devices/0/x', `${HOME}/sites/x`, `/safe/1/${SAFE}/sites`])
       expect(walletRoute(path, testnets, true), path).toBeNull()
-    for (const path of [`/safe/31337/${SAFE}`, `/safe/31337/${SAFE}/details`, `${HOME}/sites`, '/settings/lock', '/security'])
+    for (const path of [`/safe/31337/${SAFE}`, `/safe/31337/${SAFE}/details`, `${HOME}/sites`, '/settings/lock', '/security/devices/16', '/security/remove'])
       expect(walletRoute(path, local, true), path).toBeNull()
-    for (const path of [`/safe/31337/${SAFE}/receive`, `/safe/31337/${SAFE}/sites`]) expect(walletRoute(path, local, true), path).toBe('ordinary')
+    for (const path of [`/safe/31337/${SAFE}/receive`, `/safe/31337/${SAFE}/sites`, '/security', '/security/change-words', '/security/devices/1/remove']) expect(walletRoute(path, local, true), path).toBe('ordinary')
   })
 
   it('the welcome’s doors in both: the intros and the setups they and More options start (Q290, Q298)', () => {
-    const doors = ['/setup/start/wallet', '/setup/start/safe', '/setup/start/wallet/next', '/setup/start/safe/next', '/setup/device/phone', '/setup/device/board']
+    const doors = ['/setup/start/wallet', '/setup/start/safe', '/setup/start/wallet/next', '/setup/start/safe/next', '/setup/device/phone']
     for (const path of doors) {
       expect(walletRoute(path, testnets, true), path).toBe('ordinary')
       expect(walletRoute(path, local, true), path).toBe('ordinary')
       expect(walletRoute(path, testnets, false), path).toBeNull()
       expect(walletRoute(path, { ...testnets, DEV: false }, true), path).toBeNull()
     }
-    for (const path of ['/setup/start/phone', '/setup/start/create/next', '/setup/start/wallet/next/x', '/setup/device', '/setup/device/usb', '/setup/key'])
+    for (const path of ['/setup/start/phone', '/setup/start/create/next', '/setup/start/wallet/next/x', '/setup/device', '/setup/device/board', '/setup/device/usb', '/setup/key'])
       expect(walletRoute(path, testnets, true), path).toBeNull()
   })
 })
@@ -600,6 +600,10 @@ describe('WalletShell auto-check for pending transfers', () => {
     }
   }
 
+  /** Waits for what the shell does by itself, which a busy computer delays. The exact counts are
+   * checked after it. */
+  const until = (check: () => void) => act(() => vi.waitFor(check, { timeout: 4_000, interval: 5 }))
+
   it('auto-checks a pending transfer when the Safe nonce already advanced even without pending.included', async () => {
     const local = { chain: CHAIN }
     const resolve = vi.fn(async () => ({ status: 'paid', hash: PENDING.hash, safe: SAFE, nonce: '3', transaction: TX_HASH }))
@@ -615,6 +619,7 @@ describe('WalletShell auto-check for pending transfers', () => {
     }
     const { env, reload, unmount } = await mountShell(w)
     try {
+      await until(() => expect(reload).toHaveBeenCalled())
       expect(resolve).toHaveBeenCalledTimes(1)
       expect(resolve.mock.calls[0].slice(0, 3)).toEqual([env, local, PENDING.hash])
       expect(reload).toHaveBeenCalledOnce()
@@ -632,6 +637,7 @@ describe('WalletShell auto-check for pending transfers', () => {
     const w: ShellWallet = { account: { ...account, nonce: 4n }, chain: CHAIN, pending: { ...PENDING, nonce: 4n, other }, send: h('main', null) as VNode, siteBar: null, asks: null }
     const { reload, unmount } = await mountShell(w)
     try {
+      await until(() => expect(reload).toHaveBeenCalled())
       expect(resolve.mock.calls.map((c: unknown[]) => c[2])).toEqual([EARLIER])
       expect(reload).toHaveBeenCalledOnce()
     } finally {
@@ -654,6 +660,7 @@ describe('WalletShell auto-check for pending transfers', () => {
     flatOwnerMocks.resolveFlatPayment = resolve
     const { reload, unmount } = await mountShell(settled())
     try {
+      await until(() => expect(reload).toHaveBeenCalled())
       expect(resolve).toHaveBeenCalledOnce()
       expect(reload).toHaveBeenCalledOnce()
     } finally {
@@ -673,12 +680,14 @@ describe('WalletShell auto-check for pending transfers', () => {
     const waits: number[] = []
     const real = globalThis.setTimeout
     vi.stubGlobal('setTimeout', (f: () => void, ms = 0, ...rest: unknown[]) => {
-      if (ms % (2 * RECHECK_MS)) return real(f, ms, ...rest)
+      if (!ms || ms % (2 * RECHECK_MS)) return real(f, ms, ...rest)
       waits.push(ms)
       return real(f, 0)
     })
     const { reload, unmount } = await mountShell(settled())
     try {
+      await until(() => expect(resolve.mock.calls.length).toBeGreaterThanOrEqual(6))
+      // no seventh
       await act(() => new Promise((r) => real(r, 100)))
       expect(resolve).toHaveBeenCalledTimes(6)
       expect(waits).toEqual([2, 4, 8, 16, 32].map((n) => n * RECHECK_MS))
@@ -715,6 +724,9 @@ describe('WalletShell auto-check for pending transfers', () => {
     })
     const { reload, unmount } = await mountShell(w)
     try {
+      const of = (hash: string) => asked.filter((h) => h === hash).length
+      await until(() => expect(of(FIRST) >= 6 && of(SECOND) > 6).toBe(true))
+      // no seventh of the first
       await act(() => new Promise((r) => real(r, 400)))
       expect(asked.filter((h) => h === FIRST)).toHaveLength(6)
       expect(asked.filter((h) => h === SECOND).length).toBeGreaterThan(6)

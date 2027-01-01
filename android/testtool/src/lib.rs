@@ -1,5 +1,6 @@
-//! Synthetic QR diagnostics. The WebAssembly surface only encodes and scans QR
-//! modules. A successful decode says nothing about authorization or authenticity.
+//! QR codes between the computer and the signer app: requests out and replies in as animated codes
+//! (winterlock-parts), and the reader for a camera's pictures. The browser app (app/) and the test
+//! page in www/ call it as wasm. A successful decode says nothing about authorization or authenticity.
 use wasm_bindgen::prelude::*;
 
 type R<T> = Result<T, String>;
@@ -46,6 +47,53 @@ pub fn qr_modules_js(text: &str) -> Result<Vec<u8>, JsError> {
 #[wasm_bindgen(js_name = scan)]
 pub fn scan_js(grey: &[u8], width: usize, height: usize) -> Vec<String> {
     scan(grey, width, height)
+}
+
+/// A request's animated code.
+#[wasm_bindgen(js_name = RequestCode)]
+pub struct RequestCodeJs(winterlock_parts::Sender);
+
+#[wasm_bindgen(js_class = RequestCode)]
+impl RequestCodeJs {
+    #[wasm_bindgen(constructor)]
+    pub fn new(request: &[u8]) -> Result<RequestCodeJs, JsError> {
+        js(winterlock_parts::Sender::new(request)).map(Self)
+    }
+
+    pub fn parts(&self) -> usize {
+        self.0.parts()
+    }
+
+    /// The next code's text. It never runs out.
+    // The page calls this as `code.next()`. It is no Iterator: it never ends and can fail.
+    #[allow(clippy::should_implement_trait)]
+    pub fn next(&mut self) -> Result<String, JsError> {
+        js(self.0.next_part())
+    }
+}
+
+/// The phone's reply, put back together from its animated code.
+#[wasm_bindgen(js_name = Answer)]
+#[derive(Default)]
+pub struct AnswerJs(winterlock_parts::Collector);
+
+#[wasm_bindgen(js_class = Answer)]
+impl AnswerJs {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> AnswerJs {
+        AnswerJs::default()
+    }
+
+    /// Takes one code's text; JSON progress: {"have": parts resolved, "of": parts, "done"}.
+    pub fn take(&mut self, text: &str) -> Result<String, JsError> {
+        let p = js(self.0.take(text))?;
+        Ok(format!(r#"{{"have":{},"of":{},"done":{}}}"#, p.have, p.of, p.done))
+    }
+
+    /// The reply's bytes; an error until every part is in.
+    pub fn bytes(&self) -> Result<Vec<u8>, JsError> {
+        js(self.0.message().map(<[u8]>::to_vec))
+    }
 }
 
 #[cfg(test)]

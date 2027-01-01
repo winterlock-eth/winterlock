@@ -9,10 +9,10 @@ type Record = { status: string, contracts: { [name: string]: { address: string, 
 const record = (chain: number) => (testnets.chains as { [chain: string]: Record })[String(chain)]
 
 describe('the test networks\' deployment blocks', () => {
-  it('come from the deployment record, at its first deployed contract', () => {
-    expect(recordedDeployBlock(84532)).toBe(72_227_521n)
-    expect(recordedDeployBlock(421614)).toBe(337_989_243n)
-    expect(recordedDeployBlock(11155111)).toBe(12_345_292n)
+  it('come from the deployment record, at the owner contract', () => {
+    expect(recordedDeployBlock(84532)).toBe(78_173_985n)
+    expect(recordedDeployBlock(421614)).toBe(342_201_624n)
+    expect(recordedDeployBlock(11155111)).toBe(12_437_289n)
     for (const chain of TESTNETS) {
       expect(flatChainParams(chain).deployBlock).toBe(recordedDeployBlock(chain))
       expect(historyFloor(chain)).toBe(recordedDeployBlock(chain))

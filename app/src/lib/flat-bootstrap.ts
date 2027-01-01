@@ -7,7 +7,8 @@ export const EMPTY_HEAD = { digest: zeroHash as Hex, epoch: 0n, writes: 0n }
 export const INITIAL_ERA = 1n
 export const RECOVERY_ERA = INITIAL_ERA + 1n
 
-interface Key {
+/** A key as its row holds it. */
+export interface Key {
   profile: Hex
   material: Hex
   scope: Address
@@ -37,10 +38,23 @@ function root(chain: number, owner: Address, plan: Hex, profile: Hex, material: 
   const domain = hash(tag('Winterlock.flat.v1'), chain, owner, plan)
   const key = { profile, material, scope: zeroAddress, start: 0n, height: 0, rights: 3 }
   const stamp = install(domain, 0n, head, key, prior, authority, acceptance)
-  const grantStamp = (row: bigint, head: typeof EMPTY_HEAD, next: Key) =>
-    install(domain, row, head, next, stamp, fact(1, profile), next.height ? zeroHash : fact(2, next.profile))
-  return { plan, stamp, grantStamp, head: { ...head, digest: writeDigest(0n, head, key), writes: head.writes + 1n }, key }
+  return { plan, stamp, grantStamp: grantStamps(chain, owner, plan, stamp, profile), head: headAfter(0n, head, key), key }
 }
+
+/** The registration that a grant by the manager's key gives a key, whose own registration is `stamp`
+ * and whose type is `profile`: of any row, the manager's own included. */
+export function grantStamps(chain: number, owner: Address, plan: Hex, stamp: Hex, profile: Hex) {
+  const domain = hash(tag('Winterlock.flat.v1'), chain, owner, plan)
+  return (row: bigint, head: typeof EMPTY_HEAD, next: Key) =>
+    install(domain, row, head, next, stamp, fact(1, profile), next.height ? zeroHash : fact(2, next.profile))
+}
+
+/** What clears a row. */
+export const NO_KEY: Key = { profile: zeroHash, material: zeroHash, scope: zeroAddress, start: 0n, height: 0, rights: 0 }
+
+/** The group's head after `key` is written at `row`. */
+export const headAfter = (row: bigint, head: typeof EMPTY_HEAD, key: Key): typeof EMPTY_HEAD =>
+  ({ ...head, digest: writeDigest(row, head, key), writes: head.writes + 1n })
 
 export function flatBootstrap(chain: number, owner: Address, profile: Hex, manager: Hex) {
   return root(chain, owner, hash(INITIAL_ERA, 0, profile, manager), profile, manager, EMPTY_HEAD, zeroHash, fact(0, profile), zeroHash)

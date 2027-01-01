@@ -80,7 +80,7 @@ forge script script/DeployFlatOwner.s.sol:DeployFlatOwner \
 
 [DeployFlatOwner](script/DeployFlatOwner.s.sol) accepts chain IDs 31337 and 31338 and the [staging testnets](#deploy-on-the-testnets). It refuses every other chain, including 1, 42161 and 8453. It requires the exact deterministic deployment proxy runtime, keeps the existing leanSPHINCS-f and D6 verifier addresses, and deploys the original leanSphincs verifier, three adapters and one FlatSafeOwner implementation. It checks every runtime hash even when contracts already exist. Repeating the command on a complete deployment sends no transactions. The implementation takes no constructor arguments and has no genesis and no manager. Never enroll the shared implementation as a member.
 
-The optional `profiles.leanSphincsOriginal` entry pairs `LeanSphincsOriginalProfile` with the vendored `LeanSphincsAsm` built via IR. It accepts a 5,684-byte proof and uses the same root-then-public-seed key layout as leanSPHINCS-f. The deployment test checks this pair against an upstream known answer. It is built into the owner like leanSPHINCS-f and D6, so the owner serves its descriptor from code. For all three built-ins the owner does the adapter's checks itself and calls the verifier directly; the adapters stay deployed for other callers and tools. Each member’s manager must still explicitly admit the profile on each chain before installing a key for it.
+The optional `profiles.leanSphincsOriginal` entry pairs `LeanSphincsOriginalProfile` with the vendored `LeanSphincsAsm` built via IR. It accepts a 5,684-byte proof and uses the same root-then-public-seed key layout as leanSPHINCS-f. The deployment test checks this pair against an upstream known answer. Since 29 December 2026 it is not built in ([D18](../docs/decisions.md)). Each member’s manager must explicitly admit it on each chain before installing a key for it, and the owner calls its adapter. For the built-in types (leanSPHINCS-f, leanSPHINCS:160-v1 and D6) the owner does the adapter's checks itself and calls the verifier directly; their adapters stay deployed for other callers and tools.
 
 ## Deploy on the testnets
 
@@ -114,6 +114,152 @@ On 2026-12-15 all seven contracts went to Sepolia, Arbitrum Sepolia and Base Sep
 1. Obtain the initial manager's 32-byte leanSPHINCS-f material, the 16-byte public root followed by the 16-byte public seed. A nonzero value is mandatory. The constructor cannot establish possession. Never use the example key for a real account.
 2. Concatenate `member.initCodePrefix` and that 32-byte material without any length word. The prefix contains the exact FlatMember creation code and the implementation address. The first profile is always the built-in leanSPHINCS-f.
 3. Compute the low 20 bytes of `keccak256(0xff || deployer || member.salt || keccak256(initCode))`. The inputs have lengths 1, 20, 32 and 32 bytes respectively. The manifest's `member.example` pins one public test vector.
-4. Send `member.salt || initCode` to `deployer` on the local node. The resulting runtime must equal `member.runtimePrefix || material` (77 bytes). Verify the shared code pins. Read the resulting proxy using the FlatSafeOwner ABI. At creation only the leanSPHINCS-f profile is active and row zero holds the manager with MANAGE and ROTATE. Creation stores only the creation time; the owner computes this genesis state from the key at the end of the member's code until a write changes it.
+4. Send `member.salt || initCode` to `deployer` on the local node. The resulting runtime must equal `member.runtimePrefix || material` (77 bytes). Verify the shared code pins. Read the resulting proxy using the FlatSafeOwner ABI. At creation the leanSPHINCS-f and leanSPHINCS:160-v1 profiles are active and row zero holds the manager with MANAGE and ROTATE. Creation stores one word, the creation time and a count of one live row; the owner computes this genesis state from the key at the end of the member's code until a write changes it.
 
 Equal inputs produce the same member address on independent networks. Registration stamps and authorizations remain chain-specific. A previously deployed member can rotate or revoke the initial manager. Check live authority separately on each network before signing.
+
+## Experimental profile for Ethereum's leanSPHINCS verifier
+
+[LeanSphincs160Profile](src/flat/LeanSphincs160Profile.sol) adapts Ethereum's standalone leanSPHINCS verifier for the 20-byte parameter set, `leanSPHINCS:160-v1`. The verifier is upstream's assembled runtime, [vendored unchanged](vendor/lean-sphincs/README.md) from ethereum/lean-sphincs at tag `v0.2`, commit `395169fc`. Upstream is under audit and may change. The verifier and the adapter are experimental: they are tested, not proved. Since 29 December 2026 the owner builds the profile in ([D18](../docs/decisions.md)). [flat-owner.json](flat-owner.json) still lists neither contract, and DeployFlatOwner and FlatPreflight do not deploy or check them. The two contracts are [listed in a file of their own](#the-listing-of-the-experimental-profile), which approves no deployment. Where they are missing, members work and refuse keys of this type.
+
+A member admits it from its creation: nothing is signed or stored for it. A manager can retire it for good, and after a reset the new manager admits it again with `configure`. The owner does the adapter's checks itself and calls the verifier directly. The adapter stays for other callers.
+
+| Part | Made by | Runtime | keccak256 |
+|---|---|---:|---|
+| Adapter | This project's build: solc 0.8.28, optimizer with 1,000,000 runs, EVM version prague, no metadata hash | 565 bytes | `0x5f38a21cf53f059716b1062ae3fbc018ee860399deeb6a78e76ca0fc7aa059fe` |
+| Verifier | Upstream, with geas v0.3.3. The bytes are deployed as upstream assembled them | 10,362 bytes | `0x7f4f01064748f915da5d2761162d0899c90e50e4071630be24cde7e2200375ba` |
+
+The verifier's hash is the constant `RUNTIME_CODEHASH` of upstream's `LeanSphincs.sol`. Its one function is `verify(bytes pk, bytes message, bytes sig) returns (bool)`. It takes one calldata form, the 7,108 bytes that `abi.encodeCall` makes for a 40-byte key, a 40-byte message and a 6,772-byte signature. For a wrong signature it returns false. For any other calldata it reverts.
+
+**Key and proof.** Key material is `keccak256(pk)`, where `pk` is the 20-byte public seed followed by the 20-byte root. A proof is `pk` followed by the 6,772-byte signature: exactly 6,812 bytes.
+
+**Message.** The verifier takes a 40-byte message. The adapter gives it the 32-byte Winterlock digest followed by eight zero bytes. Two other projects give this verifier a 32-byte hash in the same form: [Safe](https://github.com/safe-fndn/safe-smart-account)'s `LeanSphincsSigner` (commit `beb51a4d`, a constant `MESSAGE_SUFFIX` of eight zero bytes) and [kassandraoftroy/lean-account](https://github.com/kassandraoftroy/lean-account) (`FrameLeanSphincsAuthenticator`, commit `c437b9a`). The digest already names the chain, the member and the row, and either the Safe nonce or a deadline. Upstream notes that one message can have more than one valid signature, so nothing here treats the signature bytes as an identifier.
+
+**What the adapter refuses.** It returns false, with no revert, for parameters, an index or a height that is not zero, for any proof length other than 6,812, for a `pk` whose hash is not the key material, for a missing dependency, for a call to the verifier that reverts, and for an answer that is not exactly the 32-byte word 1. It makes one `STATICCALL`, to the dependency it is given, and has no instruction that reads or writes storage. `Profiles.check` compares both code hashes before every call and gives the adapter at most 3,000,000 gas. A call to the adapter that is not a well-formed encoding of its function reverts in the compiler's decoder. `Profiles.check` always sends a well-formed call and reads a revert as false.
+
+**Relation to EIP-8141.** The [draft](https://eips.ethereum.org/EIPS/eip-8141#protocol-verifiers), read on 25 December 2026, names the same sizes for its protocol verifier (40-byte key, 40-byte message, 6,772-byte signature) and pins the scheme to upstream commit `27c690a`, an ancestor of `v0.2` from before this verifier existed. The draft says that the parameters may change before activation. This profile checks a signature in a contract. It makes no claim under that draft ([frame analysis](../formal/flat-owner/FRAMES.md)).
+
+**The same key in Safe's signer.** A `LeanSphincsSigner` from Safe's factory uses the same verifier instance, the same 40-byte public key and the same message form. Its signatures are over the hash the Safe passes to it. A member's signatures are over the member's own digest, which is another hash of another preimage, so a signature made for one counts for the other only if the two hashes are equal. The rehearsal signs a Safe transaction hash with the member's key, shows that the verifier accepts it for that hash, and shows that the member refuses it with `InvalidProof`. Nothing but the signed hash separates the two uses, and both count against the key's one signing limit.
+
+**Size.** The proof alone is 6,812 bytes. Safe's Transaction Service caps a confirmation and a message signature at 5,000 bytes, counting the whole signature entry ([decision log](../docs/decisions.md), "Size limits"). So an approval of this profile cannot be queued there as a confirmation.
+
+**Signing limit.** Upstream gives 130,687 signing requests for a key of its standard signing profile. Neither the verifier nor the adapter counts signatures. The tests here use upstream's Python reference signer. The core has an experimental signer for this set ([leansphincs160](../core/README.md#leansphincs160-v1)), tested against that reference signer, not proved. Its tests make the proofs of the three fixtures again from their seeds and digests. It does not count signatures either, and no app, phone or board uses it yet.
+
+```sh
+forge test --offline --match-path 'test/flat/LeanSphincs160*.t.sol' -vv
+```
+
+[The tests](test/flat/LeanSphincs160.t.sol) deploy the verifier from upstream's creation bytecode and compare the result with the pins.
+
+- **Upstream's ten valid vectors** pass the deployed verifier. They sign 40-byte messages whose last eight bytes are not zero, so they do not have the adapter's message form: through `Profiles.check` each is refused. For each the test also shows that the adapter's call is byte for byte `abi.encodeCall(verify, (pk, digest || 8 zero bytes, sig))`.
+- **Fresh signatures** of the adapter's message form, made by the vendored `sphincs.py`, pass `Profiles.check`.
+- **Refused through `Profiles.check`:** every bit of the key material and of the digest, another key, every byte of the public key in the proof, every part of a signature and every byte of one signature, a signature of another digest, every proof length from 0 to 8,192 other than 6,812 and some longer ones, trailing bytes, a message with a tail that is not zero, a valid proof of the older 18-byte set (5,646-byte signature), parameters, an index or a height that is not zero, another code hash in the profile, and other code at the verifier's or the adapter's address.
+- **The adapter alone:** a missing dependency, a precompile as dependency, and a dependency that reverts or answers 0, 2, or a reply of 0, 31, 33, 64 or 65,536 bytes.
+- **The two runtimes:** every instruction of each is read and compared with a set that has no storage, block, account, call (other than the adapter's one `STATICCALL`), create or log instruction.
+- **On real Safes** in Forge's disposable state, for Safe 1.4.1 and Safe 1.5.0: a member of the manifest's shared implementation installs a fresh credential with its proof of possession and pays from the Safe. A statement after its deadline is refused with `Expired`, and one with another deadline than the signed one with `InvalidProof`. A signature of the Safe transaction hash itself, the message Safe's own signer takes, is refused with `InvalidProof`. A second test makes a key of this profile the member's manager, which then retires leanSPHINCS-f with a signed deadline, and the Safe pays again.
+- **The exit to Safe's signer**, in [a test file of its own](test/flat/LeanSphincs160Exit.t.sol), for Safe 1.4.1 and Safe 1.5.0 in Forge's disposable state. Safe's `LeanSphincsSignerFactory` is deployed from [its creation code](test/fixtures/safe-leansphincs-signer/README.md), which is Safe's code under LGPL-3.0, through the same proxy with the zero salt: the address and the runtime hash are the ones Sepolia holds. A Safe whose only owner is a member pays through the member. `createSigner` then makes Safe's signer for the same 40-byte public key, one `swapOwner` transaction approved through the member puts that signer in the member's place, and the Safe pays again with the same key's signature of the Safe transaction hash. After the swap a valid approval through the member fails with Safe's `GS026`, a signature made for the member fails at Safe's signer with `GS024`, and the signature for Safe's signer inside a member's envelope fails with `InvalidProof`. The test sets no `FlatTransactionGuard` on the Safe.
+
+[The fixture script](script/leansphincs160-vectors.py) makes the signatures with the vendored reference signer. The possession, approval and retirement digests, and the Safe transaction hashes of the exit test, depend on the test's addresses and deadline, so the test prints the new digests when they change and the script signs them.
+
+Measured locally with Forge 1.9.0 under the Prague rules, the first five rows on 25 December 2026 and the last three on 29 December 2026 with the profile built in:
+
+| | Gas |
+|---|---:|
+| `Profiles.check`, adapter and verifier cold | 91,318 to 91,365 |
+| `Profiles.check`, both warm | 86,512 to 86,559 |
+| The verifier alone, warm (the bound in upstream's test is 81,200) | 80,832 to 80,865 |
+| Calldata of the 6,812 proof bytes at 4 and 16 gas per byte | 108,500 to 108,728 |
+| The same bytes at EIP-7623's floor of 10 and 40 gas per byte | 271,250 to 271,820 |
+| A Safe 1.5.0 payment, `execTransaction` as one transaction | 347,798 |
+| A Safe 1.4.1 payment, `execTransaction` as one transaction | 350,622 |
+| `edit` that installs the credential, with the manager's grant and the proof of possession | 627,034 and 627,088 |
+
+The first three rows are execution only, measured inside a contract frame: the first two over six signatures, the third over four. The payment sends 1 wei to an address that has no balance. These are local numbers. They say nothing about fees on a public network, and Glamsterdam prices calldata and state differently: upstream's README gives a calldata floor of 469,912 gas after Glamsterdam, which takes in the execution gas.
+
+### The listing of the experimental profile
+
+[flat-leansphincs-160.json](flat-leansphincs-160.json) lists the two contracts and the profile. **The listing approves no deployment on any chain, and it records none.** Its status is `experimental`, and it has no entry for a chain, a deployment flag or a verification flag. A testnet deployment is recorded in [a file of its own](#the-testnet-record-of-the-experimental-profile): on 25 December 2026 this project sent the adapter to Sepolia for a test run, and on 26 December 2026 the verifier and the adapter to Arbitrum Sepolia and Base Sepolia. The verifier's address is shared with other projects, and some chains hold it already ([below](#where-the-verifier-is-already-deployed)).
+
+| | Salt | Predicted address |
+|---|---|---|
+| Verifier, `LeanSphincs` | zero | `0x65af858d458f0ddD3191473930570205fA8c065F` |
+| Adapter, `LeanSphincs160Profile` | keccak256 of `Winterlock.flat.lean-sphincs-160.v1` | `0x323E94759a3bf4ae981d370Fab63D6C50631B116` |
+
+The profile id is `0x74243644039c4ae8ac0830a06dc0536f66f8ea3da79889af76133e445ec30eba`.
+
+Each address follows from the candidate's deterministic deployment proxy, the salt and the creation code alone. The profile id is `Profiles.id` of the two addresses, the two runtime hashes, zero parameters and `oneTime = false`. None of these values depends on FlatOwner, on its deployment script or on flat-owner.json.
+
+**One verifier instance for three projects.** The verifier's creation code is upstream's file `leansphincs_initcode.hex`, sent unchanged: keccak256 `0x9fcb03c933fd8ac29bfe772c8a364251a62022f2e58598d7fc67d029854a058c`. Safe at commit `beb51a4d` vendors the same file and deploys it through the same proxy for its `LeanSphincsSigner` (`src/deploy/deploy_signers.ts`, with `deterministicDeployment: true`), and its test pins the same two code hashes. lean-account at commit `c437b9a` sends the same file through the same proxy with the zero salt (`script/Deploy.s.sol`) and names the resulting address as `DefaultAuthenticators.LEAN_SPHINCS_EVM`. The address computed here from the proxy, the zero salt and that hash is the same. So where one project has deployed the verifier, the others find it: the script compares the code hash of an existing verifier before it sends anything, keeps it and sends the adapter alone. Where the verifier is missing, anyone can create it with the same call. Upstream itself names no address. To reproduce the two creation code hashes from `contracts/` after `./setup.sh` and `forge build`:
+
+```sh
+cast keccak "0x$(cat vendor/lean-sphincs/evm/bytecode/leansphincs_initcode.hex)"
+cast keccak "$(jq -r .bytecode.object out/LeanSphincs160Profile.sol/LeanSphincs160Profile.json)"
+```
+
+The listing is a file of its own because the candidate's readers take every entry of `contracts` in flat-owner.json as a pin that a chain must hold, and the manifest generator compares that file as a whole. A [test](test/LeanSphincs160Deployment.t.sol) fails if either contract appears there or in flat-testnets.json.
+
+[DeployLeanSphincs160](script/DeployLeanSphincs160.s.sol) is the only script that deploys the two contracts. DeployFlatOwner never does. The script accepts chain IDs 31337 and 31338 and the three [staging testnets](#deploy-on-the-testnets). It refuses every other chain, including 1, 42161 and 8453. That it accepts a testnet is no approval to deploy there. It requires the exact deterministic deployment proxy runtime, refuses creation code that differs from the pins, sends only what is missing and checks both runtime hashes either way. Repeating it on a complete deployment sends no transactions.
+
+`LeanSphincs160Preflight`, in the same file, is read-only. Both entry points require the expected chain ID, the listing's `experimental` status with exactly its seven entries, and salts, addresses, code hashes, upstream's tag and commit, and a profile descriptor equal to the build and to upstream's two files. `preflight` allows a missing contract, but no other code and no occupied address. `verifyDeployed` requires both runtimes.
+
+```sh
+forge test --offline --match-path test/LeanSphincs160Deployment.t.sol
+```
+
+The tests compare the listing with upstream's files, the compiler output and the predictions. They deploy in Forge's own state on the five accepted chain IDs, repeat the run and count the proxy's creations. They show that an existing verifier or adapter is kept, that DeployFlatOwner leaves both addresses empty, that other code at either address fails the script and both checks, that the mainnets are refused, that the listing cannot carry an approval, and that the listed profile checks a signature of the reference signer.
+
+To rehearse on a disposable Anvil, start `anvil --host 127.0.0.1 --chain-id 31337 --hardfork prague` and run from `contracts/`:
+
+```sh
+RPC=http://127.0.0.1:8545
+CHAIN_ID=31337
+SENDER=$(cast rpc --rpc-url "$RPC" eth_accounts | jq -r '.[0]')
+forge script script/DeployLeanSphincs160.s.sol:LeanSphincs160Preflight --offline \
+  --rpc-url "$RPC" --sig 'preflight(uint256)' "$CHAIN_ID"
+forge script script/DeployLeanSphincs160.s.sol:DeployLeanSphincs160 --offline \
+  --rpc-url "$RPC" --unlocked --sender "$SENDER" --broadcast
+forge script script/DeployLeanSphincs160.s.sol:LeanSphincs160Preflight --offline \
+  --rpc-url "$RPC" --sig 'verifyDeployed(uint256)' "$CHAIN_ID"
+```
+
+On 25 December 2026 this ran against a local Anvil 1.9.0. `verifyDeployed` failed before the deployment and passed after it. The verifier's creation used 2,286,781 gas and the adapter's 176,228. Both addresses then held the pinned runtimes, the deployed adapter accepted a fixture signature through `eth_call`, and a second run of the script sent nothing. In a second rehearsal another account first created the verifier with the plain call, the proxy with the zero salt and upstream's creation bytecode. The script then sent one transaction, the adapter's. With other code put at the verifier's address the script stopped with `wrong verifier or adapter` and sent nothing.
+
+A testnet takes the same three commands after a decision to deploy there, with the testnet's endpoint and chain ID and the sender's own signing option in place of `--unlocked`. Check the proxy with `cast code` first and rehearse on a local fork, as for the [candidate's contracts](#deploy-on-the-testnets). Read the verifier's address first as well: if it already holds code, compare its hash with the pin above.
+
+```sh
+cast keccak "$(cast code 0x65af858d458f0ddD3191473930570205fA8c065F --rpc-url "$RPC")"
+```
+
+Sepolia runs Glamsterdam, where contract creation costs much more than on Prague. No creation was estimated there for this version. Take an estimate from the live chain before sending, as the [notes on the candidate](#deploy-on-the-testnets) describe.
+
+#### Where the verifier is already deployed
+
+Read on 25 December 2026 through public nodes, in a separate check that is not part of the tests or scripts here:
+
+| Chain | Code at `0x65af858d458f0ddD3191473930570205fA8c065F` | Block and date the check names |
+|---|---|---|
+| Ethereum mainnet | The pinned runtime | 26707699, 25 December 2026 |
+| Sepolia | The pinned runtime | 12389269, 22 December 2026 |
+| Arbitrum Sepolia | None. This project created it on 26 December 2026 ([below](#the-testnet-record-of-the-experimental-profile)) | |
+| Base Sepolia | None. This project created it on 26 December 2026 ([below](#the-testnet-record-of-the-experimental-profile)) | |
+
+Repeat the reading with the `cast code` command above before relying on it. On a chain that holds the verifier the script sends the adapter alone. The script still refuses every mainnet, and this record approves nothing.
+
+#### The testnet record of the experimental profile
+
+[flat-leansphincs-160-testnets.json](flat-leansphincs-160-testnets.json) records testnet deployments in the form of [flat-testnets.json](flat-testnets.json): for each chain the chain ID, name, sender and, for each of the two contracts, the address, transaction hash and block. Do not add the two contracts to flat-testnets.json or to `contracts` in flat-owner.json: a test requires each chain of that record to list exactly the candidate's contracts. The record approves nothing.
+
+On 25 December 2026 the script ran on Sepolia with `--skip-simulation --gas-estimate-multiplier 120`, so that Forge took the node's gas estimate. It kept the verifier it found and sent one transaction, the adapter's, which used 1,085,386 gas in block 12410668. `verifyDeployed(11155111)` passed afterwards.
+
+On 26 December 2026 the script ran on Arbitrum Sepolia and on Base Sepolia, after a rehearsal on a local fork of each. Neither chain held the verifier, so the script sent two transactions on each: the verifier's creation, which used 2,286,781 gas, and the adapter's, which used 176,228. Arbitrum Sepolia holds them from blocks 341157057 and 341157059, Base Sepolia from blocks 76755291 and 76755293. On both chains a second endpoint returned the two pinned runtime hashes, `verifyDeployed` passed, the verifier answered true for a fixture signature and false for the same signature over another message, both through `eth_call`, and a second run of the script sent nothing. Neither chain held Safe's `LeanSphincsSignerFactory` at the address it has on Sepolia when read that day, so the exit to Safe's signer was not run there.
+
+On 25 December 2026 [the exit to Safe's signer](test/flat/LeanSphincs160Exit.t.sol) ran there with real transactions, once with a Safe 1.4.1 and once with a Safe 1.5.0, both created for the test with throwaway keys. The reference signer made the signatures. Each Safe paid through the member `0xD9D6e721191443FF15e76E4E8919a94bc47eaD95`, replaced the member by Safe's signer for the same public key with one `swapOwner` transaction, and paid again through that signer.
+
+| | Safe 1.4.1 `0xFedA50cB64B5001346AD9301A987bD1434a614F8` | Safe 1.5.0 `0x13521a6c218778f35117cFB0E8a3a82d7195fee3` |
+|---|---|---|
+| Payment through the member | block 12410678, 511,638 gas | block 12410700, 508,824 gas |
+| `createSigner` | block 12410681, 2,830,802 gas | block 12410703, 2,830,802 gas |
+| `swapOwner` through the member | block 12410684, 532,211 gas | block 12410706, 529,358 gas |
+| Payment through Safe's signer | block 12410687, 480,152 gas | block 12410709, 480,152 gas |
+
+Afterwards each Safe's only owner was Safe's signer. An `eth_call` of a further payment with a valid approval through the member reverted with `GS026`. Safe's signer and its factory are code from Safe's main branch, not a release.

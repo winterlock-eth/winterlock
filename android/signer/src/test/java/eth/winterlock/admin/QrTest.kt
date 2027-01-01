@@ -29,7 +29,7 @@ class QrTest {
 
     @Test
     fun publicMultipartSamplesAreDrawnAndRead() {
-        val sample = byteArrayOf(0x59, 0x10, 0) + ByteArray(4096) { it.toByte() }
+        val sample = ByteArray(4096) { it.toByte() }
         val reader = LumaReader()
         QrParts(sample).use { parts ->
             assertTrue(parts.fragments() > 1u)

@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 const app = join(here, '..')
 
-const PUBLIC = ['flat-local', 'flat-lock', 'flat-release']
+const PUBLIC = ['flat-local', 'flat-lock', 'flat-release', 'flat-signer']
 const PACKAGES = ['flat-packages']
 const TRUSTED = [...PUBLIC, ...PACKAGES, 'flat-feedback', 'flat-relay']
 const REPETITIONS = 10
@@ -119,7 +119,7 @@ export function preflight(tier: Tier, env: NodeJS.ProcessEnv) {
   requireFile(env.ANVIL ?? join(homedir(), '.foundry/bin/anvil'), 'anvil. Install Foundry or set ANVIL.')
   requireFile(join(app, '../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json'), 'flat owner. Build the contracts with Forge.')
   requireFile(join(app, '../contracts/lib/safe-smart-account-v1.4.1/build/forge-out/SafeL2.sol/SafeL2.json'), 'Safe release. Run contracts/setup.sh.')
-  requireFile(join(app, 'src/wasm/core_bg.wasm'), 'WebAssembly. Run npm run wasm.')
+  for (const module of ['core_bg', 'admin_bg']) requireFile(join(app, `src/wasm/${module}.wasm`), 'WebAssembly. Run npm run wasm.')
 }
 
 async function main() {
