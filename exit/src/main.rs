@@ -19,7 +19,6 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde_json::json;
 use winterlock_core::hex::{checksum, encode0x};
 
 use abi::{Address, Word};
@@ -307,6 +306,7 @@ impl Report<'_> {
             _ => ", from any account:\n".into(),
         };
         text += &format!("  to:     {}\n  value:  0\n  data:   {}\n\n", checksum(&self.to), encode0x(self.data));
+        text += &format!("The same as one line of text, for a page or a tool that takes it so:\n{}\n\n", self.line());
         text += "Send it with any wallet or tool that can send a transaction with data. One such tool is Foundry's cast.\n";
         text += "Put the data above in the place of DATA and your endpoint in the place of URL, and add the option that names your sending account:\n";
         text += &format!("  cast send {} DATA --rpc-url URL\n\n", checksum(&self.to));
@@ -314,10 +314,10 @@ impl Report<'_> {
         Ok(text)
     }
 
-    /// The file of `--out`.
-    fn file(&self) -> String {
-        let value = json!({ "chainId": self.state.chain, "to": checksum(&self.to), "value": "0", "data": encode0x(self.data) });
-        format!("{}\n", serde_json::to_string_pretty(&value).expect("JSON"))
+    /// The transaction as one line of JSON, the content of the file of `--out`: the chain id as a
+    /// number, then `to`, `value` (always "0": the Safe pays from its own balance) and `data`.
+    fn line(&self) -> String {
+        format!(r#"{{"chainId": {}, "to": "{}", "value": "0", "data": "{}"}}"#, self.state.chain, checksum(&self.to), encode0x(self.data))
     }
 }
 
@@ -380,7 +380,7 @@ fn test(rpc: Option<&dyn Rpc>, from: Option<&Address>, to: &Address, data: &[u8]
 
 fn finish(env: &mut Env, action: &Action, report: &Report) -> Result<Done, Failure> {
     if let Some(path) = &action.out {
-        write_file(path, &report.file())?;
+        write_file(path, &format!("{}\n", report.line()))?;
     }
     let mut text = report.text()?;
     if let Some(path) = &action.out {
@@ -533,7 +533,7 @@ mod tests {
     use crate::records::tests::Folder;
     use crate::state::tests::{EOA, SAFE, endpoint, member_state, payment_key, safe_state, state};
     use crate::state::{MemberState, SafeState};
-    use serde_json::Value;
+    use serde_json::{Value, json};
     use winterlock_core::U256;
     use winterlock_core::abi::word_u64;
     use winterlock_core::hex::{self, h20};
@@ -826,9 +826,15 @@ mod tests {
         let paid = ran(&format!("pay --to {} --value 1 --rpc http://x --records {records} --out {}", checksum(&NEW), folder.0.join("tx.json").display()), ABANDON_12, Some(&rpc));
         assert_eq!(paid.end, Ok(Done::Ok), "{}", paid.out);
         assert_eq!(paid.field("to"), checksum(&own));
-        // the file of --out holds the same transaction
-        let file: Value = serde_json::from_str(&std::fs::read_to_string(folder.0.join("tx.json")).unwrap()).unwrap();
-        assert_eq!(file, json!({ "chainId": 11_155_111, "to": checksum(&own), "value": "0", "data": paid.field("data") }));
+        // the file of --out holds the same transaction, as one line of this shape, and the
+        // same line is printed
+        let file = std::fs::read_to_string(folder.0.join("tx.json")).unwrap();
+        let line = format!(r#"{{"chainId": 11155111, "to": "{}", "value": "0", "data": "{}"}}"#, checksum(&own), paid.field("data"));
+        assert_eq!(file, format!("{line}\n"));
+        assert!(paid.out.lines().any(|printed| printed == line));
+        let read: Value = serde_json::from_str(&file).unwrap();
+        assert_eq!(read, json!({ "chainId": 11_155_111, "to": checksum(&own), "value": "0", "data": paid.field("data") }));
+        assert!(read["chainId"].is_u64() && read["value"].is_string());
         // other words: their member is not on the network, and the refusal says what to give
         let other = ran(&format!("pay --to {} --value 1 --rpc http://x --records {records}", checksum(&NEW)), ABANDON_24, Some(&rpc));
         assert!(other.refusal().contains("--member") && other.refusal().contains("follows from the recovery words"), "{}", other.refusal());

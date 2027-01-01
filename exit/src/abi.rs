@@ -409,6 +409,56 @@ mod tests {
         assert_eq!(exec_transaction(&tx, &string(&w[9])), fixture);
     }
 
+    /// The calls of check/calldata.json, each with its calldata as Foundry's cast encodes it
+    /// (check/calldata-fixtures.sh wrote the file, and check/test/calldata.test.ts compares it
+    /// with viem's encoder and the app's ABIs). The tool's encoder gives the same bytes: every
+    /// part at the next free place, lengths and contents padded to whole words, nothing after.
+    #[test]
+    fn calldata_as_cast_encodes_it() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!("../check/calldata.json")).unwrap();
+        let text = |v: &serde_json::Value| v.as_str().unwrap().to_string();
+        let bytes = |v: &serde_json::Value| decode(&text(v)).unwrap();
+        let address = |v: &serde_json::Value| -> Address { bytes(v).try_into().unwrap() };
+        let number = |v: &serde_json::Value| U256::from_dec_str(&text(v)).unwrap();
+        let small = |v: &serde_json::Value| u8::try_from(v.as_u64().unwrap()).unwrap();
+
+        let calls = fixture["execTransaction"].as_array().unwrap();
+        assert_eq!(calls.len(), 4);
+        for call in calls {
+            let tx = SafeTx {
+                to: address(&call["to"]),
+                value: number(&call["value"]),
+                data: bytes(&call["data"]),
+                operation: winterlock_core::safe::Operation::from_u8(small(&call["operation"])).unwrap(),
+                safe_tx_gas: number(&call["safeTxGas"]),
+                base_gas: number(&call["baseGas"]),
+                gas_price: number(&call["gasPrice"]),
+                gas_token: address(&call["gasToken"]),
+                refund_receiver: address(&call["refundReceiver"]),
+                nonce: U256::ZERO,
+            };
+            let made = exec_transaction(&tx, &bytes(&call["signatures"]));
+            assert_eq!(winterlock_core::hex::encode0x(&made), text(&call["calldata"]), "{}", call["name"]);
+        }
+
+        let calls = fixture["edit"].as_array().unwrap();
+        assert_eq!(calls.len(), 3);
+        for call in calls {
+            let row = |v: &serde_json::Value| text(v).parse::<u128>().unwrap();
+            let key = Key {
+                profile: bytes(&call["key"]["profile"]).try_into().unwrap(),
+                material: bytes(&call["key"]["material"]).try_into().unwrap(),
+                scope: address(&call["key"]["scope"]),
+                start: call["key"]["start"].as_u64().unwrap(),
+                height: small(&call["key"]["height"]),
+                rights: small(&call["key"]["rights"]),
+            };
+            let deadline = text(&call["deadline"]).parse::<u64>().unwrap();
+            let made = edit(row(&call["signer"]), row(&call["target"]), &key, deadline, &bytes(&call["proof"]), &bytes(&call["possession"]), row(&call["survivor"]));
+            assert_eq!(winterlock_core::hex::encode0x(&made), text(&call["calldata"]), "{}", call["name"]);
+        }
+    }
+
     #[test]
     fn exec_transaction_without_data() {
         let tx = SafeTx { to: A, value: U256::from_u64(7), ..Default::default() };
