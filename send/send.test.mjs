@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -75,6 +75,49 @@ test('reads a call from a link, from its fragment alone, and from a wallet’s o
   // a tool may write the network's number as a number, as text, or in hex, and leave the value out
   assert.deepEqual(plain(parseInput(JSON.stringify({ chainId: '0x14a34', to: cases.payOwn.to, data: cases.payOwn.data }))), want)
   assert.deepEqual(plain(parseInput(JSON.stringify({ chainId: String(CHAIN), to: cases.payOwn.to, value: '0x0', data: cases.payOwn.data }))), want)
+})
+
+test('the exit tool’s output: the page reads its samples as the tool writes them, and says what each does', () => {
+  // exit/check.sh writes these on a local chain, from wallets it made there
+  const samples = new URL('../exit/check/samples/', import.meta.url)
+  const names = readdirSync(samples).filter((name) => name.endsWith('.json')).sort()
+  assert.deepEqual(names, ['register.json', 'swap-owner.json'])
+  const seen = {}
+  for (const name of names) {
+    const text = readFileSync(new URL(name, samples), 'utf8')
+    // one line of JSON: the network's number, the target, no ETH from the sender, the data
+    assert.match(text, /^\{[^\n]*\}\n?$/, name)
+    const sample = JSON.parse(text)
+    assert.deepEqual(Object.keys(sample), ['chainId', 'to', 'value', 'data'], name)
+    assert.equal(sample.value, '0', name)
+    // a sample for a chain the page doesn't send on is refused for its network, and for nothing else:
+    // the same text with one of the page's networks is read as it is written
+    let onPage = text
+    if (!NETWORKS.some(([id]) => id === sample.chainId)) {
+      refuses(() => parseInput(text), new RegExp(`^This transaction is for the network with chain id ${sample.chainId}\\. For now this page sends only on `))
+      onPage = text.replace(`"chainId": ${sample.chainId},`, `"chainId": ${CHAIN},`)
+      assert.notEqual(onPage, text, name)
+    }
+    const call = parseInput(onPage)
+    assert.deepEqual(plain(call), { chain: NETWORKS.some(([id]) => id === sample.chainId) ? sample.chainId : CHAIN, to: sample.to.toLowerCase(), data: sample.data }, name)
+    seen[name] = plain(describe(call))
+  }
+  // a new key in the wallet's signer contract: which key, for which Safe, and until when its signature counts
+  const register = seen['register.json']
+  assert.equal(register.kind, 'signer')
+  assert.deepEqual(register.targets, [{ address: register.target, is: 'signer' }])
+  assert.match(register.lines[0].text, /^It puts the key 0x[0-9a-f]{8}…[0-9a-f]{8} in row \d+ of group \d+ of this signer contract, for the Safe 0x[0-9a-f]{40}\.$/)
+  assert.ok(register.lines.every((line) => !line.warn))
+  assert.ok(Number.isInteger(register.deadline) && register.deadline > 0)
+  assert.equal(register.fee, null)
+  // another owner for the Safe: said as a change of who controls it, and no fee signed
+  const swap = seen['swap-owner.json']
+  assert.equal(swap.kind, 'safe')
+  assert.equal(swap.lines.length, 1)
+  assert.equal(swap.lines[0].warn, true)
+  assert.match(swap.lines[0].text, /^It changes who controls the Safe: the owner 0x[0-9a-f]{40} leaves, and 0x[0-9a-f]{40} becomes an owner\.$/)
+  assert.equal(swap.fee, null)
+  assert.equal(swap.deadline, null)
 })
 
 test('refuses what is no call, what carries ETH from the sender, and what can’t be told apart', () => {
