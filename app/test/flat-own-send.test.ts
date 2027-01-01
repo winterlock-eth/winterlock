@@ -9,10 +9,12 @@ import { expect, it, vi } from 'vitest'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
 import { flatManagerOps } from '../src/core/ops'
 import { get } from '../src/lib/db'
+import { HistoryUnavailableError } from '../src/lib/log-range'
 import {
   OWN_SEND_WAITS, cancelPendingFlat, connectFlat, flatPayment, ownSendCall, readFlat, readPendingFlat, resolveFlatPayment,
   resumeFlatPayment, setupFlat, signOwnCancel, signOwnPayment,
 } from '../src/lib/flat-owner'
+import { consumedNonce, executionInLogs } from '../src/lib/flat-receipt'
 import { withFlatRefund } from '../src/lib/flat-relay'
 import { reviewTransfer } from '../src/lib/flat-transfer'
 import type { Core } from '../src/lib/keylog'
@@ -30,6 +32,7 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a payment goes ou
   const { db } = await freshDb()
   const env = { db, core: directCore() }
   const relay = 'http://127.0.0.1:8547'
+  const moved = 'http://127.0.0.1:8549'
   const asked: string[] = []
   const raw = () => get<{ value?: unknown; sealed?: unknown }>(db, 'settings', 'flat-payment.v1')
   const fetch = globalThis.fetch
@@ -42,8 +45,8 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a payment goes ou
     // from here on a relayer is configured, and it is away
     vi.stubEnv('VITE_FLAT_RELAYER', relay)
     vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
-      if (!String(input).startsWith(relay)) return fetch(input, init)
-      asked.push(`${init?.method ?? 'GET'} ${String(input).slice(relay.length)}`)
+      if (![relay, moved].some((u) => String(input).startsWith(u))) return fetch(input, init)
+      asked.push(`${init?.method ?? 'GET'} ${String(input).replace(moved, 'moved:').slice(String(input).startsWith(relay) ? relay.length : 0)}`)
       throw new TypeError('fetch failed')
     })
     const local = await connectFlat(url)
@@ -85,13 +88,26 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a payment goes ou
     // 2. Its bytes, handed out after the checks, and sent by the own account.
     const call = await ownSendCall(env, local, hash)
     expect(call).toEqual({ chain: local.chain, to: safe, data: call.data, hash })
+    // no bytes while the Safe holds less than the payment sends: it would fail, and use the nonce
+    const held = await client.getBalance({ address: safe })
+    await client.request({ method: 'anvil_setBalance', params: [safe, '0x63'] } as never)
+    await expect(ownSendCall(env, local, hash)).rejects.toThrow('The Safe or registration changed. The payment remains pending.')
+    await client.request({ method: 'anvil_setBalance', params: [safe, toHex(held)] } as never)
+    // none for another payment than the one that waits, and none on another chain
+    await expect(ownSendCall(env, local, zeroHash)).rejects.toThrow('No matching pending payment.')
+    const elsewhere = { ...local, client: { ...local.client, getChainId: async () => 1 } } as typeof local
+    await expect(ownSendCall(env, elsewhere, hash)).rejects.toThrow('The chain changed.')
+    expect(await ownSendCall(env, local, hash)).toEqual(call)
     expect(call.data.startsWith('0x6a761202')).toBe(true)
     // the site's sending page reads this call, from the link and from the copied text alike, and
     // says what it does (send/send.js)
-    const onPage = (c: { chain: number; to: Address; data: Hex }) => {
+    // (the page takes the three test networks only: the same call as Base Sepolia's wallet hands it out)
+    const onPage = (local: { chain: number; to: Address; data: Hex }) => {
+      const c = { ...local, chain: 84532 }
       const read = sendPage.parseInput(sendPageLink('https://site.example/send/', c))
       expect(plain(sendPage.parseInput(callJson(c)))).toEqual(plain(read))
       expect(plain(read)).toEqual({ chain: c.chain, to: c.to.toLowerCase(), data: c.data })
+      expect(() => sendPage.parseInput(callJson(local))).toThrow('chain id 31337')
       return plain(sendPage.describe(read))
     }
     expect(onPage(call)).toEqual({
@@ -111,8 +127,21 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a payment goes ou
     const receipt = await sendOwn(call)
     expect(receipt.status).toBe('success')
     expect(await client.getBalance({ address: to })).toBe(before + 100n)
-    // the wallet reads the outcome from the chain, whoever sent it
-    expect(await resolveFlatPayment(env, local, hash)).toMatchObject({ status: 'paid', hash, transaction: receipt.transactionHash, refund: '0' })
+    // once it ran, its bytes are handed out no more
+    await expect(ownSendCall(env, local, hash)).rejects.toThrow('This transaction is on the chain already. Check its receipt.')
+    // the wallet reads the outcome from the chain, whoever sent it. Nobody told it the
+    // transaction's hash: it finds the transaction by the Safe's own event, so also through an RPC
+    // that keeps no state at past blocks, where the search by the Safe's state stops
+    const pruned = { ...local, client: { ...local.client, readContract: ((args: { blockNumber?: bigint }) => args.blockNumber !== undefined && args.blockNumber < receipt.blockNumber
+      ? Promise.reject(new Error('missing trie node: historical state is not available'))
+      : local.client.readContract(args as never)) as typeof local.client.readContract } }
+    await expect(consumedNonce(pruned, safe, 0n, receipt.blockNumber - 1n, receipt.blockNumber)).rejects.toThrow(HistoryUnavailableError)
+    expect(await executionInLogs(pruned, safe, [hash], receipt.blockNumber - 1n, receipt.blockNumber))
+      .toMatchObject({ safeHash: hash, success: true, refund: 0n, receipt: { transactionHash: receipt.transactionHash } })
+    // only a transaction after the block named, and only for the hashes named
+    expect(await executionInLogs(pruned, safe, [hash], receipt.blockNumber, receipt.blockNumber)).toBeUndefined()
+    expect(await executionInLogs(pruned, safe, [zeroHash], 0n, receipt.blockNumber)).toBeUndefined()
+    expect(await resolveFlatPayment(env, pruned, hash)).toMatchObject({ status: 'paid', hash, transaction: receipt.transactionHash, refund: '0' })
     expect(await raw()).toBeUndefined()
     await expect(ownSendCall(env, local, hash)).rejects.toThrow('No matching pending payment')
 
@@ -131,8 +160,19 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a payment goes ou
     expect(asked).toEqual(['POST /transactions'])
     const relayed = await ownSendCall(env, local, quote.hash)
     expect(relayed.fee).toEqual({ total: 100_000n, receiver })
+    // A build that names another relayer than the one this payment was signed for: nothing resends
+    // it there, so the own account is the one route it has left. Its bytes and its fee are the
+    // same, and a cancellation for the own account is signed there too.
+    vi.stubEnv('VITE_FLAT_RELAYER', moved)
+    const other = await connectFlat(url)
+    expect(other.relayer).toBe(moved)
+    asked.length = 0
+    await expect(resumeFlatPayment(env, other)).rejects.toThrow('The relayer or chain changed.')
+    expect(await ownSendCall(env, other, quote.hash)).toEqual(relayed)
+    expect(asked).toEqual([])
+    vi.stubEnv('VITE_FLAT_RELAYER', relay)
     // the page says the fee the Safe pays, as the wallet does
-    expect(onPage(relayed).fee).toEqual({ text: `The Safe pays a fee of up to 0.0000000000001 ETH to ${receiver.toLowerCase()}, as it was signed, whoever sends it.` })
+    expect(onPage(relayed).fee).toEqual({ text: `The Safe pays a fee in ETH to ${receiver.toLowerCase()}: about 0.0000000000001 ETH. This is not a limit: the amount depends on the gas the transaction uses.` })
     const feeBefore = await client.getBalance({ address: receiver })
     const second = await sendOwn(relayed, parseEther('0.000000003'))
     const paid = await resolveFlatPayment(env, local, quote.hash)
@@ -155,7 +195,7 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a payment goes ou
     const cancelCall = await ownSendCall(env, local, cancel)
     expect(cancelCall.to).toBe(safe)
     expect(cancelCall.fee).toBeUndefined()
-    expect(onPage(cancelCall).lines).toEqual([{ text: 'A cancellation: it uses up the Safe’s next transaction number and does nothing else.' }])
+    expect(onPage(cancelCall).lines).toEqual([{ text: 'A cancellation: it uses the Safe’s next transaction number and does nothing else.' }])
     await sendOwn(cancelCall)
     expect(await resolveFlatPayment(env, local, cancel)).toMatchObject({ status: 'cancelled' })
     // the payment it cancelled can't run any more

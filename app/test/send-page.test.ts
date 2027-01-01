@@ -8,11 +8,13 @@
 // After a change of the cases below: SEND_FIXTURES=write npx vitest run test/send-page.test.ts
 
 import { readFileSync, writeFileSync } from 'node:fs'
-import { type Address, type Hex, encodeFunctionData, getAddress, keccak256, parseAbi, toFunctionSelector, zeroAddress, zeroHash } from 'viem'
+import { type Address, type Hex, encodeFunctionData, getAddress, keccak256, parseAbi, toEventSelector, toFunctionSelector, zeroAddress, zeroHash } from 'viem'
 import { describe, expect, it } from 'vitest'
 import manifest from '../../contracts/flat-owner.json'
 import { PROXY_CODE_HASHES, SINGLETONS } from '../../exposure/src/lib/known'
-import { OWNER_ABI } from '../src/lib/flat-owner'
+import { chainById } from '../src/lib/chains'
+import { FLAT_TESTNETS } from '../src/lib/flat-networks'
+import { DEVICE, OWNER_ABI, RIGHTS, TEAM_RIGHTS } from '../src/lib/flat-owner'
 import { callJson, sendPageLink } from '../src/lib/own-send'
 import { MULTISEND, SAFE_ABI, batchTx, cancelTx, execCalldata, multiSendData, safeTx } from '../src/lib/safe'
 import { SAFE_141, SAFE_141_CODE } from '../src/lib/solo'
@@ -40,7 +42,19 @@ const OWNERS = parseAbi([
   'function changeThreshold(uint256 _threshold)',
 ])
 const transfer = encodeFunctionData({ abi: ERC20, functionName: 'transfer', args: [TO, 1_000000n] })
-const key = { profile: manifest.profiles.leanSphincsF.id as Hex, material: `0x${'77'.repeat(32)}` as Hex, scope: SAFE, start: 0n, height: 0, rights: 1 }
+/** The signer contract's rights, as it numbers them (contracts/src/flat/FlatOwner.sol; held against the source below). */
+const MANAGE = 1
+const TX = 8
+const RECOVER = 32
+/** A device's payment key as the wallet registers it (lib/flat-owner.ts, deviceGrant): for its Safe,
+ * to approve its transactions and sign its messages. */
+const key = { profile: manifest.profiles.leanSphincsF.id as Hex, material: `0x${'77'.repeat(32)}` as Hex, scope: SAFE, start: 0n, height: 0, rights: RIGHTS }
+/** A manager key and a recovery key: for no one Safe, as the contract demands (FlatOwner._valid). */
+const managerKey = { ...key, material: `0x${'88'.repeat(32)}` as Hex, scope: zeroAddress, rights: MANAGE }
+const recoverKey = { ...key, material: `0x${'99'.repeat(32)}` as Hex, scope: zeroAddress, rights: RECOVER }
+/** A device's set of one-time keys, as the wallet registers it: the one-time kind, four keys, for
+ * its Safe, to approve its transactions; it comes with no proof of its own. */
+const oneTimeKey = { profile: manifest.profiles.d6.id as Hex, material: `0x${'66'.repeat(32)}` as Hex, scope: SAFE, start: 4n, height: 2, rights: TX }
 const blank = { profile: zeroHash, material: zeroHash, scope: zeroAddress, start: 0n, height: 0, rights: 0 }
 const row = (group: bigint, at: bigint) => (group << 64n) | at
 const edit = (target: bigint, next: typeof key, possession: Hex, deadline = DEADLINE) =>
@@ -53,20 +67,29 @@ const onSafe = (data: Hex) => exec({ to: SAFE, nonce: 4n, data })
 const cases: Record<string, { to: Address; data: Hex }> = {
   payOwn: { to: SAFE, data: exec({ to: TO, nonce: 4n, value: 10n ** 14n }) },
   payRelayed: { to: SAFE, data: exec({ to: TO, nonce: 4n, value: 10n ** 14n, safeTxGas: 60_000n, baseGas: 40_000n, gasPrice: 1n, refundReceiver: RECEIVER }) },
+  // a fee with a price and no gas amounts, to whoever sends; a fee in a token, with and without gas amounts
+  payFeeOpen: { to: SAFE, data: exec({ to: TO, nonce: 4n, value: 10n ** 14n, gasPrice: 2_000_000_000n }) },
+  payFeeToken: { to: SAFE, data: exec({ to: TO, nonce: 4n, value: 10n ** 14n, safeTxGas: 60_000n, baseGas: 40_000n, gasPrice: 3n, gasToken: USDC, refundReceiver: RECEIVER }) },
+  payFeeTokenOpen: { to: SAFE, data: exec({ to: TO, nonce: 4n, value: 10n ** 14n, gasPrice: 3n, gasToken: USDC, refundReceiver: RECEIVER }) },
   cancel: { to: SAFE, data: execCalldata(cancelTx(SAFE, 4n), SIGNATURES) },
   token: { to: SAFE, data: exec({ to: USDC, nonce: 4n, data: transfer }) },
   call: { to: SAFE, data: exec({ to: OTHER, nonce: 4n, value: 5n, data: '0xdeadbeef01' }) },
   delegate: { to: SAFE, data: exec({ to: OTHER, nonce: 4n, data: '0xdeadbeef', operation: 1 }) },
   safeBatch: { to: SAFE, data: execCalldata(batchTx([{ to: TO, value: 10n ** 14n, data: '0x' }, { to: USDC, value: 0n, data: transfer }], 4n), SIGNATURES) },
+  safeBatchWithSelf: { to: SAFE, data: execCalldata(batchTx([{ to: SAFE, value: 0n, data: '0x' }, { to: TO, value: 10n ** 14n, data: '0x' }], 4n), SIGNATURES) },
+  selfWithEth: { to: SAFE, data: exec({ to: SAFE, nonce: 4n, value: 10n ** 14n }) },
   swapOwner: { to: SAFE, data: onSafe(encodeFunctionData({ abi: OWNERS, functionName: 'swapOwner', args: [PREVIOUS, MEMBER, NEW_OWNER] })) },
   addOwner: { to: SAFE, data: onSafe(encodeFunctionData({ abi: OWNERS, functionName: 'addOwnerWithThreshold', args: [NEW_OWNER, 2n] })) },
   removeOwner: { to: SAFE, data: onSafe(encodeFunctionData({ abi: OWNERS, functionName: 'removeOwner', args: [PREVIOUS, MEMBER, 1n] })) },
   changeThreshold: { to: SAFE, data: onSafe(encodeFunctionData({ abi: OWNERS, functionName: 'changeThreshold', args: [2n] })) },
   safeItself: { to: SAFE, data: onSafe('0xe19a9dd9000000000000000000000000000000000000000000000000000000000000dead') },
-  editAdd: { to: MEMBER, data: edit(row(1n, 2n), key, POSSESSION) },
+  editAdd: { to: MEMBER, data: edit(DEVICE, key, POSSESSION) },
+  editManager: { to: MEMBER, data: edit(row(0n, 1n), managerKey, POSSESSION) },
+  editRecover: { to: MEMBER, data: edit(row(0n, 2n), recoverKey, POSSESSION) },
+  editOneTime: { to: MEMBER, data: edit(DEVICE + 1n, oneTimeKey, '0x') },
   editRemove: { to: MEMBER, data: edit(row(1n, 2n), blank, '0x') },
   retireGroup: { to: MEMBER, data: retire(2n) },
-  batch: { to: MULTISEND.address, data: multiSendData([{ to: MEMBER, value: 0n, data: edit(row(1n, 0n), key, POSSESSION) }, { to: MEMBER, value: 0n, data: retire(2n, DEADLINE - 600n) }]) },
+  batch: { to: MULTISEND.address, data: multiSendData([{ to: MEMBER, value: 0n, data: edit(DEVICE, key, POSSESSION) }, { to: MEMBER, value: 0n, data: retire(2n, DEADLINE - 600n) }]) },
   batchTwoMembers: { to: MULTISEND.address, data: multiSendData([{ to: MEMBER, value: 0n, data: retire(2n) }, { to: OTHER_MEMBER, value: 0n, data: retire(3n) }]) },
   batchWithValue: { to: MULTISEND.address, data: multiSendData([{ to: MEMBER, value: 1n, data: retire(2n) }]) },
   batchOfOther: { to: MULTISEND.address, data: multiSendData([{ to: USDC, value: 0n, data: transfer }]) },
@@ -97,12 +120,39 @@ describe('what the sending page knows of the contracts', () => {
     })
   })
 
-  it('a Safe: the proxies and the code of Safe’s releases 1.3.0 to 1.5.0, as the exposure check pins them; the wallet’s own among them', () => {
-    const served = ['1.3.0', '1.4.1', '1.5.0']
+  it('what a Safe writes in the receipt when it has run a transaction, by the wallet’s ABI', () => {
+    const topic = (name: string) => toEventSelector((SAFE_ABI as readonly { type: string; name?: string }[]).find((e) => e.type === 'event' && e.name === name) as never)
+    expect(page.SAFE_EVENTS).toEqual({ success: topic('ExecutionSuccess'), failure: topic('ExecutionFailure') })
+    expect(page.SAFE_EVENTS.success).not.toBe(page.SAFE_EVENTS.failure)
+  })
+
+  it('a key’s rights, as the signer contract’s source numbers them; the wallet’s own payment keys among them', () => {
+    const source = readFileSync(new URL('../../contracts/src/flat/FlatOwner.sol', import.meta.url), 'utf8')
+    const numbered = Object.fromEntries([...source.matchAll(/^ {4}uint8 public constant ([A-Z]+) = (\d+);$/gm)].map((m) => [m[1], Number(m[2])]))
+    expect(page.RIGHTS).toEqual(numbered)
+    expect(page.RIGHTS).toEqual({ MANAGE, ROTATE: 2, ISSUE: 4, TX, MESSAGE: 16, RECOVER })
+    expect([RIGHTS, TEAM_RIGHTS]).toEqual([page.RIGHTS.TX | page.RIGHTS.MESSAGE, page.RIGHTS.TX])
+    // a device's first payment key is in the first row of group 1
+    expect(DEVICE).toBe(row(1n, 0n))
+  })
+
+  it('the networks: the wallet’s test networks, in its order and by its names, and no other', () => {
+    expect(page.NETWORKS.map(([id]) => id)).toEqual([...FLAT_TESTNETS])
+    for (const [id, name] of page.NETWORKS) expect(name).toBe(chainById(id)?.name)
+    for (const chain of [1, 8453, 42161, 10, 100])
+      expect(() => page.parseInput(callJson({ chain, ...cases.payOwn })), String(chain)).toThrow(/For now this page sends only on the test networks Base Sepolia, Arbitrum Sepolia and Sepolia\.$/)
+  })
+
+  it('a Safe: the proxies and the code of Safe’s releases 1.4.1 and 1.5.0, each as Safe and as SafeL2, as the exposure check pins them; the wallet’s own among them', () => {
+    const served = ['1.4.1', '1.5.0']
     // each proxy's code, by its hash
     expect(Object.fromEntries(Object.entries(page.SAFE_PROXIES).map(([code, version]) => [keccak256(code as Hex), version])))
       .toEqual(Object.fromEntries(Object.entries(PROXY_CODE_HASHES).filter(([, version]) => served.includes(version))))
-    expect(page.SAFE_SINGLETONS).toEqual(Object.fromEntries(SINGLETONS.filter((s) => served.includes(s.version)).map((s) => [s.address.toLowerCase(), s.version])))
+    const pinned = SINGLETONS.filter((s) => served.includes(s.version))
+    expect(page.SAFE_SINGLETONS).toEqual(Object.fromEntries(pinned.map((s) => [s.address.toLowerCase(), s.version])))
+    // both variants of both releases, and nothing earlier
+    expect(pinned.map((s) => `${s.version} ${s.l2 ? 'SafeL2' : 'Safe'}`).sort()).toEqual(['1.4.1 Safe', '1.4.1 SafeL2', '1.5.0 Safe', '1.5.0 SafeL2'])
+    expect(Object.values(page.SAFE_PROXIES).sort()).toEqual(served)
     const own = Object.entries(page.SAFE_PROXIES).find(([, version]) => version === '1.4.1')![0] as Hex
     expect(keccak256(own)).toBe(SAFE_141_CODE.SafeProxy)
     const slot0 = `0x${SAFE_141.singletonL2.slice(2).toLowerCase().padStart(64, '0')}`

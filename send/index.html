@@ -128,7 +128,7 @@
             <label class="field">
               <span class="field__label">The transaction, as text</span>
               <textarea class="input input--mono" data-send="paste" rows="5" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="{&quot;chainId&quot;: …, &quot;to&quot;: &quot;0x…&quot;, &quot;value&quot;: &quot;0&quot;, &quot;data&quot;: &quot;0x…&quot;}"></textarea>
-              <span class="field__hint">In your Winterlock wallet, open the waiting transaction, choose “Send it yourself” and then “Copy all as text”. Paste it here. A link to this page that holds a transaction works too.</span>
+              <span class="field__hint">In your Winterlock wallet, open the waiting transaction. Under “Send it yourself”, choose “Prepare it for my account”, then “Copy all as text”. Paste the text here. A link to this page that holds a transaction works too.</span>
             </label>
             <div><button type="submit" class="btn btn--primary">Read it</button></div>
           </form>
@@ -139,12 +139,9 @@
                 <label class="field">
                   <span class="field__label">Network</span>
                   <select class="input" data-send="parts-network">
-                    <option value="1">Ethereum</option>
-                    <option value="42161">Arbitrum One</option>
-                    <option value="8453">Base</option>
-                    <option value="11155111">Sepolia (test network)</option>
-                    <option value="421614">Arbitrum Sepolia (test network)</option>
                     <option value="84532">Base Sepolia (test network)</option>
+                    <option value="421614">Arbitrum Sepolia (test network)</option>
+                    <option value="11155111">Sepolia (test network)</option>
                   </select>
                 </label>
                 <label class="field">
@@ -180,14 +177,14 @@
               <dd data-send="size"></dd>
             </dl>
             <div class="note note--pending">
-              <p>Go on only with a transaction that you made yourself, in your Winterlock wallet or with its tools. This page can read what a transaction does. It can’t know whether you meant it.</p>
+              <p>Continue only with a transaction that you made yourself, in your Winterlock wallet or with its tools. This page can read what a transaction does. It can’t know whether you meant it.</p>
             </div>
           </div>
 
           <div class="stack" data-send-show="over" hidden>
             <div class="note note--danger" role="alert">
               <p class="note__title">The time for this transaction is over.</p>
-              <p>The network no longer takes it. Sign it again in your Winterlock wallet, and send the new one.</p>
+              <p>The network refuses it now. Sign it again in your Winterlock wallet, and send the new one.</p>
             </div>
           </div>
 
@@ -235,15 +232,15 @@
       <div class="wrap columns">
         <div class="stack">
           <h2 id="h-limits">What this page sends</h2>
-          <p>A Safe’s signed transaction, and the management calls of a Winterlock signer contract, alone or as a batch. Nothing else, and never ETH from the account that sends.</p>
-          <p>Before the button works, the page asks the network through your wallet whether the target is a Safe made by one of Safe’s own factories (version 1.3.0, 1.4.1 or 1.5.0) or a Winterlock signer contract, and whether the transaction would succeed.</p>
+          <p>A Safe’s signed transaction, and the management calls of a Winterlock signer contract, alone or as a batch. Nothing else, and never ETH from the account that sends. For now it sends only on the test networks Base Sepolia, Arbitrum Sepolia and Sepolia.</p>
+          <p>Before the button works, the page asks the network through your wallet whether the target is a Safe made by one of Safe’s own factories (version 1.4.1 or 1.5.0) or a Winterlock signer contract, and whether the transaction would succeed. For a Safe it also asks whether what the transaction does inside the Safe would succeed. It asks all of this again when you press the button, and sends only if every answer is still good.</p>
           <p>The signatures are inside the transaction. Sending it from another account changes nothing in what it does. If it was signed with a relayer’s fee, the Safe pays that fee to the relayer’s account, whoever sends it.</p>
         </div>
         <div class="stack">
           <h2 id="h-keeps">What this page keeps</h2>
           <p>Nothing. A link to this page holds the transaction after the “#”, a part of a link that a browser sends to no server. The page stores nothing on this device and asks no server of ours for anything.</p>
           <p>Your other wallet talks to the network, as it does for any transaction.</p>
-          <p>Send from an ordinary account. A Winterlock wallet finds its transaction only when an ordinary account sent it as it is.</p>
+          <p>This page sends from an ordinary account only.</p>
         </div>
       </div>
     </section>
