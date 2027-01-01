@@ -202,6 +202,18 @@ tool w3 pay --to "$R1" --value 5000000000000000000 --safe "$s3" --rpc "$url" --r
 grep -q '^{"chainId": 31337, "to": "' "$tmp/out.txt" || fail "a signed transaction that failed its test was not printed"
 [ ! -e "$tmp/failed.json" ] || fail "a transaction that failed its test was written to the file of --out"
 echo "   a payment of more than the Safe holds: printed, said to fail, and not written to a file"
+# The tool writes no file over another. A name that is taken is refused before the words are
+# read (none are given here) and before the chain is asked, so tx.json stays as it is.
+before="$(cat "$tmp/tx.json")"
+for run in "pay --to $R1 --value 1 --safe $s3 --records $tmp/records --yes" "read --safe $s3"; do
+  code=0
+  # shellcheck disable=SC2086
+  "$bin" $run --rpc "$url" --out "$tmp/tx.json" < /dev/null > "$tmp/out.txt" 2> "$tmp/err.txt" || code=$?
+  [ "$code" = 1 ] && [ ! -s "$tmp/out.txt" ] && grep -q "tx.json exists already. Give another name, or remove it." "$tmp/err.txt" ||
+    fail "a file that exists was not refused as the file of --out: $run ($(cat "$tmp/err.txt"))"
+done
+[ "$(cat "$tmp/tx.json")" = "$before" ] || fail "the file of an earlier run was changed"
+echo "   a file that exists is not written over"
 
 echo "== (d) two approvals: the member and an ordinary owner, who sends or signs"
 passes w3 add-owner --owner "$A1" --safe "$s3"
@@ -258,6 +270,7 @@ same "$(balance "$R2")" 100000000000000003 "balance of the receiver, signed by t
 
 echo "== (i) offline: read, then an action from the state file, with no curl on the PATH"
 "$bin" read --rpc "$url" --safe "$s3" --out "$tmp/state.json" > /dev/null
+rm -f "$tmp/tx.json"
 env -i PATH=/nonexistent "$bin" pay --to "$R3" --value 7 --state "$tmp/state.json" --safe "$s3" --sender "$A1" \
   --records "$tmp/records" --out "$tmp/tx.json" --yes < "$tmp/w3.words" > "$tmp/out.txt" 2> "$tmp/err.txt"
 grep -q "Not tested: no --rpc was given" "$tmp/out.txt" || fail "the offline run did not say that nothing was tested"
