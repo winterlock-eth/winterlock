@@ -31,6 +31,7 @@ vi.mock('../src/lib/flat-owner', async (orig) => ({
   cancelPendingFlat: vi.fn(),
   signOwnCancel: vi.fn(),
   ownSendCall: vi.fn(),
+  noteOwnTransaction: vi.fn(),
   flatPayment: vi.fn(),
   readFlat: vi.fn(),
   readPendingFlat: vi.fn(),
@@ -41,7 +42,7 @@ vi.mock('../src/lib/flat-relay', async (orig) => ({
   quoteFlat: vi.fn(),
 }))
 
-import { cancelPendingFlat, ownSendCall, readFlat, readPendingFlat, resumeFlatPayment, signOwnCancel } from '../src/lib/flat-owner'
+import { NOT_THIS_PAYMENT, cancelPendingFlat, noteOwnTransaction, ownSendCall, readFlat, readPendingFlat, resumeFlatPayment, signOwnCancel } from '../src/lib/flat-owner'
 import { quoteFlat } from '../src/lib/flat-relay'
 import { OWN_TEXTS, callJson, relayerConfigured, sendPage, sendPageLink } from '../src/lib/own-send'
 import { OwnSend, type OwnSendOf } from '../src/screens/own-send'
@@ -92,6 +93,7 @@ beforeEach(() => {
   hooks.effects.length = 0
   hooks.n = 0
   vi.mocked(ownSendCall).mockReset()
+  vi.mocked(noteOwnTransaction).mockReset()
   vi.mocked(signOwnCancel).mockReset()
   vi.mocked(cancelPendingFlat).mockReset()
   vi.mocked(resumeFlatPayment).mockReset()
@@ -231,6 +233,40 @@ describe('the fold "Send it yourself"', () => {
     expect(one(tree, 'own-send-prepare')).toBeDefined()
   })
 
+  it('takes the hash of the transaction the own account sent, where the screen gives the way on', async () => {
+    const SENT = `0x${'cd'.repeat(32)}` as Hex
+    // no field where the screen gives no way on
+    expect(one(draw(own), 'own-send-sent')).toBeUndefined()
+    const onFound = vi.fn()
+    // nothing typed: the button is off, and a press that got through asks nothing
+    let tree = draw(own, { onFound })
+    expect(text(one(tree, 'own-send-sent'))).toContain(OWN_TEXTS.sentAlready)
+    expect(one(tree, 'own-send-use-hash').props.disabled).toBe(true)
+    ;(one(tree, 'own-send-use-hash').props.onClick as () => void)()
+    await flush()
+    expect(noteOwnTransaction).not.toHaveBeenCalled()
+    // typed, with a space around it: the wallet reads that transaction for this payment, and the screen's check goes on
+    hooks.seed.set(ACTION_STATES + 1, ` ${SENT} `)
+    vi.mocked(noteOwnTransaction).mockResolvedValue(undefined)
+    tree = draw(own, { onFound })
+    expect(one(tree, 'own-send-hash').props.value).toBe(` ${SENT} `)
+    ;(one(tree, 'own-send-use-hash').props.onClick as () => void)()
+    await flush()
+    expect(vi.mocked(noteOwnTransaction).mock.calls).toEqual([[ENV, LOCAL, HASH, SENT]])
+    expect(onFound).toHaveBeenCalledOnce()
+    // not this payment's transaction: said, and the check doesn't run
+    vi.mocked(noteOwnTransaction).mockRejectedValue(new Error(NOT_THIS_PAYMENT))
+    hooks.sets.length = 0
+    tree = draw(own, { onFound })
+    ;(one(tree, 'own-send-use-hash').props.onClick as () => void)()
+    await flush()
+    expect(hooks.sets).toContainEqual([1, NOT_THIS_PAYMENT])
+    expect(onFound).toHaveBeenCalledOnce()
+    // busy: nothing
+    tree = draw(own, { onFound, disabled: true })
+    expect([one(tree, 'own-send-hash').props.disabled, one(tree, 'own-send-use-hash').props.disabled]).toEqual([true, true])
+  })
+
   it('offers a cancellation for the own account only where the screen gives the way', () => {
     expect(one(draw(relayed), 'own-send-cancel')).toBeUndefined()
     const onCancel = vi.fn()
@@ -293,6 +329,26 @@ describe('the pending screen in a build with a relayer', () => {
     const fold = partOf(drawn, OwnSend)!
     expect(fold.props).toMatchObject({ open: false, what: 'payment' })
     expect(typeof fold.props.onCancel).toBe('function')
+  })
+
+  it('points to the fold for a payment signed for another relayer than the build’s: no resend and no relayer’s cancellation', () => {
+    const { drawn, tree } = draw(pending(FEE_ACCOUNT, FEE, { elsewhere: true }))
+    expect(text(one(tree, 'pending-elsewhere'))).toBe('This payment was signed for a relayer that this version of your wallet doesn’t use, so it can’t be sent again from here. You can send it yourself, or cancel it from your own account: see “Send it yourself” below.')
+    expect(part(drawn, 'retry-payment')).toBeUndefined()
+    expect(one(tree, 'pending-resend-note')).toBeUndefined()
+    expect(one(tree, 'review-cancel')).toBeUndefined()
+    expect(one(tree, 'check-receipt')).toBeDefined()
+    const fold = partOf(drawn, OwnSend)!
+    expect(fold.props).toMatchObject({ open: true, what: 'payment' })
+    expect([typeof fold.props.onCancel, typeof fold.props.onFound]).toEqual(['function', 'function'])
+    // a cancellation signed for that relayer: the fold sends it, and nothing cancels it
+    const cancel = draw(pending(FEE_ACCOUNT, FEE, { elsewhere: true, to: SAFE, value: 0n, intent: { kind: 'cancel', nonce: 0n },
+      original: { hash: `0x${'cd'.repeat(32)}`, to: TO, value: 1n, intent: { kind: 'eth', to: TO, value: 1n, nonce: 0n } } }))
+    expect(text(one(cancel.tree, 'pending-elsewhere'))).toBe('This cancellation was signed for a relayer that this version of your wallet doesn’t use, so it can’t be sent again from here. You can send it yourself: see “Send it yourself” below.')
+    expect(partOf(cancel.drawn, OwnSend)!.props.onCancel).toBeUndefined()
+    // once its nonce is used, nothing of this shows
+    const used = { safe: SAFE, owner: SAFE, nonce: 1n, balance: parseEther('0.0025') } as never
+    expect(one(draw(pending(FEE_ACCOUNT, FEE, { elsewhere: true }), used).tree, 'pending-elsewhere')).toBeUndefined()
   })
 
   it('offers neither once the nonce is used, nor in a build without a relayer', () => {

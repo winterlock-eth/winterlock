@@ -124,36 +124,76 @@ export async function consumedNonce(local: Local, safe: Address, nonce: bigint, 
   return run
 }
 
-/** How many windows of logs the search by the Safe's event reads, the newest first: each as wide
- * as the chain's cap for one request (flat-chain-params.ts, logBlocks). */
+/** How many windows of logs one search by the Safe's event reads: each as wide as the chain's cap
+ * for one request (flat-chain-params.ts, logBlocks). */
 export const EVENT_WINDOWS = 24
 
+/** How far up from the block after `start` the searches for the same transactions have read while
+ * the wallet is open: no block under it showed one of them, and all of them were final. */
+const searchedTo = new Map<string, bigint>()
+/** Forget what the searches have read, for tests. */
+export const forgetSearches = () => searchedTo.clear()
+
 /** One of the Safe transactions `hashes` as it ran after block `start`, found by the Safe's own
- * event for it, the newest blocks first. It needs the chain's logs and no state at past blocks,
- * which a public RPC keeps for minutes or hours only: so a transaction whose hash the wallet was
- * never told (the person's own account sent it, say) is found without an archive node. Undefined
- * where the logs read show none of them (another transaction may have used the nonce, or it ran
- * before the windows read), or the RPC doesn't give them: consumedNonce then says which. */
+ * event for it. It needs the chain's logs and no state at past blocks, which a public RPC keeps
+ * for minutes or hours only: so a transaction whose hash the wallet was never told (the person's
+ * own account sent it, say) is found without an archive node.
+ *
+ * A search reads EVENT_WINDOWS windows. Half of them are the newest blocks, the newest first, read
+ * again every time: sent just now. The rest are the oldest after `start`: sent soon after signing,
+ * and the wallet opened much later. While the wallet is open the next search goes on upwards from
+ * where the last one stopped, so repeated checks reach the whole stretch.
+ *
+ * Undefined where the logs read show none of them (another transaction may have used the nonce,
+ * or it ran in blocks not read yet), where they show more than one, or where the RPC doesn't give
+ * them: consumedNonce then says which. */
 export async function executionInLogs(local: Pick<Local, 'client' | 'chain'>, safe: Address, hashes: readonly Hex[],
   start: bigint, latest: bigint): Promise<Execution | undefined> {
   const { client, chain } = local
   const wanted = hashes.map(h => h.toLowerCase())
   const size = logBlocks(chain)
-  let to = latest
-  for (let windows = 0; to > start && windows < EVENT_WINDOWS; windows++) {
-    const from = to - size + 1n > start + 1n ? to - size + 1n : start + 1n
+  const key = [chain, safe.toLowerCase(), start, ...[...wanted].sort()].join(':')
+  let left = EVENT_WINDOWS
+  /** The transaction that ran one of them in these blocks, 'none', or 'stop': more than one, or no logs from the RPC. */
+  const read = async (from: bigint, to: bigint): Promise<Execution | 'none' | 'stop'> => {
+    left--
     let sent: Hex[]
     try {
       const logs = await readChainLogs(chain, range => client.getLogs({ address: safe, events: RAN, ...range, strict: true }),
-        { fromBlock: from, toBlock: to, floor: from, maxRequests: 4 })
+        { fromBlock: from, toBlock: to, floor: from, maxRequests: 8 })
       sent = [...new Set(logs.flatMap(l => (l.transactionHash && wanted.includes((l.args as { txHash: Hex }).txHash.toLowerCase()) ? [l.transactionHash] : [])))]
     } catch {
-      return undefined
+      return 'stop'
     }
     const runs: Execution[] = []
     for (const hash of sent) runs.push(...(await executionsIn(local, safe, hash)).filter(r => wanted.includes(r.safeHash.toLowerCase())))
-    if (runs.length) return runs.length === 1 ? runs[0] : undefined
-    to = from - 1n
+    return runs.length === 1 ? runs[0] : runs.length ? 'stop' : 'none'
+  }
+  const max = (a: bigint, b: bigint) => (a > b ? a : b)
+  const min = (a: bigint, b: bigint) => (a < b ? a : b)
+  const found = (run: Execution) => {
+    searchedTo.delete(key)
+    return run
+  }
+  // the newest blocks, the newest first: `low` is the lowest of them read
+  let low = latest + 1n
+  while (left > EVENT_WINDOWS / 2 && low > start + 1n) {
+    const from = max(low - size, start + 1n)
+    const r = await read(from, low - 1n)
+    if (r === 'stop') return undefined
+    if (r !== 'none') return found(r)
+    low = from
+  }
+  // the oldest after `start`, on from where the last search stopped. Only blocks that can't change
+  // any more are kept as read.
+  const settled = latest - flatChainParams(chain).confirmations
+  for (let next = max(searchedTo.get(key) ?? 0n, start + 1n); left > 0 && next < low;) {
+    const to = min(next + size - 1n, low - 1n)
+    const r = await read(next, to)
+    if (r === 'stop') break
+    if (r !== 'none') return found(r)
+    next = to + 1n
+    searchedTo.set(key, max(searchedTo.get(key) ?? 0n, min(next, settled + 1n)))
   }
   return undefined
 }

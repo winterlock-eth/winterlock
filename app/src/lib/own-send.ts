@@ -73,6 +73,13 @@ export const OWN_TEXTS = {
   copyAll: 'Copy all as text',
   open: 'Open the sending page',
   after: (nonce: bigint) => `Anyone who has this data can send it until Safe nonce ${nonce} is used. Once it is sent, Check receipt shows the outcome.`,
+  /** where the wallet doesn't find what the own account sent */
+  sentAlready: 'Sent it already, and Check receipt doesn’t find it? Paste the hash of the transaction your account sent:',
+  hash: 'Transaction hash',
+  useHash: 'Check this transaction',
+  checkingHash: 'Reading the transaction',
+  /** signed for a relayer that this build doesn't name; `cancel`: a cancellation can be offered */
+  elsewhere: (what: string, cancel: boolean) => `This ${what} was signed for a relayer that this version of your wallet doesn’t use, so it can’t be sent again from here. You can send it yourself${cancel ? ', or cancel it from your own account' : ''}: see “Send it yourself” below.`,
   cancelOwn: 'No relayer sends the cancellation, and your wallet pays no fee for it: your own account sends it and pays the network fee.',
   cancelInstead: 'Cancel from my own account',
 }

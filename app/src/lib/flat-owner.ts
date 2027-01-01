@@ -3,7 +3,7 @@
 import {
   type Address, type Hex, type TransactionReceipt, bytesToHex, createWalletClient,
   encodeAbiParameters, encodeFunctionData, getAddress, hexToBytes,
-  type Transport, http, isAddressEqual, keccak256, parseAbi, parseAbiParameters, parseEventLogs, publicActions, toHex,
+  type Transport, http, isAddressEqual, isHash, keccak256, parseAbi, parseAbiParameters, parseEventLogs, publicActions, toHex,
   zeroAddress, zeroHash,
 } from 'viem'
 import { hasVerifiedQuorum } from './signing-quorum'
@@ -1708,6 +1708,8 @@ function pendingView(saved: PendingPayment) {
   return { safe: saved.safe, cosigner: saved.cosigner, receiver: tx.refundReceiver, to: tx.to, value: tx.value, nonce: tx.nonce, hash: saved.hash, total: mostPaid(tx),
     intent: intentOf(saved),
     original: saved.original && { hash: saved.original.hash, to: saved.original.safeTx.to, value: BigInt(saved.original.safeTx.value), intent: intentOf(saved.original) },
+    // signed for a relayer that this build doesn't name: it can't be handed in again from here
+    ...(saved.url !== undefined && saved.url !== flatRelayUrl() ? { elsewhere: true as const } : {}),
     // on chain, waiting for its block to be final
     included: saved.included && { transaction: saved.included.transaction, block: BigInt(saved.included.block), status: saved.included.status } }
 }
@@ -1745,6 +1747,27 @@ async function recheckIncluded(local: Local, saved: PendingPayment & { included:
     throw new Error(`The RPC did not return the transaction in block ${included.block}. The approval is still pending. Check again.`)
   return undefined
 }
+
+/** The person names the chain transaction that ran a waiting payment: their own account sent it,
+ * so nobody told the wallet its hash, and a search of the chain's logs may not reach it. The
+ * transaction is read from the chain, which needs no history: the Safe's own event in it has to
+ * name this payment, or the payment that this one cancels (flat-receipt.ts, executionOf). It is
+ * kept with the approval as the transaction seen, and the usual check goes on from it. */
+export function noteOwnTransaction(env: Env, local: Local, expected: Hex, transaction: Hex) {
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, () => overSaved(env.db, async () => {
+    const saved = await pendingPayment(env.db, local, expected)
+    if (!saved) throw new Error('Review the pending transaction again.')
+    if (!isHash(transaction)) throw new Error(NOT_A_HASH)
+    if (await local.client.getChainId() !== saved.chain) throw new Error('The chain changed.')
+    for (const hash of saved.original ? [saved.hash, saved.original.hash] : [saved.hash]) {
+      const run = await executionOf(local, saved.safe, hash, transaction).catch(e => { if (notFound(e)) return undefined; throw e })
+      if (run) return void await noteIncluded(env.db, saved, run)
+    }
+    throw new Error(NOT_THIS_PAYMENT)
+  }))
+}
+export const NOT_A_HASH = 'That isn’t a transaction hash: it has 0x and 64 more characters.'
+export const NOT_THIS_PAYMENT = 'This transaction didn’t run this payment on this network. Check the hash.'
 
 /** Records the outcome once `run`'s block is final, and an earlier payment's outcome is recorded.
  * Until then the approval stays pending with a hint to the transaction, and this returns undefined. */
@@ -2196,7 +2219,7 @@ async function checkSaved(env: Env, local: Local, pending: PendingPayment, step:
   if (state.nonce > tx.nonce) {
     // A transaction seen earlier needs no history; otherwise search for it.
     const winner = (saved.included && await recheckIncluded(local, saved as PendingPayment & { included: Included })) ||
-      await usedNonce(local, safe, tx.nonce, [hash], BigInt(saved.block), blockNumber)
+      await usedNonce(local, safe, tx.nonce, saved.original ? [hash, saved.original.hash] : [hash], BigInt(saved.block), blockNumber)
     if (winner.safeHash !== hash || !winner.success)
       throw new Error('Another outcome used this nonce. Check the chain without retrying.')
     return { saved, included: { hash: winner.receipt.transactionHash, payment: winner.refund } }

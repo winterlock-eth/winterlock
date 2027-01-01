@@ -118,6 +118,33 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a payment that re
     expect(await resolveFlatPayment(env, local, cancel)).toMatchObject({ status: 'cancelled', hash: kept.hash, winner: cancel, transaction: five.transactionHash })
     expect(await readPendingFlat(env, local)).toBeUndefined()
     expect(await client.getBalance({ address: to })).toBe(before + 400n)
+
+    // 6. A payment signed for the relayer that fails inside the Safe when someone else sends it
+    // (the Safe holds less by then than it pays): the Safe's own event says that it failed. The
+    // nonce is used, the Safe paid its signed fee, and nothing arrived.
+    const last = 5n
+    const half = parseEther('0.5')
+    const failing = { chain: local.chain, safe, registration, receiver, hash: zeroHash as Hex, url: relay, safeTxGas: 60_000n, baseGas: 40_000n, total: 100_000n }
+    const failingTx = withFlatRefund(safeTx({ to, nonce: last, value: half }), failing)
+    failing.hash = await client.readContract({
+      address: safe, abi: SAFE_ABI, functionName: 'getTransactionHash',
+      args: [to, failingTx.value, failingTx.data, failingTx.operation, failingTx.safeTxGas, failingTx.baseGas, failingTx.gasPrice, failingTx.gasToken, receiver, last],
+    })
+    await expect(flatPayment(env, local, { kind: 'eth', nonce: last, to, value: half }, undefined, failing, undefined,
+      { ...state, nonce: last, balance: await client.getBalance({ address: safe }) })).rejects.toThrow('can’t be reached')
+    const failingCall = await ownSendCall(env, local, failing.hash)
+    await client.request({ method: 'anvil_setBalance' as never, params: [safe, toHex(parseEther('0.1'))] as never })
+    const feesBefore = await client.getBalance({ address: receiver })
+    const six = await mined({ ...failingCall, gasPrice: parseEther('0.000000003') })
+    expect(six.status).toBe('success')
+    expect(await executionsIn(local, safe, six.transactionHash)).toMatchObject([{ safeHash: failing.hash, success: false }])
+    const failed = await resolveFlatPayment(env, local, failing.hash)
+    expect(failed).toMatchObject({ status: 'failed', hash: failing.hash, transaction: six.transactionHash })
+    expect(BigInt(failed.refund!)).toBeGreaterThan(40_000n)
+    expect(await client.getBalance({ address: receiver })).toBe(feesBefore + BigInt(failed.refund!))
+    expect(await client.getBalance({ address: to })).toBe(before + 400n)
+    expect(await client.readContract({ address: safe, abi: SAFE_ABI, functionName: 'nonce' })).toBe(last + 1n)
+    expect(await raw()).toBeUndefined()
   } finally {
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()

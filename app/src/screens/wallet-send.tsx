@@ -391,6 +391,9 @@ export function WalletSend(props: Props) {
     const resent = cancelling ? 'cancellation' : pending.intent.kind === 'call' ? 'transaction' : 'payment'
     // signed for the own account and its nonce still open: it waits for the person, and the head says so
     const waitsForOwn = ownSigned && open && !cancelling
+    // signed for a relayer that this build doesn't name: no resend and no relayer's cancellation from
+    // here, and the fold is the way
+    const elsewhere = sponsored && !!pending.elsewhere && open
     return (
       <Screen title="Pending transfer" back={props.back} testid="send-pending">
         <Panel title={cancelling ? 'Cancellation signed' : waitsForOwn ? OWN_TEXTS.waitsTitle : 'Already signed'} testid="pending-panel" >
@@ -405,10 +408,11 @@ export function WalletSend(props: Props) {
           <Terms {...props} nonce={pending.nonce} value={cancelling ? 0n : pending.value} total={pending.total} receiver={pending.receiver} token={pending.intent.kind === 'erc20'} own={ownSigned} />
           <Addr value={pending.hash} label={cancelling ? 'Cancellation hash' : 'Safe transaction hash'} testid="pending-hash" iconCopy />
           {pending.original && <Addr value={pending.original.hash} label="Original Safe transaction hash" testid="pending-original-hash" iconCopy />}
-          {open && !reviewing && !ownSigned && <p class="t-small t-muted" data-testid="pending-resend-note">Holding resend {relayed ? 'asks the relayer to send' : 'submits'} the same signed {resent} again without a new signature.</p>}
+          {elsewhere && !reviewing && <p class="note note--pending" data-testid="pending-elsewhere">{OWN_TEXTS.elsewhere(resent, !cancelling)}</p>}
+          {open && !reviewing && !ownSigned && !elsewhere && <p class="t-small t-muted" data-testid="pending-resend-note">Holding resend {relayed ? 'asks the relayer to send' : 'submits'} the same signed {resent} again without a new signature.</p>}
           {open && !reviewing && sponsored && (
-            <OwnSend key={pending.hash} env={env} pending={pending} what={resent} open={ownSigned} disabled={act.busy || delivering}
-              onCancel={!cancelling ? () => reviewCancel(true) : undefined} />
+            <OwnSend key={pending.hash} env={env} pending={pending} what={resent} open={ownSigned || elsewhere} disabled={act.busy || delivering}
+              onCancel={!cancelling ? () => reviewCancel(true) : undefined} onFound={() => check(false)} />
           )}
         </Panel>
         {reviewing && (
@@ -433,9 +437,9 @@ export function WalletSend(props: Props) {
           <div ref={footAt} class="screen-foot--pending">
             {reviewing
               ? <HoldButton key={`cancel:${pending.hash}`} label="Hold to sign the cancellation" disabled={act.busy || delivering} testid="hold-cancel" onDone={sendCancel} />
-              : open && !ownSigned && <HoldButton key={`resend:${pending.hash}`} label="Hold to resend" disabled={act.busy || delivering} testid="retry-payment" onDone={() => check(true)} />}
+              : open && !ownSigned && !elsewhere && <HoldButton key={`resend:${pending.hash}`} label="Hold to resend" disabled={act.busy || delivering} testid="retry-payment" onDone={() => check(true)} />}
             <button class="btn btn--secondary" type="button" disabled={act.busy || delivering} data-testid="check-receipt" onClick={() => check(false)}>Check receipt</button>
-            {open && !cancelling && !reviewing && (
+            {open && !cancelling && !reviewing && !elsewhere && (
               <button class="btn btn--secondary" type="button" disabled={act.busy || delivering} data-testid="review-cancel" onClick={() => reviewCancel()}>Cancel tx</button>
             )}
           </div>

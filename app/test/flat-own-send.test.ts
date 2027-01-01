@@ -4,17 +4,17 @@
 // wallet reads the outcome from the chain.
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { type Address, type Hex, getAddress, parseEther, toHex, zeroAddress, zeroHash } from 'viem'
+import { type Address, type Hex, getAddress, keccak256, parseEther, toHex, zeroAddress, zeroHash } from 'viem'
 import { expect, it, vi } from 'vitest'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
 import { flatManagerOps } from '../src/core/ops'
 import { get } from '../src/lib/db'
 import { HistoryUnavailableError } from '../src/lib/log-range'
 import {
-  OWN_SEND_WAITS, cancelPendingFlat, connectFlat, flatPayment, ownSendCall, readFlat, readPendingFlat, resolveFlatPayment,
+  NOT_A_HASH, NOT_THIS_PAYMENT, OWN_SEND_WAITS, cancelPendingFlat, connectFlat, flatPayment, noteOwnTransaction, ownSendCall, readFlat, readPendingFlat, resolveFlatPayment,
   resumeFlatPayment, setupFlat, signOwnCancel, signOwnPayment,
 } from '../src/lib/flat-owner'
-import { consumedNonce, executionInLogs } from '../src/lib/flat-receipt'
+import { consumedNonce, executionInLogs, forgetSearches } from '../src/lib/flat-receipt'
 import { withFlatRefund } from '../src/lib/flat-relay'
 import { reviewTransfer } from '../src/lib/flat-transfer'
 import type { Core } from '../src/lib/keylog'
@@ -175,7 +175,26 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a payment goes ou
     expect(onPage(relayed).fee).toEqual({ text: `The Safe pays a fee in ETH to ${receiver.toLowerCase()}: about 0.0000000000001 ETH. This is not a limit: the amount depends on the gas the transaction uses.` })
     const feeBefore = await client.getBalance({ address: receiver })
     const second = await sendOwn(relayed, parseEther('0.000000003'))
-    const paid = await resolveFlatPayment(env, local, quote.hash)
+    // Through an RPC that gives neither the logs nor the Safe's state at past blocks, the wallet
+    // can't find what the own account sent: the payment stays pending. The person names the
+    // transaction, which needs neither: the Safe's event in it has to name this payment.
+    const blind = { ...local, client: { ...local.client,
+      getLogs: (async () => { throw new Error('history is unavailable') }) as unknown as typeof local.client.getLogs,
+      readContract: ((args: { blockNumber?: bigint }) => args.blockNumber !== undefined && args.blockNumber < second.blockNumber
+        ? Promise.reject(new Error('missing trie node: historical state is not available'))
+        : local.client.readContract(args as never)) as typeof local.client.readContract } }
+    forgetSearches()
+    await expect(resolveFlatPayment(env, blind, quote.hash)).rejects.toThrow(HistoryUnavailableError)
+    expect((await readPendingFlat(env, local))!.included).toBeUndefined()
+    await expect(noteOwnTransaction(env, blind, quote.hash, '0x1234')).rejects.toThrow(NOT_A_HASH)
+    // the first payment's transaction ran another payment, and a hash of no transaction ran none
+    await expect(noteOwnTransaction(env, blind, quote.hash, receipt.transactionHash)).rejects.toThrow(NOT_THIS_PAYMENT)
+    await expect(noteOwnTransaction(env, blind, quote.hash, keccak256('0x01'))).rejects.toThrow(NOT_THIS_PAYMENT)
+    await expect(noteOwnTransaction(env, blind, keccak256('0x02'), second.transactionHash)).rejects.toThrow('Review the pending transaction again.')
+    expect((await readPendingFlat(env, local))!.included).toBeUndefined()
+    await noteOwnTransaction(env, blind, quote.hash, second.transactionHash)
+    expect((await readPendingFlat(env, local))!.included).toMatchObject({ transaction: second.transactionHash, block: second.blockNumber })
+    const paid = await resolveFlatPayment(env, blind, quote.hash)
     expect(paid).toMatchObject({ status: 'paid', hash: quote.hash, transaction: second.transactionHash })
     const refund = BigInt(paid.refund!)
     expect(refund).toBeGreaterThan(40_000n)
