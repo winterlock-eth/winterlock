@@ -728,8 +728,9 @@ body.showing .check-toggles {
   gap: var(--space-3) var(--space-8);
 }
 
-.paths__list h4 {
+.paths__list h3 {
   font-size: var(--text-h3);
+  letter-spacing: normal;
 }
 
 .paths__outcome {

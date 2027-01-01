@@ -350,7 +350,7 @@ function pathsBody(r: SafeReport, p: Paths): Node[] {
         h(
           'li',
           { 'data-path': x.id },
-          h('div', { class: 'paths__head' }, h('h4', null, x.title), h('span', { class: `paths__outcome paths__outcome--${x.state}` }, x.outcome)),
+          h('div', { class: 'paths__head' }, h('h3', null, x.title), h('span', { class: `paths__outcome paths__outcome--${x.state}` }, x.outcome)),
           h('div', { class: 'paths__body' }, h('p', null, x.text), h('ul', { class: 'plain' }, ...x.more.map((m) => h('li', null, m))), x.id === 'add-and-raise' && raisedSlab(r, p.raised)),
         ),
       ),

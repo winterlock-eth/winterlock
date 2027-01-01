@@ -200,3 +200,15 @@ describe('holds', () => {
     expect(pictureHolds.textContent).toBe('Holds 1.5 ETH · USDC not read · 0.5 WETH')
   })
 })
+
+describe('Other ways fold headings', () => {
+  it('uses h3 headings under the h2 More details section', async () => {
+    const chain = chainByShortName('eth')!
+    const top = await buildSafe(chain, { owners: 'exposed' })
+    const nodes = renderResult(top, [], chain) as unknown as FakeEl[]
+    const ways = findAll(nodes, (el) => el.attrs.id === 'ways')
+    expect(ways).toHaveLength(1)
+    const headings = findAll(ways, (el) => /^h[1-6]$/.test(el.tag))
+    expect(headings.map((el) => el.tag)).toEqual(['h3', 'h3', 'h3'])
+  })
+})
