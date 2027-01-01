@@ -66,6 +66,8 @@ jobs:
           persist-credentials: false
       - name: What the claims page cites exists
         run: python3 docs/check-claims.py
+      - name: The sending page reads, checks and sends only what it should
+        run: node --test send/send.test.mjs
       - name: Browser download links and unpublished store fallbacks
         run: node --test extension/stores.test.mjs
       - name: The Wallet page's install button for each browser

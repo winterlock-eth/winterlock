@@ -36,6 +36,7 @@ The Safe lists a [FlatMember](contracts/src/flat/FlatMember.sol) proxy as one ow
 | `signer/` | The Python reference and the tools that write the shared test vectors; `signer/README.md` |
 | [`docs/`](docs/README.md) | Design, release evidence, assumptions, measurements and decision history |
 | `index.html`, `fonts/`, `design/`, `wallet/`, `security/`, `compare/`, `how-it-works/`, `docs-site/`, `freeze/`, `freeze-or-fork/`, `proof/`, `board/`, `extension/` | The site at winterlock.eth: the home page, its fonts, the design system's copy the pages load, the wallet, security and comparison pages, how it works, the docs overview and glossary (served at `/docs/`), the freeze scenario, freeze or fork, the proofs, and the board and extension status pages |
+| `send/` | The sending page of the site: an ordinary account sends a transaction that a Winterlock wallet signed, through another wallet in the browser, in place of a relayer. It reads the transaction from the link's fragment or from pasted text, shows what it does, checks the target through that wallet and sends only a Safe's signed transaction or a signer contract's management call. A classic script with no build (`send.js`); its test data (`fixtures.json`) is made and checked by `app/test/send-page.test.ts` |
 | `build-site.sh` | Assembles the site to publish |
 | `Cargo.toml` | The Rust workspace: `core/`, `core-wasm/`, `request/`, the board's `logic/` and `wasm/`, and `android/`'s crates, with one `Cargo.lock` and `target/` |
 

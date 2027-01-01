@@ -36,6 +36,7 @@ rust:
 app:
   - *ci
   - 'app/**'
+  - 'send/**'
   - 'android/lab/**'
   - 'design/**'
   - 'fonts/**'

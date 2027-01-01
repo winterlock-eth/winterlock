@@ -17,7 +17,9 @@ import { withFlatRefund } from '../src/lib/flat-relay'
 import { reviewTransfer } from '../src/lib/flat-transfer'
 import type { Core } from '../src/lib/keylog'
 import { SAFE_ABI, cancelTx, safeTx } from '../src/lib/safe'
+import { callJson, sendPageLink } from '../src/lib/own-send'
 import { directCore, freshDb, wasm } from './flat-helpers'
+import { plain, sendPage } from './send-page-script'
 
 const artifacts = existsSync(resolve('../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json'))
 
@@ -84,6 +86,27 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a payment goes ou
     const call = await ownSendCall(env, local, hash)
     expect(call).toEqual({ chain: local.chain, to: safe, data: call.data, hash })
     expect(call.data.startsWith('0x6a761202')).toBe(true)
+    // the site's sending page reads this call, from the link and from the copied text alike, and
+    // says what it does (send/send.js)
+    const onPage = (c: { chain: number; to: Address; data: Hex }) => {
+      const read = sendPage.parseInput(sendPageLink('https://site.example/send/', c))
+      expect(plain(sendPage.parseInput(callJson(c)))).toEqual(plain(read))
+      expect(plain(read)).toEqual({ chain: c.chain, to: c.to.toLowerCase(), data: c.data })
+      return plain(sendPage.describe(read))
+    }
+    expect(onPage(call)).toEqual({
+      kind: 'safe', target: safe.toLowerCase(), targets: [{ address: safe.toLowerCase(), is: 'safe' }],
+      lines: [{ text: `The Safe pays 0.0000000000000001 ETH to ${to.toLowerCase()}.` }], fee: null, deadline: null,
+    })
+    // its checks of the targets, on this chain's contracts: the wallet's signer contract has the
+    // pinned code. The Safe here is a local build, whose proxy differs from the released one in
+    // the compiler's metadata (the last 53 bytes) and whose singleton is at another address: the
+    // page, which knows the released Safe alone, refuses it
+    const code = (await client.getCode({ address: safe }))!
+    const slot0 = await client.getStorageAt({ address: safe, slot: '0x0' })
+    expect(code.slice(0, -106)).toBe(sendPage.SAFE_PROXY_CODE.slice(0, -106))
+    expect(() => sendPage.checkTarget({ address: safe.toLowerCase(), is: 'safe' }, code, slot0)).toThrow('is not a Safe of a version this page knows')
+    expect(sendPage.checkTarget({ address: state.owner.toLowerCase(), is: 'signer' }, await client.getCode({ address: state.owner }))).toContain('is a Winterlock signer contract')
     const receipt = await sendOwn(call)
     expect(receipt.status).toBe('success')
     expect(await client.getBalance({ address: to })).toBe(before + 100n)
@@ -107,6 +130,8 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a payment goes ou
     expect(asked).toEqual(['POST /transactions'])
     const relayed = await ownSendCall(env, local, quote.hash)
     expect(relayed.fee).toEqual({ total: 100_000n, receiver })
+    // the page says the fee the Safe pays, as the wallet does
+    expect(onPage(relayed).fee).toEqual({ text: `The Safe pays a fee of up to 0.0000000000001 ETH to ${receiver.toLowerCase()}, as it was signed, whoever sends it.` })
     const feeBefore = await client.getBalance({ address: receiver })
     const second = await sendOwn(relayed, parseEther('0.000000003'))
     const paid = await resolveFlatPayment(env, local, quote.hash)
@@ -129,6 +154,7 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a payment goes ou
     const cancelCall = await ownSendCall(env, local, cancel)
     expect(cancelCall.to).toBe(safe)
     expect(cancelCall.fee).toBeUndefined()
+    expect(onPage(cancelCall).lines).toEqual([{ text: 'A cancellation: it uses up the Safe’s next transaction number and does nothing else.' }])
     await sendOwn(cancelCall)
     expect(await resolveFlatPayment(env, local, cancel)).toMatchObject({ status: 'cancelled' })
     // the payment it cancelled can't run any more
