@@ -15,7 +15,7 @@
 // Activity's rows (#336) to open.
 
 import type { ComponentChildren, VNode } from 'preact'
-import { useEffect, useMemo, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { type Address, isAddress, isAddressEqual } from 'viem'
 import { AppContext, type AppState } from '../app'
 import { flatNetwork } from '../lib/account-networks'
@@ -43,7 +43,7 @@ import { SafeSwitch, WaitsForYouContext } from './switcher'
 import { WordsStrip } from './change-words'
 import { SubmitStrip } from './submit-strip'
 import { TokenScreen, routeToken } from './token'
-import { type PendingTransfer, useWaitingChecks } from './wallet-send'
+import { type PendingTransfer, standing, useWaitingChecks } from './wallet-send'
 import { WalletOwners, walletJoin, walletWaits } from './wallet-team'
 
 /** The wallet as browser-wallet.tsx read and checked it, with johba's screens and slots for it. */
@@ -225,6 +225,17 @@ export function WalletShell(props: { path: string; wallet: ShellWallet | null; r
     setRecorded((n) => n + 1)
     props.reload()
   })
+  // What waits as the wallet was last read (standing). Where that changed without a check from
+  // here, Home reads again too: a cancellation or a site's transaction opens Home as soon as it is
+  // saved, so Home read its queue before the Safe's nonce moved, and a delivery that records its
+  // own outcome, or another window that does, runs no check here.
+  const waits = w?.pending ? standing(w.pending) : ''
+  const seenWaits = useRef(waits)
+  useEffect(() => {
+    if (seenWaits.current === waits) return
+    seenWaits.current = waits
+    setRecorded((n) => n + 1)
+  }, [waits])
   if (!ready)
     return (
       <Screen title="Winterlock Wallet">

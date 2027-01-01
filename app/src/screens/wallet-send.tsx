@@ -59,7 +59,7 @@ export function waitingPayments(pending: PendingTransfer | undefined): PendingTr
 
 /** What a check can change of a payment that waits and the one beside it, short of an outcome:
  * which are saved, and whether each is in a block. */
-const standing = (p: PendingTransfer) => [p, p.other].map(x => x && `${x.hash}:${!!x.included}`).join()
+export const standing = (p: PendingTransfer) => [p, p.other].map(x => x && `${x.hash}:${!!x.included}`).join()
 
 /** What a check did: `recorded`, the payment's outcome is; `changed`, the payment or the one beside
  * it isn't as it was read, so the wallet is to be read again. */
