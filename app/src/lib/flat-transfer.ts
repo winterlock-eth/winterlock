@@ -43,23 +43,24 @@ export function transferIntent(wallet: FlatAccount, input: string, amount: strin
 
 /** Recipient or target checks, the live checks, the relayer's quote, then the address book and
  * look-alikes of whoever receives the value or the call. Where a phone signs, what it would refuse is
- * refused here, before its code shows. */
-async function review(db: IDBDatabase, local: Local, wallet: FlatAccount, intent: FlatIntent, tree: FlatAccount['tree'], site?: string) {
+ * refused here, before its code shows. `own`: for the person's own account to send (flat-owner.ts,
+ * signOwnPayment): no relayer is asked, and the review has no quote. */
+async function review(db: IDBDatabase, local: Local, wallet: FlatAccount, intent: FlatIntent, tree: FlatAccount['tree'], site?: string, own = false) {
   const tx = intentTx(intent, wallet.safe)
   await checkIntentTarget(db, local, wallet, intent)
   await checkIntentLive(local, wallet, intent)
   const to = intent.kind === 'cancel' ? wallet.safe : intent.to
   const [quote, { known, similar }] = await Promise.all([
-    quoteFlat(local.chain, wallet, tx), checkKnownAddress(db, [wallet.safe, wallet.owner], to),
+    own ? undefined : quoteFlat(local.chain, wallet, tx), checkKnownAddress(db, [wallet.safe, wallet.owner], to),
   ])
   if (quote) await checkIntentTarget(db, local, wallet, intent, quote.receiver)
   await checkPhoneVote(db, local.chain, wallet, quote ? withFlatRefund(tx, quote) : tx, site)
   return { wallet, intent, tx, tree, quote, known, similar }
 }
 
-export async function reviewTransfer(db: IDBDatabase, local: Local, wallet: FlatAccount, to: string, amount: string, token?: FlatToken) {
+export async function reviewTransfer(db: IDBDatabase, local: Local, wallet: FlatAccount, to: string, amount: string, token?: FlatToken, own = false) {
   const { intent, tree } = transferIntent(wallet, to, amount, token)
-  return review(db, local, wallet, intent, tree)
+  return review(db, local, wallet, intent, tree, undefined, own)
 }
 
 export type TransferReview = Awaited<ReturnType<typeof reviewTransfer>>

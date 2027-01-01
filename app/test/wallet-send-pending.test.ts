@@ -192,6 +192,33 @@ describe('the pending screen, its transaction on chain', () => {
     expect(one(tree, 'pending-included')).toBeUndefined()
   })
 
+  it('Check receipt that finds the transaction in a block not yet final reads the payment again, and shows no error for it', async () => {
+    // Nobody told the wallet this transaction's hash (another account sent it): the check finds it,
+    // notes its block, and the payment as read again has it. The screen then shows the block and
+    // checks by itself.
+    const reload = vi.fn()
+    const reopen = vi.fn()
+    hooks.effects.length = 0
+    hooks.n = 0
+    const tree = expand(WalletSend({ wallet: openWallet, chain: 84532, pending: pending(), reopen, reload }))
+    vi.mocked(resolveFlatPayment).mockRejectedValueOnce(FlatWaitingError.at(72269714n))
+    vi.mocked(readPendingFlat).mockResolvedValueOnce(pending(included))
+    ;(one(tree, 'check-receipt').props.onClick as () => void)()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(resolveFlatPayment).toHaveBeenCalledOnce()
+    expect(reload).toHaveBeenCalledOnce()
+    expect(reopen).not.toHaveBeenCalled()
+    expect(hooks.sets.filter(([, v]) => typeof v === 'string' && v.includes('waiting for confirmation'))).toEqual([])
+    // as it was (no block noted), the wait is said as before
+    hooks.sets.length = 0
+    vi.mocked(resolveFlatPayment).mockRejectedValueOnce(FlatWaitingError.at(72269714n))
+    vi.mocked(readPendingFlat).mockResolvedValueOnce(pending())
+    ;(one(tree, 'check-receipt').props.onClick as () => void)()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(reload).toHaveBeenCalledOnce()
+    expect(hooks.sets.some(([, v]) => typeof v === 'string' && v.includes('waiting for confirmation'))).toBe(true)
+  })
+
   it('while the nonce is still open, the pinned foot holds Hold to resend, Check receipt and Cancel tx', () => {
     const tree = openAt(pending())
     const foot = one(tree, 'pending-foot')

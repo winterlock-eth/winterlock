@@ -88,6 +88,9 @@ export function heldRefusal(path: string, post: boolean, chain?: number) {
 /** Forget every Retry-After, for tests. */
 export const forgetHeldRefusals = () => held.clear()
 
+/** Refusals that name the time they end as `resetsAt`, also where no Retry-After came with them. */
+const RESET_CODES = ['setup_daily_cap', 'removal_failed_often', 'words_too_often', 'removals_daily_cap', 'changes_daily_cap']
+
 /** Retry-After in seconds: a number, or an HTTP date. A page reads it only where the relayer
  * exposes it to other origins (Access-Control-Expose-Headers); without it, the wait a refusal
  * carries in its body (the day's reset) or the relayer's documented one for its code. */
@@ -96,7 +99,7 @@ export function retryAfterOf(header: string | null, status: number, code?: strin
   if (header && /^\d+$/.test(header.trim())) return Number(header.trim())
   if (header && Number.isFinite(Date.parse(header))) return seconds(Date.parse(header))
   const reset = Date.parse(String(extra.resetsAt ?? ''))
-  if ((code === 'setup_daily_cap' || code === 'removal_failed_often' || code === 'words_too_often') && Number.isFinite(reset)) return seconds(reset)
+  if (code !== undefined && RESET_CODES.includes(code) && Number.isFinite(reset)) return seconds(reset)
   if (code === 'rate_limited' || code === 'busy_new_safes' || code === 'busy_node_calls') return 60
   if (status === 503) return 30
   return undefined
@@ -111,6 +114,23 @@ export class RelaySlowError extends Error {
   }
 }
 
+/** The relayer can't be reached: the browser's request failed before any answer ("Failed to
+ * fetch", a TypeError). Said in plain words, with the browser's own as the cause. */
+export class RelayAwayError extends Error {
+  constructor(cause: unknown) {
+    super('The relayer can’t be reached right now. Check your connection, or try again in a minute.', { cause })
+  }
+}
+
+/** Requests that ended without any answer of the relayer's, and answers the wallet can't go on with. */
+const unanswered = new WeakSet<object>()
+
+/** Whether `e` says the relayer didn't do what it was asked: it refused, it was slow, or it gave no
+ * answer at all. Where that stands in the way of a review, the person's own account can send in the
+ * relayer's place (own-send.ts): their choice, never what the wallet does by itself. */
+export const relayerFailed = (e: unknown): boolean =>
+  e instanceof RelayError || e instanceof RelaySlowError || e instanceof RelayAwayError || (typeof e === 'object' && e !== null && unanswered.has(e))
+
 async function request<T>(url: string, path: string, body?: unknown, timeout = 15_000, chain?: number): Promise<T> {
   const testnets = flatTestnets()
   const id = chain ?? (body as { chainId?: unknown } | undefined)?.chainId
@@ -120,7 +140,10 @@ async function request<T>(url: string, path: string, body?: unknown, timeout = 1
     redirect: 'error', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(timeout),
     ...body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) },
   }).catch((e: unknown) => {
-    throw (e as Error)?.name === 'TimeoutError' ? new RelaySlowError(path.startsWith('/flat/') || (path === '/transactions' && body !== undefined), e) : e
+    if ((e as Error)?.name === 'TimeoutError') throw new RelaySlowError(path.startsWith('/flat/') || (path === '/transactions' && body !== undefined), e)
+    if ((e as Error)?.name === 'TypeError') throw new RelayAwayError(e)
+    if (typeof e === 'object' && e !== null) unanswered.add(e)
+    throw e
   })
   if (!testnets) {
     const json = await response.json()
@@ -395,8 +418,11 @@ export async function quoteFlat(chain: number, wallet: Pick<FlatAccount, 'safe' 
   const terms = await request<Terms & { mode?: string }>(url, '/', undefined, 15_000, chain)
   const receiver = getAddress(terms.feeAccount)
   const here = terms.chains.find(c => c.chainId === chain) as (Terms['chains'][number] & { served?: boolean }) | undefined
-  if (receiver === zeroAddress || !here || here.currencies.ETH !== null || (terms.mode === 'testnet' && here.served !== true))
-    throw new Error(flatTestnets() ? `The relayer doesn’t take payments on ${flatNetworkName(chain)} right now.` : 'The local relayer does not serve this chain in ETH.')
+  if (receiver === zeroAddress || !here || here.currencies.ETH !== null || (terms.mode === 'testnet' && here.served !== true)) {
+    const away = new Error(flatTestnets() ? `The relayer doesn’t take payments on ${flatNetworkName(chain)} right now.` : 'The local relayer does not serve this chain in ETH.')
+    unanswered.add(away)
+    throw away
+  }
   const q = await request<Quote>(url, '/quote', {
     chainId: chain, safe, to: tx.to, value: tx.value.toString(), data: tx.data, operation: tx.operation,
     nonce: tx.nonce.toString(), currency: 'ETH',

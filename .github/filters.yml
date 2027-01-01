@@ -31,11 +31,16 @@ rust:
   - 'contracts/flat-leansphincs-160.json'
   - 'contracts/flat-tokens.json'
   - 'hardware/board-signer/logic/**'
+  - 'exit/**'
+  # A transaction that Sepolia holds, which the exit tool's tests encode again.
+  - 'app/test/fixtures/sepolia-exec-0x3cb420c5.hex'
 # The browser builds core-wasm and reads the board framing vectors.
 # Exercise the Android host tools and local Safe fixtures in the same job.
 app:
   - *ci
   - 'app/**'
+  - 'send/**'
+  - 'exposure/src/lib/known.ts'
   - 'android/lab/**'
   - 'design/**'
   - 'fonts/**'

@@ -1525,6 +1525,15 @@ name = "winterlock-device"
 version = "0.1.0"
 
 [[package]]
+name = "winterlock-exit"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "winterlock-core",
+ "winterlock-request",
+]
+
+[[package]]
 name = "winterlock-parts"
 version = "0.1.0"
 dependencies = [

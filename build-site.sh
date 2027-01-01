@@ -15,6 +15,8 @@
 #   proof/                     proofs: which parts of the core are proved in Lean
 #   board/, signer/           ESP32 diagnostics and Android exercise
 #   extension/                 browser status and local exercise privacy
+#   send/                      only with SEND_PAGE=1: the sending page (a signed transaction sent
+#                              from an ordinary account through another wallet in the browser)
 # Usage: ./build-site.sh [out-dir]   (default: site-dist, which must not exist yet)
 # Requires Node, npm and Python 3.11+. This site does not distribute signing software.
 set -euo pipefail
@@ -51,5 +53,11 @@ mkdir -p "$out/board" "$out/extension/privacy"
 cp "$here/board/index.html" "$out/board/"
 cp "$here/extension/index.html" "$out/extension/"
 cp "$here/extension/privacy/index.html" "$out/extension/privacy/"
+# The sending page (send/) goes into the site only when asked for: SEND_PAGE=1 ./build-site.sh OUT.
+# It is not tried with a real wallet yet, and nothing links to it.
+if [ "${SEND_PAGE:-}" = 1 ]; then
+  mkdir -p "$out/send"
+  cp "$here/send/"{index.html,send.js} "$out/send/"
+fi
 python3 "$here/android/release/signer_site.py" "$out"
 echo "site in $out: $(find "$out" -type f | wc -l) files, $(du -sh "$out" | cut -f1)"

@@ -6,7 +6,7 @@ import { type SafeView, safeView } from '../lib/safe-view'
 
 import { type ComponentChildren, Fragment, createContext } from 'preact'
 import { useContext, useEffect, useId, useRef, useState } from 'preact/hooks'
-import { type Address, getAddress, isAddressEqual } from 'viem'
+import { type Address, type Hex, getAddress, isAddressEqual } from 'viem'
 import { chooseSafe } from '../lib/current'
 import { short } from '../lib/chain'
 import { useApp } from '../app'
@@ -125,6 +125,17 @@ export interface OwnWaiting {
   d: Decoded
   tokens?: Tokens
   href: string
+  /** The Safe transactions it stands for, by their hashes: its own and, for a cancellation, the
+   * payment's it cancels. A queue's entry for one of them is this payment (notOwn). */
+  hashes?: readonly Hex[]
+}
+
+/** The queue's entries without those that wait in this browser too (`own`). A relayer's queue lists
+ * what it holds, also the wallet's own payment and its cancellation: such an entry is that payment,
+ * so Home counts it once and the waiting screen lists it once, as the wallet's own. */
+export function notOwn<T extends { hash: Hex }>(items: readonly T[], own: readonly Pick<OwnWaiting, 'hashes'>[]): T[] {
+  const mine = new Set(own.flatMap((o) => o.hashes ?? []).map((h) => h.toLowerCase()))
+  return mine.size ? items.filter((it) => !mine.has(it.hash.toLowerCase())) : [...items]
 }
 
 /** What waits outside the Safe's queue, as the host reads it (OwnWaiting): none where it gives none. */
@@ -497,8 +508,10 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const noPrice = !c.mainnet && !pricedTokens(props.chain).length
   // #88: the entries this browser hides, while the app still judges them broken or forged; the list
   // waits for the kept hashes, so that a hidden entry doesn't flash up
-  const split = items && hidden ? splitHidden(items, hidden) : null
-  const listed = items && split ? (showHidden ? items : split.shown) : null
+  // without the entries that are the wallet's own payment, which waits in this browser too (notOwn)
+  const inQueue = items && notOwn(items, own)
+  const split = inQueue && hidden ? splitHidden(inQueue, hidden) : null
+  const listed = inQueue && split ? (showHidden ? inQueue : split.shown) : null
   const queued = split?.shown.length ?? 0
   const pending = queued + own.length
   // what waits here, for this browser's signer and on the others or to be sent, as Activity's To

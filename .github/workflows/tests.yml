@@ -66,6 +66,8 @@ jobs:
           persist-credentials: false
       - name: What the claims page cites exists
         run: python3 docs/check-claims.py
+      - name: The sending page reads, checks and sends only what it should
+        run: node --test send/send.test.mjs
       - name: Browser download links and unpublished store fallbacks
         run: node --test extension/stores.test.mjs
       - name: The Wallet page's install button for each browser
@@ -178,6 +180,11 @@ jobs:
         run: |
           cargo test
           cargo test --features test-hooks
+      - name: The exit tool, and as built for local chains
+        working-directory: exit
+        run: |
+          cargo test
+          cargo test --features local-chains
 
   app:
     # The app exercises the compiled contracts on local Anvil.

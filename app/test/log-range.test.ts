@@ -2,10 +2,13 @@
 // (lib/flat-receipt.ts, finalBlock and confirmation), against fake RPCs: a viem client over a custom
 // transport that answers as public nodes do.
 
-import { type Hex, createPublicClient, custom, numberToHex, parseAbiItem, toHex } from 'viem'
-import { afterEach, describe, expect, it } from 'vitest'
+import { type Hex, createPublicClient, custom, numberToHex, parseAbiItem, toHex, encodeAbiParameters, encodeEventTopics } from 'viem'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FLAT_CHAIN_PARAMS, historyFloor, logBlocks } from '../src/lib/flat-chain-params'
-import { confirmation, consumedNonce, finalBlock } from '../src/lib/flat-receipt'
+import { SAFE_ABI } from '../src/lib/safe'
+import {
+  EVENTS_NOT_READ, EVENT_WINDOWS, SearchGoesOnError, confirmation, consumedNonce, executionInLogs, executionOf, executionsIn, finalBlock, forgetSearches, searchEvents, usedNonce,
+} from '../src/lib/flat-receipt'
 import {
   HistoryUnavailableError, LongReadError, MAX_HALVINGS, isHistoryUnavailable, isPrunedHistory, isRangeError, readChainLogs, readLogRange,
 } from '../src/lib/log-range'
@@ -261,13 +264,245 @@ describe('consumedNonce error messages', () => {
     expect((err3 as Error).message).toContain('Inconsistent Safe history')
     expect((err3 as Error).message).not.toMatch(/approval is still pending/i)
 
-    // 4) No unique direct execution in the block where the nonce changed
+    // 4) No unique execution in the block where the nonce changed
     const noDirect = localWith({
       readContract: async ({ blockNumber }: { blockNumber: bigint }) => (blockNumber <= 10n ? 3n : 4n),
       getLogs: async () => [],
     })
     const err4 = await consumedNonce(noDirect, SAFE, 3n, 10n, 11n).catch((e: unknown) => e)
-    expect((err4 as Error).message).toContain('unique direct')
+    expect((err4 as Error).message).toContain('No unique execution')
     expect((err4 as Error).message).not.toMatch(/approval is still pending/i)
+  })
+})
+
+describe('executionInLogs: the search by the Safe’s own event', () => {
+  const SAFE = '0x0000000000000000000000000000000000005afe' as const
+  const HASH = word(7n)
+  const asked: [bigint, bigint][] = []
+  type Range = { fromBlock: bigint; toBlock: bigint }
+  const localWith = (chain: number, getLogs: (range: Range) => Promise<unknown[]>, more: Record<string, unknown> = {}) =>
+    ({ chain, client: { getLogs: async (args: Range) => { asked.push([args.fromBlock, args.toBlock]); return getLogs(args) }, ...more } }) as never
+  beforeEach(() => {
+    asked.length = 0
+    forgetSearches()
+  })
+  /** the Safe's event for `hash` in the chain transaction `transaction`, as a log and in its receipt */
+  const event = (hash: Hex, transaction: Hex, logIndex = 0) => ({
+    address: SAFE, transactionHash: transaction, logIndex, eventName: 'ExecutionSuccess', args: { txHash: hash, payment: 0n },
+    topics: ['0x442e715f626346e8c54381002da614f62bee8d27386535b2521ec8540898556e', hash], data: `0x${'00'.repeat(32)}`,
+  })
+  const receiptOf = (transaction: Hex, logs: unknown[]) => ({ status: 'success', transactionHash: transaction, blockNumber: 5n, blockHash: word(55n), logs })
+
+  it('reads the newest blocks first, in windows of the chain’s cap, and never at or under the block named', async () => {
+    // Arbitrum Sepolia: 10,000 blocks a request (flat-chain-params.ts)
+    expect(await executionInLogs(localWith(421614, async () => []), SAFE, [HASH], 100_000n, 125_000n)).toBeUndefined()
+    expect(asked).toEqual([[115_001n, 125_000n], [105_001n, 115_000n], [100_001n, 105_000n]])
+    asked.length = 0
+    expect(await executionInLogs(localWith(421614, async () => []), SAFE, [HASH], 20n, 20n)).toBeUndefined()
+    expect(asked).toEqual([])
+    // a short stretch is read whole again each time: a node may have answered without its logs
+    asked.length = 0
+    expect(await executionInLogs(localWith(421614, async () => []), SAFE, [HASH], 100_000n, 125_010n)).toBeUndefined()
+    expect(asked).toEqual([[115_011n, 125_010n], [105_011n, 115_010n], [100_001n, 105_010n]])
+  })
+
+  it('reads half its windows from the top and half from the block after the one named, and the next search goes on upwards from there', async () => {
+    const local = localWith(421614, async () => [])
+    expect(await executionInLogs(local, SAFE, [HASH], 0n, 10_000_000n)).toBeUndefined()
+    expect(asked).toHaveLength(EVENT_WINDOWS)
+    expect([asked[0], asked[11]]).toEqual([[9_990_001n, 10_000_000n], [9_880_001n, 9_890_000n]])
+    expect([asked[12], asked[23]]).toEqual([[1n, 10_000n], [110_001n, 120_000n]])
+    // The next one, 500 blocks later: the newest blocks again, then on from block 120,001.
+    asked.length = 0
+    expect(await executionInLogs(local, SAFE, [HASH], 0n, 10_000_500n)).toBeUndefined()
+    expect(asked).toHaveLength(EVENT_WINDOWS)
+    expect([asked[0], asked[11]]).toEqual([[9_990_501n, 10_000_500n], [9_880_501n, 9_890_500n]])
+    expect([asked[12], asked[23]]).toEqual([[120_001n, 130_000n], [230_001n, 240_000n]])
+    // another transaction, or another block named: its own search from the start
+    asked.length = 0
+    expect(await executionInLogs(local, SAFE, [word(8n)], 0n, 10_000_500n)).toBeUndefined()
+    expect(asked[12]).toEqual([1n, 10_000n])
+    asked.length = 0
+    expect(await executionInLogs(local, SAFE, [HASH], 5n, 10_000_500n)).toBeUndefined()
+    expect(asked[12]).toEqual([6n, 10_005n])
+  })
+
+  it('reaches the whole stretch with repeated searches, and keeps only final blocks as read', async () => {
+    const local = localWith(421614, async () => [])
+    // 300,000 blocks: the top half takes 120,000 and the bottom 120,000, then the 60,000 between
+    expect(await executionInLogs(local, SAFE, [HASH], 0n, 300_000n)).toBeUndefined()
+    expect(asked).toHaveLength(EVENT_WINDOWS)
+    asked.length = 0
+    expect(await executionInLogs(local, SAFE, [HASH], 0n, 300_000n)).toBeUndefined()
+    expect(asked.slice(12)).toEqual([[120_001n, 130_000n], [130_001n, 140_000n], [140_001n, 150_000n], [150_001n, 160_000n], [160_001n, 170_000n], [170_001n, 180_000n]])
+    // all of it is read: only the newest half again
+    asked.length = 0
+    expect(await executionInLogs(local, SAFE, [HASH], 0n, 300_000n)).toBeUndefined()
+    expect(asked).toHaveLength(EVENT_WINDOWS / 2)
+    // Blocks that can still change are not kept as read. Base Sepolia: 201 blocks a request, final
+    // 3,000 blocks deep. A stretch of 2,814: the newest half reads 2,412, the rest the 402 under them.
+    const base = localWith(84532, async () => [])
+    for (let n = 0; n < 2; n++) {
+      asked.length = 0
+      expect(await executionInLogs(base, SAFE, [word(12n)], 0n, 2_814n)).toBeUndefined()
+      expect(asked.slice(12)).toEqual([[1n, 201n], [202n, 402n]])
+    }
+    // 588 blocks later the first 402 are final: read once more, and then no more
+    asked.length = 0
+    expect(await executionInLogs(base, SAFE, [word(12n)], 0n, 3_402n)).toBeUndefined()
+    expect(asked.slice(12)).toEqual([[1n, 201n], [202n, 402n], [403n, 603n], [604n, 804n], [805n, 990n]])
+    asked.length = 0
+    expect(await executionInLogs(base, SAFE, [word(12n)], 0n, 3_402n)).toBeUndefined()
+    expect(asked.slice(12)).toEqual([[403n, 603n], [604n, 804n], [805n, 990n]])
+  })
+
+  it('finds the transaction in a block right after the one named, however far back that is', async () => {
+    const transaction = word(9n)
+    const logs = [event(HASH, transaction)]
+    const local = localWith(421614, async ({ fromBlock, toBlock }) => (fromBlock <= 5n && toBlock >= 5n ? logs : []), {
+      getTransactionReceipt: async () => receiptOf(transaction, logs),
+    })
+    const run = await executionInLogs(local, SAFE, [HASH], 0n, 10_000_000n)
+    expect(run).toMatchObject({ safeHash: HASH, success: true })
+    // the newest half, then the first window after the block named
+    expect(asked).toHaveLength(13)
+    expect(asked.at(-1)).toEqual([1n, 10_000n])
+    // found: nothing is kept of the search
+    asked.length = 0
+    await executionInLogs(local, SAFE, [HASH], 0n, 10_000_000n)
+    expect(asked.at(-1)).toEqual([1n, 10_000n])
+  })
+
+  it('takes neither of two transactions that both ran one of the hashes', async () => {
+    const [one, two, other] = [word(9n), word(10n), word(8n)]
+    const receipts: Record<string, unknown> = { [one]: receiptOf(one, [event(HASH, one)]), [two]: receiptOf(two, [event(other, two)]) }
+    const local = localWith(421614, async () => [event(HASH, one), event(other, two)], {
+      getTransactionReceipt: async ({ hash }: { hash: Hex }) => receipts[hash],
+    })
+    expect(await executionInLogs(local, SAFE, [HASH, other], 0n, 5_000n)).toBeUndefined()
+    expect(asked).toEqual([[1n, 5_000n]])
+    // one of them alone is taken
+    expect(await executionInLogs(local, SAFE, [HASH], 0n, 5_000n)).toMatchObject({ safeHash: HASH })
+  })
+
+  it('reads a window in smaller requests where the RPC takes fewer blocks, and stops where it gives no logs', async () => {
+    // a cap of a quarter of the table's: halved twice inside the window, then the window's four parts
+    const capped = localWith(421614, async ({ fromBlock, toBlock }) => {
+      if (toBlock - fromBlock + 1n > 2_500n) throw new Error('block range is too large')
+      return []
+    })
+    expect(await executionInLogs(capped, SAFE, [HASH], 0n, 10_000n)).toBeUndefined()
+    expect(asked).toEqual([[1n, 10_000n], [1n, 5_000n], [1n, 2_500n], [2_501n, 5_000n], [5_001n, 7_500n], [7_501n, 10_000n]])
+    // no logs at all: one request, and nothing counts as read
+    const none = localWith(421614, async () => { throw new Error('history is unavailable') })
+    for (let n = 0; n < 2; n++) {
+      asked.length = 0
+      expect(await executionInLogs(none, SAFE, [word(11n)], 0n, 50_000n)).toBeUndefined()
+      expect(asked).toEqual([[40_001n, 50_000n]])
+    }
+    // nor where a node answers without its logs: once they are there, every block is read
+    asked.length = 0
+    expect(await executionInLogs(localWith(421614, async () => []), SAFE, [word(11n)], 0n, 50_000n)).toBeUndefined()
+    expect(asked).toEqual([[40_001n, 50_000n], [30_001n, 40_000n], [20_001n, 30_000n], [10_001n, 20_000n], [1n, 10_000n]])
+  })
+
+  it('says how far the searches have read, for each RPC on its own', async () => {
+    const local = localWith(421614, async () => [])
+    // 300,000 blocks: the newest 120,000 and the oldest 120,000, then the 60,000 between
+    expect(await searchEvents(local, SAFE, [HASH], 0n, 300_000n)).toEqual({ read: 240_000n, all: 300_000n })
+    expect(await searchEvents(local, SAFE, [HASH], 0n, 300_000n)).toEqual({ read: 300_000n, all: 300_000n })
+    // what one RPC answered doesn't count as read for another
+    const other = localWith(421614, async () => [], { transport: { url: 'https://other.example' } })
+    expect(await searchEvents(other, SAFE, [HASH], 0n, 300_000n)).toEqual({ read: 240_000n, all: 300_000n })
+    // an RPC that gives no logs: why, and nothing read
+    const failure = new Error('rate limit exceeded')
+    expect(await searchEvents(localWith(421614, async () => { throw failure }), SAFE, [word(13n)], 0n, 300_000n)).toEqual({ read: 0n, all: 300_000n, failed: failure })
+    // nothing to read
+    expect(await searchEvents(local, SAFE, [HASH], 20n, 20n)).toEqual({ read: 0n, all: 0n })
+  })
+
+  it('usedNonce: where the RPC keeps no past state, the search goes on with the next check, and an RPC that gave no answer says so', async () => {
+    const noState = { readContract: async () => { throw new Error('missing trie node') } }
+    const local = localWith(421614, async () => [], noState)
+    // not every block is read yet: not the history's sentence, which would send the person to another RPC
+    const first = await usedNonce(local, SAFE, 3n, [HASH], 0n, 300_000n).catch((e: unknown) => e)
+    expect(first).toBeInstanceOf(SearchGoesOnError)
+    expect((first as Error).message).toBe('The wallet is still looking for the transaction that used nonce 3: it has read 240,000 of the 300,000 blocks since this was signed. Each check reads further.')
+    // all of it is read and none of them ran: only the Safe's past state says which transaction it was
+    const second = await usedNonce(local, SAFE, 3n, [HASH], 0n, 300_000n).catch((e: unknown) => e)
+    expect(second).toBeInstanceOf(HistoryUnavailableError)
+    expect((second as Error).message).toContain('an archive node')
+    // the RPC limits its requests: said as that
+    const limited = localWith(421614, async () => { throw new Error('rate limit exceeded') }, noState)
+    const third = await usedNonce(limited, SAFE, 3n, [word(14n)], 0n, 300_000n).catch((e: unknown) => e)
+    expect((third as Error).message).toBe(EVENTS_NOT_READ(3n))
+    expect((third as Error).message).toBe('The network’s RPC didn’t answer the search for the transaction that used nonce 3. Check again in a minute.')
+    expect(third).not.toBeInstanceOf(HistoryUnavailableError)
+    // an RPC that keeps neither logs nor state that old: the history's sentence
+    const pruned = localWith(421614, async () => { throw new Error('history is unavailable') }, noState)
+    expect(await usedNonce(pruned, SAFE, 3n, [word(15n)], 0n, 300_000n).catch((e: unknown) => e)).toBeInstanceOf(HistoryUnavailableError)
+    // any other failure of the state's read stays as it is
+    const broken = localWith(421614, async () => [], { readContract: async () => { throw new Error('execution reverted') } })
+    expect(((await usedNonce(broken, SAFE, 3n, [word(16n)], 0n, 300_000n).catch((e: unknown) => e)) as Error).message).toBe('execution reverted')
+  })
+
+  it('takes no event of another Safe transaction for this one', async () => {
+    const other = [{ transactionHash: word(9n), args: { txHash: word(8n), payment: 0n } }]
+    // an event for another hash never has its transaction read (the stand-in has no getTransactionReceipt)
+    expect(await executionInLogs(localWith(421614, async () => other), SAFE, [HASH], 0n, 5_000n)).toBeUndefined()
+    expect(asked).toEqual([[1n, 5_000n]])
+  })
+})
+
+describe('consumedNonce: the Safe’s events in the block where the nonce was used', () => {
+  const SAFE = '0x0000000000000000000000000000000000005afe' as const
+  const OTHER = '0x0000000000000000000000000000000000000bad' as const
+  const ran = (address: string, name: 'ExecutionSuccess' | 'ExecutionFailure', safeHash: bigint, payment: bigint, logIndex: number, transaction: bigint) => ({
+    address, blockHash: word(11n), blockNumber: 11n, logIndex, transactionIndex: Number(transaction), transactionHash: word(transaction), removed: false,
+    topics: encodeEventTopics({ abi: SAFE_ABI, eventName: name, args: { txHash: word(safeHash) } }),
+    data: encodeAbiParameters([{ type: 'uint256' }], [payment]),
+  })
+  /** Block 11 began with nonce 3 and ended with 3 + `used`; `logs` are the block's. */
+  const localWith = (used: bigint, logs: ReturnType<typeof ran>[]) => ({
+    chain: 11155111,
+    client: {
+      readContract: async ({ blockNumber }: { blockNumber: bigint }) => (blockNumber <= 10n ? 3n : 3n + used),
+      getBlock: async ({ blockNumber }: { blockNumber: bigint }) => ({ number: blockNumber, hash: word(blockNumber) }),
+      getLogs: async () => logs,
+      getTransactionReceipt: async ({ hash }: { hash: string }) => ({
+        status: 'success', transactionHash: hash, blockHash: word(11n), blockNumber: 11n, logs: logs.filter(l => l.transactionHash === hash),
+      }),
+    },
+  }) as never
+
+  it('takes the event at the nonce’s place, whoever called the Safe: two Safe transactions in one block, and other contracts’ logs between', async () => {
+    const logs = [
+      ran(OTHER, 'ExecutionSuccess', 90n, 0n, 0, 100n),
+      ran(SAFE, 'ExecutionFailure', 70n, 5n, 1, 100n),
+      ran(SAFE, 'ExecutionSuccess', 71n, 6n, 4, 101n),
+    ]
+    expect(await consumedNonce(localWith(2n, logs), SAFE, 3n, 10n, 11n)).toMatchObject({ safeHash: word(70n), success: false, refund: 5n, logIndex: 1, receipt: { transactionHash: word(100n) } })
+    expect(await consumedNonce(localWith(2n, logs), SAFE, 4n, 10n, 11n)).toMatchObject({ safeHash: word(71n), success: true, refund: 6n, logIndex: 4, receipt: { transactionHash: word(101n) } })
+  })
+
+  it('tells two Safe transactions that ran in one chain transaction apart, by their place', async () => {
+    // one batch ran both: a payment that failed inside the Safe at nonce 3, then one that paid at nonce 4
+    const logs = [ran(SAFE, 'ExecutionFailure', 70n, 5n, 1, 100n), ran(OTHER, 'ExecutionSuccess', 90n, 0n, 2, 100n), ran(SAFE, 'ExecutionSuccess', 71n, 6n, 3, 100n)]
+    const local = localWith(2n, logs)
+    expect(await consumedNonce(local, SAFE, 3n, 10n, 11n)).toMatchObject({ safeHash: word(70n), success: false, refund: 5n, logIndex: 1, receipt: { transactionHash: word(100n) } })
+    expect(await consumedNonce(local, SAFE, 4n, 10n, 11n)).toMatchObject({ safeHash: word(71n), success: true, refund: 6n, logIndex: 3, receipt: { transactionHash: word(100n) } })
+    // and by their hash, in that transaction: each its own event, and none for another hash
+    expect(await executionsIn(local, SAFE, word(100n))).toMatchObject([{ safeHash: word(70n), success: false }, { safeHash: word(71n), success: true }])
+    expect(await executionOf(local, SAFE, word(71n), word(100n))).toMatchObject({ success: true, refund: 6n, logIndex: 3 })
+    expect(await executionOf(local, SAFE, word(70n), word(100n))).toMatchObject({ success: false, refund: 5n, logIndex: 1 })
+    expect(await executionOf(local, SAFE, word(90n), word(100n))).toBeUndefined()
+  })
+
+  it('names none where the events don’t count up with the nonce', async () => {
+    const logs = [ran(SAFE, 'ExecutionSuccess', 70n, 0n, 1, 100n), ran(SAFE, 'ExecutionSuccess', 71n, 0n, 2, 100n)]
+    // two events, one nonce used: which one is this nonce’s isn’t said
+    await expect(consumedNonce(localWith(1n, logs), SAFE, 3n, 10n, 11n)).rejects.toThrow('No unique execution at Safe nonce 3')
+    // one event, two nonces used
+    await expect(consumedNonce(localWith(2n, logs.slice(0, 1)), SAFE, 4n, 10n, 11n)).rejects.toThrow('No unique execution at Safe nonce 4')
   })
 })

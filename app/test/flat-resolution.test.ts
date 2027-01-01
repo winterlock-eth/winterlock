@@ -96,8 +96,9 @@ localTest('a pending D6 cancellation retains both approvals and determines which
   await unlock(db, TEST_PASSWORD)
   await expect(resumeFlatPayment(env, lost)).rejects.toThrow('Another outcome')
   expect(requests).toHaveLength(2)
-  const logs = vi.spyOn(local.client, 'getLogs').mockResolvedValueOnce([])
-  await expect(check(cancel.hash)).rejects.toThrow('unique direct')
+  // an RPC that shows none of the Safe's events: neither search names a transaction
+  const logs = vi.spyOn(local.client, 'getLogs').mockResolvedValue([])
+  await expect(check(cancel.hash)).rejects.toThrow('No unique execution')
   expect((await pending())?.hash).toBe(cancel.hash)
   logs.mockRestore()
   expect(await check(cancel.hash)).toMatchObject({ status: 'paid', hash: original.hash, winner: original.hash })

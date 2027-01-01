@@ -39,7 +39,7 @@ test('product pages and the documentation overview describe the wallet independe
     '../security/index.html', '../proof/index.html', '../how-it-works/index.html',
     '../compare/index.html', '../freeze/index.html', '../freeze-or-fork/index.html', '../canary/index.html',
     '../docs-site/index.html', '../docs-site/glossary/index.html', '../board/index.html',
-    '../exposure/index.html', 'index.html', 'privacy/index.html', '../android/site/index.html',
+    '../exposure/index.html', 'index.html', 'privacy/index.html', '../android/site/index.html', '../send/index.html',
     '../app/index.html', '../app/public/manifest.webmanifest', '../README.md',
     '../docs/overview.md', '../docs/README.md']
   const fixtureCopy = /\b(?:local (?:Anvil only|wallet(?: exercise)?|candidate)|disposable (?:Safe|accounts?|keys?)|research prototype|testnet only|Sepolia only|test funds only)\b/i

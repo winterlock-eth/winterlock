@@ -1,0 +1,55 @@
+{
+  "block": 100,
+  "chainId": 11155111,
+  "members": [
+    {
+      "address": "0x8993C30A8714dc46b760426E3af305fef2906399",
+      "era": 1,
+      "firstKey": "0x8a19767f443de5da20d80bc02fd932c3d8d2ec479b61e0cb614dd082f070f9b6",
+      "leanSphincs160Active": true,
+      "manager": {
+        "epoch": 0,
+        "era": 1,
+        "height": 0,
+        "material": "0x8a19767f443de5da20d80bc02fd932c3d8d2ec479b61e0cb614dd082f070f9b6",
+        "profile": "0x42db16e8a5ead64e15f7b2101cef65931abc4c8a63e39b9cfd393a7e00c792c1",
+        "rights": 3,
+        "scope": "0x0000000000000000000000000000000000000000",
+        "stamp": "0x4040404040404040404040404040404040404040404040404040404040404040",
+        "start": 0
+      },
+      "planHash": "0x3333333333333333333333333333333333333333333333333333333333333333",
+      "rowCount": 2,
+      "wordsHead": {
+        "digest": "0x5555555555555555555555555555555555555555555555555555555555555555",
+        "epoch": 0,
+        "writes": 1
+      },
+      "wordsRows": [
+        {
+          "at": 0,
+          "epoch": 0,
+          "era": 1,
+          "height": 0,
+          "material": "0x4e8a3bec998af7dba73bc6270ec0f52b9f6710f1976641b13d854ae0f0b09c3c",
+          "profile": "0x74243644039c4ae8ac0830a06dc0536f66f8ea3da79889af76133e445ec30eba",
+          "rights": 8,
+          "scope": "0xADa50227E779AEf52e72C2ccb7e1849bd990E999",
+          "stamp": "0x4141414141414141414141414141414141414141414141414141414141414141",
+          "start": 0
+        }
+      ]
+    }
+  ],
+  "safe": {
+    "address": "0xADa50227E779AEf52e72C2ccb7e1849bd990E999",
+    "nonce": 5,
+    "owners": [
+      "0x8993C30A8714dc46b760426E3af305fef2906399"
+    ],
+    "threshold": 1,
+    "version": "1.4.1"
+  },
+  "time": 1798761600,
+  "winterlockExitState": 1
+}
