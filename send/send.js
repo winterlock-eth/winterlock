@@ -101,8 +101,9 @@
   function checked(chain, to, data, value) {
     if (value !== undefined && value !== null && !/^(0x0*|0+)$/.test(String(value).trim())) refuse("This transaction carries ETH from the sending account. This page sends none.");
     if (!isAddress(to)) refuse("The target address can’t be read.");
+    // by its length first: nothing reads through data that is too large
+    if (typeof data === "string" && data.length > 2 + 2 * MAX_DATA_BYTES) refuse("The data is larger than a network accepts in one transaction.");
     if (!isHex(data) || bytesOf(data) < 4) refuse("The data can’t be read: it must be hex, starting with 0x.");
-    if (bytesOf(data) > MAX_DATA_BYTES) refuse("The data is larger than a network accepts in one transaction.");
     return { chain: chainOf(chain), to: to.toLowerCase(), data: data.toLowerCase() };
   }
 
@@ -526,7 +527,8 @@
    *  run          the number of the latest run of the checks. A run that is no longer the latest
    *               writes nothing: not its account, not its result
    *  flight       "sending" from the press of Send until the wallet has answered; "unclear" where
-   *               it answered without a transaction hash, so the transaction may be sent
+   *               it answered without a transaction hash, or with an error that is not the
+   *               person's own "no", so the transaction may be sent
    *  sent         the hash of the transaction sent
    *  skipped      the link's fragment changed while the page was held to its transaction */
   const state = { call: null, what: null, wallets: [], wallet: null, account: null, checked: null, run: 0, flight: null, sent: null, skipped: false };
@@ -778,7 +780,8 @@
       if (!latest() || state.flight !== "sending") return;
       step("Waiting for you to confirm in your wallet…");
       asked = true;
-      const hash = await wallet.provider.request({ method: "eth_sendTransaction", params: [{ from: account, to: call.to, data: call.data, value: "0x0", gas: limit }] });
+      // with the network's id: a wallet that was moved to another network while it asked refuses, and sends nothing there
+      const hash = await wallet.provider.request({ method: "eth_sendTransaction", params: [{ from: account, to: call.to, data: call.data, value: "0x0", gas: limit, chainId: "0x" + call.chain.toString(16) }] });
       if (typeof hash !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(hash)) {
         // the wallet may have sent it: the page doesn't send it a second time
         state.flight = "unclear";
@@ -794,8 +797,17 @@
       void follow(wallet.provider, hash, what, state.run);
     } catch (e) {
       if (e instanceof Stale) return;
+      // Asked to send, the wallet answered with an error that is not the person's own "no": it
+      // may have sent the transaction all the same, or still hold the request. The page stays held
+      // to it, and doesn't send it a second time.
+      if (asked && !(e instanceof Refused) && !(e && typeof e === "object" && e.code === 4001)) {
+        state.flight = "unclear";
+        step(`${walletError(e)} It may have sent the transaction all the same: check in your wallet. This page doesn’t send it again.`, true);
+        drawSteps();
+        return;
+      }
       state.flight = null;
-      // a check that failed must pass again before Send works; a wallet's own refusal to send leaves the checks as they are
+      // a check that failed must pass again before Send works; the person's own "no" in the wallet leaves the checks as they are
       if (!asked) state.checked = null;
       step(e instanceof Refused ? e.message : walletError(e), true);
       drawSteps();
@@ -852,8 +864,11 @@
   });
   $("another")?.addEventListener("click", () => {
     if (state.flight === "sending") return;
-    history.replaceState(null, "", location.pathname + location.search);
+    // a link that came while the page was held is the other transaction
+    const came = state.skipped;
     hold(null, null);
+    if (came) return read(location.hash, "link");
+    history.replaceState(null, "", location.pathname + location.search);
     draw();
   });
   $("other-wallet")?.addEventListener("click", () => {

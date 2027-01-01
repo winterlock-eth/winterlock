@@ -94,6 +94,9 @@ test('refuses what is no call, what carries ETH from the sender, and what can’
   refuses(() => parseInput(json('payOwn', { data: 'abcd' })), /data can’t be read/)
   refuses(() => parseInput(json('payOwn', { data: '0x' })), /data can’t be read/)
   refuses(() => parseInput(json('payOwn', { data: '0x' + '00'.repeat(131073) })), /larger than a network accepts/)
+  // megabytes of it, from the text and from a link: refused by its length, before anything reads through it
+  refuses(() => parseInput(json('payOwn', { data: '0x' + 'ab'.repeat(9 * 1024 * 1024) })), /larger than a network accepts/)
+  refuses(() => parseInput(`#c=84532&to=${SAFE}&data=0x${'ab'.repeat(9 * 1024 * 1024)}`), /larger than a network accepts/)
   // a link that names a part twice: which one would be sent?
   refuses(() => parseInput(`${link('payOwn')}&to=${OTHER}`), /names a part twice/)
 })
@@ -707,7 +710,8 @@ test('the chosen wallet: its account, the checks through it, then the exact call
   // the press: every check again, then the one request to send
   assert.equal(await p.click('send'), true)
   assert.deepEqual(w.methods(CONNECT.length), [...PRESS, 'eth_sendTransaction'])
-  assert.deepEqual(plain(w.sent().map((a) => a.params)), [[{ ...tx, gas }]])
+  // the request names the network: a wallet moved to another one meanwhile refuses it
+  assert.deepEqual(plain(w.sent().map((a) => a.params)), [[{ ...tx, gas, chainId: '0x14a34' }]])
   assert.deepEqual([p.shown('sent'), p.shown('connected')], [true, false])
   assert.equal(p.text('hash'), HASH)
   assert.match(p.text('outcome'), /^Sent\. Waiting/)
@@ -1158,10 +1162,54 @@ test('a wallet that answers without a transaction hash may have sent it: the pag
     await p.hashChange(link('cancel'))
     assert.deepEqual(p.items('does'), [`The Safe pays 0.0001 ETH to ${TO}.`])
     assert.deepEqual([w.sent().length, w.asked.length, p.$('send').disabled], [1, asked, true])
+    // the person asks for another transaction: the link that came meanwhile is it
+    assert.equal(await p.click('another'), true)
+    assert.deepEqual([p.shown('empty'), p.shown('read')], [false, true])
+    assert.deepEqual(p.items('does'), ['A cancellation: it uses the Safe’s next transaction number and does nothing else.'])
+    assert.deepEqual([p.shown('wallets'), p.$('send').disabled, w.sent().length], [true, true, 1])
+  }
+  // no link came: the form again
+  const w = wallet({ eth_sendTransaction: null })
+  const p = await open({ hash: link('payOwn'), wallets: [w] })
+  await p.choose()
+  await p.click('send')
+  assert.equal(await p.click('another'), true)
+  assert.deepEqual([p.shown('empty'), p.shown('read')], [true, false])
+})
+
+test('a wallet that answers the request to send with an error may have sent it: only the person’s own “no” makes Send work again', async () => {
+  const errors = [
+    [Object.assign(new Error('Internal JSON-RPC error.'), { code: -32603 }), 'Your wallet answered: Internal JSON-RPC error.'],
+    [Object.assign(new Error('Request of type eth_sendTransaction already pending'), { code: -32002 }), 'Your wallet is waiting for you: open it and answer its request.'],
+    [new Error('timeout'), 'Your wallet answered: timeout'],
+    [Object.assign(new Error(''), { code: 4900 }), 'Your wallet gave no answer.'],
+  ]
+  for (const [error, words] of errors) {
+    const w = wallet({ eth_sendTransaction: error })
+    const p = await open({ hash: link('payOwn'), wallets: [w] })
+    await p.choose()
+    await p.click('send')
+    assert.equal(p.text('status'), `${words} It may have sent the transaction all the same: check in your wallet. This page doesn’t send it again.`)
+    assert.deepEqual([p.$('status').classes.has('send-warn'), p.shown('sent'), p.$('send').disabled], [true, false, true])
+    // a second press sends no second transaction, and no other wallet is chosen
+    assert.equal(await p.click('send'), false)
+    await p.press('send')
+    await p.press('other-wallet')
+    assert.equal(w.sent().length, 1)
+    assert.deepEqual([p.$('other-wallet').disabled, p.$('another').disabled], [true, false])
     // the person asks for another transaction: the form again
     assert.equal(await p.click('another'), true)
     assert.deepEqual([p.shown('empty'), p.shown('read')], [true, false])
   }
+  // the person's own "no": nothing was sent, and Send works again with the checks as they were
+  const no = wallet({ eth_sendTransaction: Object.assign(new Error('User rejected the request.'), { code: 4001 }) })
+  const q = await open({ hash: link('payOwn'), wallets: [no] })
+  await q.choose()
+  await q.click('send')
+  assert.equal(q.text('status'), 'You declined in your wallet. Nothing was sent.')
+  assert.equal(q.$('send').disabled, false)
+  assert.equal(await q.click('send'), true)
+  assert.equal(no.sent().length, 2)
 })
 
 test('an answer that comes late from an earlier choice of wallet writes nothing: the account checked is the account that sends', async () => {
@@ -1291,7 +1339,7 @@ test('the press runs every check again, hours later as well, and sends only if a
   const tx = { from: ACCOUNT, to: SAFE, data: cases.payOwn.data, value: '0x0' }
   // the two requests without a question of their own (the accounts, the network) carry no params
   assert.deepEqual(plain(w.asked.slice(before).map((a) => a.params ?? null)), [
-    null, null, [ACCOUNT, 'latest'], [SAFE, 'latest'], [SAFE, '0x0', 'latest'], [tx], [{ ...tx, gas: '0x25d78' }, 'latest'], null, [{ ...tx, gas: '0x25d78' }],
+    null, null, [ACCOUNT, 'latest'], [SAFE, 'latest'], [SAFE, '0x0', 'latest'], [tx], [{ ...tx, gas: '0x25d78' }, 'latest'], null, [{ ...tx, gas: '0x25d78', chainId: '0x14a34' }],
   ])
 
   // what changed between the check and the press, each found at the press: nothing is sent
@@ -1362,9 +1410,10 @@ test('the result stays with its transaction: a link that changes during the conf
   assert.deepEqual([p.items('does'), p.shown('sent'), p.text('hash')], [pays, true, HASH])
   assert.match(p.text('outcome'), /it succeeded/)
   assert.deepEqual(p.shown('problem'), false)
-  // until the person asks for another transaction: the form, and nothing of the last one
+  // until the person asks for another transaction: the link that came meanwhile, and nothing of the last one
   assert.equal(await p.click('another'), true)
-  assert.deepEqual([p.shown('empty'), p.shown('read'), p.shown('sent'), p.text('hash'), p.text('outcome')], [true, false, false, '', ''])
+  assert.deepEqual([p.shown('empty'), p.shown('read'), p.shown('sent'), p.text('hash'), p.text('outcome')], [false, true, false, '', ''])
+  assert.deepEqual(p.items('does'), ['A cancellation: it uses the Safe’s next transaction number and does nothing else.'])
   await p.hashChange(link('cancel'))
   assert.deepEqual(p.items('does'), ['A cancellation: it uses the Safe’s next transaction number and does nothing else.'])
   assert.deepEqual([p.shown('wallets'), p.shown('sent'), p.$('send').disabled], [true, false, true])
