@@ -225,12 +225,12 @@ describe('the hosted relayer’s answers', () => {
       usdc: { amount: 2_000_000n, perDay: 5, leftToday: 5 }, eth: { amount: 2_500_000_000_000_000n, perDay: 5, leftToday: 5 },
     } })
     expect(termsText(base, 'Base Sepolia', { now, time })).toEqual({ open: true, lines: [
-      'Setup is free: 7 of 10 left today on Base Sepolia.', 'A new wallet comes with 0.0025 test ETH for fees and 2 test USDC (5 left today).',
+      'Setup is free: 7 of 10 left today on Base Sepolia.', 'A new wallet comes with 0.0025 ETH for fees and 2 USDC (5 left today).',
     ] })
     const sepolia = await flatRelayerTerms(11155111, 'https://relayer.example')
     expect(sepolia).toEqual({ served: true, setups, grant: { eth: { amount: 2_500_000_000_000_000n, perDay: 20, leftToday: 20 } } })
     expect(termsText(sepolia, 'Sepolia').lines).toEqual([
-      'Setup is free: 7 of 10 left today on Sepolia.', 'A new wallet comes with 0.0025 test ETH for fees (20 left today).',
+      'Setup is free: 7 of 10 left today on Sepolia.', 'A new wallet comes with 0.0025 ETH for fees (20 left today).',
     ])
     const arb = await flatRelayerTerms(421614, 'https://relayer.example')
     expect(arb).toEqual({ served: false, reason: 'shared contracts missing: FlatSafeOwner' })
@@ -245,7 +245,7 @@ describe('the hosted relayer’s answers', () => {
     ] }))
     const usdcOnly = await flatRelayerTerms(84532, 'https://relayer.example')
     expect(usdcOnly.grant).toEqual({ usdc: { amount: 2_000_000n, perDay: 5, leftToday: 3 } })
-    expect(termsText(usdcOnly, 'Base Sepolia').lines[1]).toBe('A new wallet comes with 2 test USDC (3 left today).')
+    expect(termsText(usdcOnly, 'Base Sepolia').lines[1]).toBe('A new wallet comes with 2 USDC (3 left today).')
     expect(await flatRelayerTerms(421614, 'https://relayer.example')).toEqual({ served: true, setups })
     expect(await flatRelayerTerms(11155111, 'https://relayer.example')).toEqual({ served: true, setups })
     expect(termsText({ served: true, setups }, 'Sepolia').lines).toEqual(['Setup is free: 7 of 10 left today on Sepolia.'])
@@ -256,11 +256,11 @@ describe('the hosted relayer’s answers', () => {
     const usdc = (leftToday: number) => ({ amount: 2_000_000n, perDay: 5, leftToday })
     const eth = (leftToday: number, amount = 3_500_000_000_000_000n) => ({ amount, perDay: 5, leftToday })
     const lines = (grant: NonNullable<Parameters<typeof termsText>[0]['grant']>) => termsText({ served: true, setups, grant }, 'Arbitrum Sepolia').lines.slice(1)
-    expect(lines({ usdc: usdc(3), eth: eth(5) })).toEqual(['A new wallet comes with 0.0035 test ETH for fees (5 left today) and 2 test USDC (3 left today).'])
-    expect(lines({ usdc: usdc(0), eth: eth(2) })).toEqual(['A new wallet comes with 0.0035 test ETH for fees (2 left today).', 'No test USDC is left for new wallets today.'])
-    expect(lines({ usdc: usdc(4), eth: eth(0) })).toEqual(['A new wallet comes with 2 test USDC (4 left today).', 'No test ETH is left for new wallets today: the wallet needs ETH for its fees.'])
-    expect(lines({ usdc: usdc(0), eth: eth(0) })).toEqual(['No test ETH or USDC is left for new wallets today: the wallet needs ETH for its fees.'])
-    expect(lines({ eth: eth(0) })).toEqual(['No test ETH is left for new wallets today: the wallet needs ETH for its fees.'])
+    expect(lines({ usdc: usdc(3), eth: eth(5) })).toEqual(['A new wallet comes with 0.0035 ETH for fees (5 left today) and 2 USDC (3 left today).'])
+    expect(lines({ usdc: usdc(0), eth: eth(2) })).toEqual(['A new wallet comes with 0.0035 ETH for fees (2 left today).', 'No USDC is left for new wallets today.'])
+    expect(lines({ usdc: usdc(4), eth: eth(0) })).toEqual(['A new wallet comes with 2 USDC (4 left today).', 'No ETH is left for new wallets today: the wallet needs ETH for its fees.'])
+    expect(lines({ usdc: usdc(0), eth: eth(0) })).toEqual(['No ETH or USDC is left for new wallets today: the wallet needs ETH for its fees.'])
+    expect(lines({ eth: eth(0) })).toEqual(['No ETH is left for new wallets today: the wallet needs ETH for its fees.'])
     // a zero amount is no first balance
     expect(lines({ usdc: { amount: 0n, perDay: 5, leftToday: 5 }, eth: eth(5, 0n) })).toEqual([])
     // the day's free setups used up: that alone

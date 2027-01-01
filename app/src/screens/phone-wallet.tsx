@@ -97,7 +97,7 @@ export default function PhoneWallet() {
   const title = wallet ? pending ? 'Review payment' : 'Android companion' : 'Pair Android Signer'
   return (
     <Screen title={title} testid="phone-wallet" back={view ? '/settings' : '/'}>
-      <p class="t-small">Local Anvil · Chain 31337 · Test funds only</p>
+      <p class="t-small">Local Anvil · Chain 31337</p>
       {inExtension() && !busy && <a class="t-small" href="index.html#/setup/start/phone" target="_blank" rel="noopener noreferrer">Open companion in a tab</a>}
       {view === null && <>
         <p>Open Winterlock Signer (Flat Lab). Make new test words, choose where to sign payments and finish the paper check. Keep your words on the phone.</p>

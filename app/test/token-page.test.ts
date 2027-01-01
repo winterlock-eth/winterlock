@@ -543,10 +543,11 @@ describe('a token without a price', () => {
     expect(text(find(one(tree, 'token-contract'), (n) => n.type === 'a')[0])).toBe(OTHER)
   })
 
-  it('on a test network: “Test tokens have no price.”, the network named', () => {
+  it('on a network the wallet has no prices for: no line about a price, the network named', () => {
     const weth = getAddress('0xfff9976782d46cc05630d1f6ebab18b2324d6b14')
     const tree = view({ chain: SEPOLIA, token: weth, balance: 10n ** 16n, quotes: null, label: { symbol: 'WETH', decimals: 18 } })
-    expect(text(one(tree, 'no-price'))).toBe('Test tokens have no price.')
+    expect(find(tree, byTestid('no-price'))).toEqual([])
+    expect(find(tree, byTestid('token-usd'))).toEqual([])
     expect(text(one(tree, 'token-network'))).toBe('Sepolia')
     expect(find(tree, byTestid('horizon'))).toEqual([])
     expect(find(one(tree, 'token-contract'), (n) => n.type === 'a')[0].props.href).toBe(`https://sepolia.etherscan.io/address/${weth}`)
@@ -583,8 +584,8 @@ describe('while it reads, and with the price service off', () => {
     const reading = view({ chain: SEPOLIA, token: OTHER, label: null, balance: null, quotes: null })
     expect(find(find(one(reading, 'token-head'), classed('token-head__mark'))[0], classed('placeholder')).map((p) => p.props.class)).toEqual(['placeholder placeholder--disc'])
     expect(one(reading, 'token-head').props['aria-busy']).toBe('true')
-    // a test network's words known from the first frame, no lines held for a price
-    expect(text(one(reading, 'no-price'))).toBe('Test tokens have no price.')
+    // a network without prices: no line about one, and no lines held for a price
+    expect(find(reading, byTestid('no-price'))).toEqual([])
     expect(find(reading, byTestid('sub-reading'))).toEqual([])
     const read = view({ token: USDC_1, balance: 5_000_000n })
     expect(one(read, 'token-head').props['aria-busy']).toBeUndefined()

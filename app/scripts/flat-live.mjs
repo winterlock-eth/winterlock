@@ -305,7 +305,7 @@ try {
   report.terms = await lines('setup-terms')
   await show('network choice')
   if (await panel.eval(`${el('setup-terms')}.dataset.state`) !== 'open') stop(`The panel's terms say no setup now: ${report.terms.join(' ')}`)
-  if (!report.terms.some(l => l.includes(`${formatEther(eth.wei)} test ETH`))) note(`The terms don't name the first ETH: ${report.terms.join(' / ')}`)
+  if (!report.terms.some(l => l.includes(`${formatEther(eth.wei)} ETH for fees`))) note(`The terms don't name the first ETH: ${report.terms.join(' / ')}`)
   took('password, network choice and the relayer’s terms in the panel')
 
   step = 'the setup review'

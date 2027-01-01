@@ -10077,10 +10077,10 @@ a.activity-row:is(:focus-visible, .is-focus) {
    with the gap, on one line in 288. Over them, where Home lists the token under a fold, one muted
    line says where: "Hidden from Home and your balance." or "Under "Other tokens" on Home, as it
    looks like spam.", centred too.
-   A token without a price (any token on a test network, or one outside the fixed list on a
-   main network): the head with its amount alone and one muted line under it, "No price, so not in
-   your dollar balance." (Max, 15 Dec, Q116: shorter; "Test tokens have no price." on a
-   test network); no price line and no chart; the actions and the facts as above. Spending
+   A token without a price (one outside the fixed list on a main network): the head with its
+   amount alone and one muted line under it, "No price, so not in your dollar balance." (Max,
+   15 Dec, Q116: shorter). On a network the wallet has no prices for, the amount alone, with no
+   line about a price; no price line and no chart; the actions and the facts as above. Spending
    caps (the account's approvals) are not on this page: reading them needs an indexer (issue #173
    of the public repository).
    The whole page at 320 × 600 (15 Dec, Max's Q124: "it would be good to not scroll here"),

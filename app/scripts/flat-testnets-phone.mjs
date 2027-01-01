@@ -121,7 +121,7 @@ async function run(chain) {
     await panel.click('network-continue')
     await phone.pair()
     await panel.until(el('wallet-confirm') + ' !== null', 'review', 90_000)
-    assert.equal(await panel.eval(el('setup-network') + '.textContent'), `${name} · Test funds only`)
+    assert.equal(await panel.eval(el('setup-network') + '.textContent'), name)
     const safe = getAddress(await panel.eval(el('wallet-safe') + '.dataset.value'))
     const owner = getAddress(await panel.eval(el('wallet-owner') + '.dataset.value'))
     assert.equal(await client.getCode({ address: safe }), undefined)

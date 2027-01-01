@@ -52,9 +52,8 @@ export const TEXTS = {
   now: 'Now',
   /** the band's value for a screen reader at each point: "3 Dec, 14:00: $3,412.50" */
   point: (time: string, usd: string) => `${time}: $${usd}`,
-  /** under the amount of a token the chain doesn't price, and on a test network */
+  /** under the amount of a token without a price, on a network where other tokens have one */
   noPrice: 'No price, so not in your dollar balance.',
-  testnet: 'Test tokens have no price.',
   network: 'Network',
   contract: 'Contract',
   /** the contract's line for the chain's own coin */
@@ -352,8 +351,8 @@ export function TokenView(props: {
   const at = points && props.at != null && props.at >= 0 && props.at <= last ? props.at : null
   const shownChange = at === null || at === last ? change : pointChange(series!, at, coin!)
   const timeText = (i: number) => (i === last ? TEXTS.now : pointTimeText(pointTime(range!, i, props.now ?? Date.now()), range!))
-  // a test network: its tokens have no price (Home says the same)
-  const testnet = !c.mainnet && !pricedTokens(chain).length
+  // a network whose tokens the wallet has no prices for: no dollar balance, and no line about a price
+  const unpriced = !c.mainnet && !pricedTokens(chain).length
   // where Safe's Transaction Service runs, or the host has its own
   const activity = !!c.service || !!props.hasActivity
   // the poster's figure isn't the amount held (rounded, dust, compact or cut): the facts list it whole
@@ -382,9 +381,9 @@ export function TokenView(props: {
           ) : (
             lines && <SubReading />
           )}
-          {!coin && (
+          {!coin && !unpriced && (
             <p class="poster__sub" data-testid="no-price">
-              {testnet ? TEXTS.testnet : TEXTS.noPrice}
+              {TEXTS.noPrice}
             </p>
           )}
           {price !== null && range && symbol ? (

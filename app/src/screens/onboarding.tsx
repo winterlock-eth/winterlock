@@ -29,7 +29,7 @@ export function Welcome(props: { fixture?: boolean; phone?: boolean; doors?: boo
             <LocalChoice disabled={!can} />
           ) : (
             <>
-              <p class="t-small" data-testid="welcome-networks">{flatTestnets() ? 'Sepolia, Arbitrum Sepolia or Base Sepolia' : 'Local Anvil'} · Test funds only · No backup</p>
+              <p class="t-small" data-testid="welcome-networks">{flatTestnets() ? 'Sepolia, Arbitrum Sepolia or Base Sepolia' : 'Local Anvil'} · No backup</p>
               <Choice testid="welcome-create" primary disabled={!can} to="/setup/start/create" label="Create a new wallet" />
               {props.phone && <Choice testid="welcome-phone" disabled={!can} to="/setup/start/phone" label="Pair Android Signer" />}
               {props.doors && (
@@ -92,7 +92,7 @@ function LocalChoice(props: { disabled: boolean }) {
   if (status === 'error') return <p class="error" role="alert">Couldn’t read this browser’s wallet. Reload to try again.</p>
   return (
     <>
-      <p class="t-small" data-testid="welcome-local">Local Anvil wallet · Test funds only · No backup</p>
+      <p class="t-small" data-testid="welcome-local">Local Anvil wallet · No backup</p>
       {status === 'open' ? (
         <Choice testid="welcome-flat-open" primary disabled={props.disabled} to="/flat" label="Open local wallet" />
       ) : (

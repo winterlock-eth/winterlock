@@ -50,8 +50,6 @@ const RANGE_SPAN: Record<Range, string> = { '24h': '24 hours', '1w': '7 days', '
 const TEXTS = {
   /** the address label above the Safe's address */
   addressLabel: (name: string, chain: string, wallet: boolean) => `${wallet ? `Your ${name}` : name} on ${chain}`,
-  /** the line under the balance on a test network (data-testid="no-price") */
-  testnet: 'Test tokens have no price.',
   /** the line under the balance in dollars: the balance's change, then the range it is over (#178),
    * until the range can be chosen there. No tip on it or on the figure (Max, 14 Dec). */
   changeAfter: (r: Range) => ` · ${RANGE_WORDS[r]}`,
@@ -504,7 +502,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   // the range on the change's line, with the balance in dollars: once the prices and the tokens held
   // are read, where they are worth something
   const ranged = !!aview && !!quotes && heldRead && !!range && !!total && total.usd > 0
-  // a test network: its tokens have no price
+  // a network whose tokens the wallet has no prices for: the balance is in ETH, with no line under it
   const noPrice = !c.mainnet && !pricedTokens(props.chain).length
   // #88: the entries this browser hides, while the app still judges them broken or forged; the list
   // waits for the kept hashes, so that a hidden entry doesn't flash up
@@ -725,11 +723,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
           <p class="poster__sub" data-testid="balance-old">
             {TEXTS.old(oldCounted.length <= there.on.length ? namesOf(oldCounted.map((o) => o.chain)) : null, oldTimes.length === 1 ? oldTimes[0] : null)}
           </p>
-        ) : noPrice ? (
-          <p class="poster__sub" data-testid="no-price">
-            {TEXTS.testnet}
-          </p>
-        ) : loading ? (
+        ) : noPrice ? null : loading ? (
           <SubReading />
         ) : (
           range &&

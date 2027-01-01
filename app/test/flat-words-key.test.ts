@@ -179,7 +179,7 @@ it('refuses a wallet of another version of the contracts, and keeps its keys', a
   for (const version of [undefined, pad('0x01', { size: 20 })]) {
     await putSetting(env.db, 'flat-owner.v1', { ...record, ...(version ? { version } : {}) })
     await expect(stored(env.db)).rejects.toThrow(OldWalletError)
-    await expect(readFlat(env, {} as never)).rejects.toThrow('earlier test version')
+    await expect(readFlat(env, {} as never)).rejects.toThrow('earlier version of Winterlock')
     await expect(prepareEnrollment(env, { call: async () => { throw new Error('asked') } }, {} as never)).rejects.toThrow(OldWalletError)
   }
   await putSetting(env.db, 'flat-owner.v1', { ...record, version: WALLET_VERSION })

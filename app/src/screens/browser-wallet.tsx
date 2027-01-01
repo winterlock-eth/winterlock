@@ -94,7 +94,7 @@ function ChooseNetwork({ onChoose }: { onChoose: (chain: number) => void }) {
           </label>
         ))}
       </fieldset>
-      <p class="t-small">This wallet works on this network only. Test funds only.</p>
+      <p class="t-small">This wallet works on this network only.</p>
       <SetupTerms chain={chain} />
       <ScreenFoot testid="network-foot">
         <button class="btn btn--primary" type="button" data-testid="network-continue" onClick={() => onChoose(chain)}>Continue</button>
@@ -108,7 +108,7 @@ function OldWallet() {
   return (
     <Screen title="Wallet from an earlier version" testid="old-wallet">
       <p>{new OldWalletError().message}</p>
-      <p>Its test funds are still at its address. To start over, remove this extension and add it again. That deletes this wallet’s keys, and its test funds can’t be moved after that.</p>
+      <p>Its funds are still at its address. To start over, remove this extension and add it again. That deletes this wallet’s keys, and its funds can’t be moved after that.</p>
     </Screen>
   )
 }
@@ -310,7 +310,7 @@ export default function BrowserWallet({ path }: { path: string }) {
   if (path === '/settings') return withAlerts(
     <Screen title="Settings" back="/" testid="settings">
       <LockSettings />
-      <p class="t-small">{testnets ? 'Test networks' : 'Local Anvil'} · Test funds only · No backup</p>
+      <p class="t-small">{testnets ? 'Test networks' : 'Local Anvil'} · No backup</p>
       <ExtensionVersion />
     </Screen>
   )
@@ -431,7 +431,7 @@ export default function BrowserWallet({ path }: { path: string }) {
   return (
     <Screen title={review ? 'Create a new wallet' : 'Opening wallet'} testid="wallet-setup">
       {review && <>
-        <p class="note note--pending" data-testid="setup-network" data-chain={review.chain}>{flatNetworkName(review.chain)} · Test funds only</p>
+        <p class="note note--pending" data-testid="setup-network" data-chain={review.chain}>{flatNetworkName(review.chain)}</p>
         {testnets && <SetupTerms chain={review.chain} />}
         <p>{review.phone
           ? 'This creates a Safe with one owner. Your phone holds the manager key and a reusable payment key that can sign transactions and messages for this Safe. This browser stores no signing key.'

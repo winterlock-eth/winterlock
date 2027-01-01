@@ -186,7 +186,7 @@ try {
   assert.deepEqual(await lines('setup-terms'), terms)
   await panel.click('network-continue')
   await panel.until(el('wallet-confirm') + ' !== null', 'review', 90_000)
-  assert.equal(await text('setup-network'), 'Base Sepolia · Test funds only')
+  assert.equal(await text('setup-network'), 'Base Sepolia')
   await panel.until(`${el('setup-terms')}?.dataset.state === 'open'`, 'terms on the review')
   assert.deepEqual(await lines('setup-terms'), terms)
   const safe = getAddress(await value('wallet-safe'))
