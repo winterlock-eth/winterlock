@@ -32,7 +32,7 @@ Missing, incompatible and unverified routes leave the nested position unclassifi
 
 ## Reading the result
 
-`approvalTrace(report)` is also available as `report.inventory.approvals` in the API. Each path starts with an owner of the queried Safe. Later entries identify owners of nested Safes.
+`approvalTrace(report)` is also available as `authorizationInventory(report).approvals`. Each path starts with an owner of the queried Safe. Later entries identify owners of nested Safes.
 
 - `routes` records the request, interface, scope, dependencies and reason for each supported, conditional, incompatible or unknown step. A supported interface alone says nothing about the availability of the required signatures.
 - `shared` identifies repeated credentials, management keys, delegates and verifier addresses with the paths on which they appear. A shared implementation alone cannot authorize a vote. Equal P-256 coordinates identify a repeated passkey across dedicated and shared signers. Their verifier behavior remains conditional.

@@ -7,7 +7,7 @@ The [deployment table](src/lib/deployments.ts) comes from [safe-global/safe-depl
 - A Safe proxy has its own address. The checker hashes the code at the address under review and matches it against [proxy runtimes](src/lib/known.ts) from known factory versions. The reference factory supplies the expected bytes. A match does not establish who deployed this account.
 - The proxy's current implementation can change. Read slot zero and match the singleton by chain, role, address and full code hash. Use the singleton release for version-specific checks, even when it differs from the proxy release. A missing match on either side withholds the owner verdict.
 - Check the fallback handler independently. Only a matching deployment gets a name and version. A handler mismatch leaves the owner count available. See [action results](ACTIONS.md) for supported ERC-1271 handlers and Safe4337Module runtime checks. Custom policies remain unassessed.
-- All code and storage reads for a scan use the same block number. The API also records the block hash and checks it again before returning. The evidence depends on the selected RPC provider.
+- All code and storage reads for a scan use the same block number. The block hash is not recorded or checked. The evidence depends on the selected RPC provider.
 
 The browser retains its legacy owner check for recognized versions. The authorization inventory supports Safe 1.3.0, 1.4.1 and 1.5.0. Other versions keep their observations with a null owner threshold and unknown guard support.
 
@@ -19,7 +19,7 @@ The browser retains its legacy owner check for recognized versions. The authoriz
 | `no-code` | The provider returned empty code at a nonzero address. |
 | `unread` | The code request failed or returned invalid bytes. |
 
-A zero handler slot gives a null entry. An unreadable storage slot fails the scan. The API returns observations under `report.inventory.runtimes`, with the registry revision, source references and hashes. The local API never returns raw RPC error strings.
+A zero handler slot gives a null entry. An unreadable storage slot fails the scan. The library returns the observations as `report.runtimes`, and again as `authorizationInventory(report).runtimes`, with the registry revision, source references and hashes. A failed code read is recorded as `unread`, without the provider's error text.
 
 ## Reproduce the checks
 
