@@ -27,7 +27,8 @@ Commands without a network:
 
 Reading a network (no words):
   read --rpc URL (--safe 0x.. | --member 0x..) --out FILE
-                            Writes the state that an action needs to FILE.
+                            Writes the state that an action needs to FILE,
+                            which must not exist yet.
 
 Actions (words in, each with --rpc URL or --state FILE):
   add-owner --owner 0x..    The Safe adds an owner, and sets the threshold to
@@ -54,8 +55,12 @@ Options of the actions:
   --threshold N             How many owners must approve now, as you know it.
                             The tool stops if it reads another number.
   --yes                     Sign without asking. Needed where there is no
-                            terminal to ask on.
-  --out FILE                Also write {chainId, to, value, data} to FILE.
+                            terminal to ask on. Nobody has read the plan of
+                            such a run. With --rpc the network is read again
+                            and the plan may be another than you saw. With
+                            --state FILE it is the plan of that file.
+  --out FILE                Also write {chainId, to, value, data} to FILE,
+                            which must not exist yet.
   --from 0x..               The account that will send (for the test).
   --records DIR             Where the count of each key's signatures is kept.
                             Default: winterlock-exit-records

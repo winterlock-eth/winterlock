@@ -51,22 +51,30 @@ it starts the program `curl`, which must be installed.
 The tool reads the words from standard input: 12 or 24 words.
 
 - On a terminal it asks for them. They are not shown while you type. The tool switches the
-  terminal's echo off with the program `stty`, and then checks that the echo is off. If it is
-  still on, or `stty` is missing, the tool reads no words from the terminal and says so. Then
+  terminal's echo off with the program `stty`. Then it checks that the echo is off. If the echo
+  is still on, or `stty` is missing, the tool reads no words from the terminal and says so. Then
   install `stty`, or give the words from a file.
-- The words may be on one line or on several. The tool takes all the text that comes. On a
-  terminal that is the first line and everything that is already waiting after it, so a pasted
-  text with line breaks is taken whole and no part of it goes on to the shell. From a file or a
-  pipe it is everything.
+- The words may be on one line or on several. From a file or a pipe the tool takes all the text.
+  On a terminal it takes the first line and the text that comes within a fifth of a second after
+  it. So a pasted text with line breaks is taken whole only if all of it arrives in that time.
+- Text that comes later on a terminal is not read as words. The echo is on again by then, so
+  the terminal shows that text. Where it goes depends on the run. A run that asks before it
+  signs throws away what is waiting when the question comes. After that, the next line is the
+  answer to the question, and only `yes` counts. A run without a question leaves the text to
+  the shell: the shell may run it as a command, and keeps it in its history. That is every run
+  with `--yes`, and the command `addresses`. Words from a file do not have this problem.
 - The whole text must be exactly one set of 12 or 24 words. The tool refuses more words and
   fewer, and it never uses the first 12 of more words.
-- If you type the words by hand, press Enter only once, at the end. The tool waits a fifth of a
-  second for more text after the first line. What you type later than that is not read as words.
+- If you type the words by hand, press Enter only once, at the end.
 - The words are never a command-line argument. The tool refuses arguments that are not options.
 - The tool never prints the words and never writes them to a file. A refusal names a count or
   the place of a wrong word, never a word.
-- If you stop the tool while it asks, the terminal may stay without echo. Type `stty sane` and
-  press Enter to get it back.
+- If you stop the tool while it asks for the words, the terminal may stay without echo. Type
+  `stty sane` and press Enter to put it right.
+- For the fifth of a second after Enter, the terminal is also without line mode. In that time
+  the keys that stop a program, such as Ctrl-C, are read as text and stop nothing, so they
+  cannot leave the terminal in that state. A program that is killed from outside in that time
+  can. `stty sane` puts that right too.
 
 To give the words from a file:
 
@@ -95,11 +103,19 @@ send the transaction. With `--state` the tool signs without showing the transact
 The URL must start with `https://`. The tool takes `http://` only for an endpoint on this
 computer: `127.0.0.1`, `localhost` or `[::1]`.
 
-The tool does not print an endpoint's text as it comes. A message of the endpoint is shown on
-one line, after `The endpoint said:` and in quotation marks, with `?` in the place of every
-character that is not a plain ASCII letter, digit or sign, and cut after 200 characters. One set
-of requests has 90 seconds in all. An answer may have 1 MiB, and all answers of one set 4 MiB.
-Past these limits the tool stops asking.
+For an endpoint on this computer `curl` uses no proxy. For every other endpoint `curl` uses a
+proxy that the environment names, for example in `https_proxy` or `ALL_PROXY`. The requests then
+go through that proxy. `curl` follows no redirect.
+
+The tool does not print an endpoint's text as it comes. It shows a message of the endpoint after
+`The endpoint said:` and in quotation marks. Every character that is not a plain ASCII letter,
+digit or sign becomes `?`. A run of spaces becomes one space. The text is cut after 200
+characters. It is one line of text, and on a narrow terminal a long line wraps. So a part of the
+endpoint's text can start a row of the screen. Read everything up to the closing quotation mark
+as the endpoint's words.
+
+One set of requests has 90 seconds in all. An answer may have 1 MiB, and all answers of one set
+4 MiB. Past these limits the tool stops asking.
 
 A transaction acts on one network only. If the Safe exists on other networks, run the command
 again for each of them.
@@ -107,16 +123,36 @@ again for each of them.
 ## The plan and the question
 
 A command that signs first reads the state and makes its plan. It prints the plan on standard
-error: the network, the Safe, what the transaction does in one sentence, how many owners must
-approve after it, the Safe's nonce and the SafeTx hash. For `register` the plan names the member,
-the row and the deadline.
+error. The plan names the network, the Safe and what the transaction does in one sentence. It
+also names how many owners must approve after it, the Safe's nonce and the SafeTx hash. For
+`register` the plan names the member, the row and the deadline.
 
 Then the tool asks: `Sign this? Type yes and press Enter.` It asks on the terminal and reads the
 answer there, also when the words come from a file. Only `yes` goes on. Before that nothing is
 signed, and no record of a signature is written.
 
+Only an answer that is typed after the question counts. What was typed before the question came
+is thrown away, and the tool says so: nobody had read the plan then. The tool needs `stty` for
+this. Without it the tool does not ask, and refuses.
+
 Where there is no terminal, for example in a script, the tool cannot ask. It prints the plan and
 refuses. Run the command again with `--yes` when the plan is what you want.
+
+With `--yes` nobody has read the plan of that run. A second run with `--rpc` reads the endpoint
+again. It may get another network, another nonce or another threshold than the first run showed,
+and it signs for what it gets. Two things help:
+
+- Sign from a state file. Write the state with `read`. Look at the plan of a run with
+  `--state FILE` and without `--yes`: where there is no terminal, that run prints its plan and
+  stops. Then run the same command with `--state FILE --yes`. The second run makes its plan
+  from the same file, so it is the plan that you read.
+- For `add-owner` and `remove-owner`, give `--threshold N` as well.
+
+```sh
+winterlock-exit read --rpc https://RPC_URL --safe 0xSAFE --out state.json
+winterlock-exit add-owner --owner 0xNEW_OWNER --state state.json --threshold 1         # shows the plan
+winterlock-exit add-owner --owner 0xNEW_OWNER --state state.json --threshold 1 --yes   # signs it
+```
 
 Read the line `After it` with care. `add-owner` and `remove-owner` set the Safe's threshold. The
 number comes from what the endpoint or the state file says about the Safe. If that is wrong, the
@@ -138,7 +174,8 @@ winterlock-exit pay --to 0xSAFE --value 0 --safe 0xSAFE --rpc https://RPC_URL
 ```
 
 Send that transaction. After it the first one can never be carried out. The tool prints this
-command, with the Safe's address, under every Safe transaction.
+command, with the Safe's address, under every Safe transaction. It prints it under a part that
+`--export` makes too: a part stays valid in the same way.
 
 A registration (`register`) stays valid until its deadline. It also ends when another key is
 written to the member's rows of the recovery words, or when the member's manager changes.
@@ -197,6 +234,10 @@ cast send 0xSAFE 0xDATA --rpc-url https://RPC_URL
 Add the option that tells `cast` which account sends. Any account with a little ETH for gas
 will do. The file `tx.json` holds the same transaction as one line:
 `{"chainId": 11155111, "to": "0x…", "value": "0", "data": "0x…"}`.
+
+The tool writes no file over another. If the file of `--out` exists already, the tool refuses at
+the start, before it asks for the words. Give another name, or remove the file. The same holds
+for the file that `read` writes. So a file with that name after a run is always of that run.
 
 Step 2. Test the new owner. Let the new owner approve and send a small transaction of the Safe
 with its own wallet. Go on only when that has worked.
@@ -366,6 +407,10 @@ The records hold no words and no keys. They hold 32-byte digests of what was sig
 - The Safe must have version 1.4.0 or later. The tool takes the versions that the member
   contract takes: every version but those that start with `0.`, `1.0.`, `1.1.`, `1.2.` and
   `1.3.`. The wallets that the extension sets up have version 1.4.1.
+- As a Safe's version the tool takes three numbers of at most four digits with dots between
+  them. After them there may be a tail that starts with `+` or `-`. The tail has at most 12
+  characters: letters, digits, `+`, `-` and `.`. If a contract gives another text as its
+  version, the tool says that the address does not answer as a Safe.
 - The tool trusts what the endpoint or the state file says about the Safe: its owners, its
   threshold and its nonce. Wrong data does not always give a transaction that fails. A false
   threshold makes `add-owner` and `remove-owner` change the Safe's threshold: the plan shows the
@@ -391,7 +436,7 @@ The records hold no words and no keys. They hold 32-byte digests of what was sig
 | 0 | Done. For a command that signs: the transaction was printed, and it passed its test, or there was no test (`--state`, `--export`). |
 | 1 | Refused. The reason is on standard error. No signature left the tool: nothing was printed to send, and nothing signed was sent to an endpoint. |
 | 2 | The command line is wrong. |
-| 3 | A transaction was signed and printed, but the test says that it would fail. No file is written for `--out`. |
+| 3 | A transaction was signed and printed, but the test says that it would fail. No file is written for `--out`. No older file has that name either: the tool refuses a name that is taken. |
 | 4 | A transaction was signed and printed, but the test could not be done: the endpoint gave no answer that the tool could use. The file of `--out` is written. |
 | 5 | A signature was made, but the transaction could not be printed, or the file of `--out` could not be written. The reason is on standard error. |
 
