@@ -305,7 +305,14 @@ export function WalletSend(props: Props) {
         await resumeFlatPayment(env, local, step, pending.hash)
         return pending.original ? reopen() : payee(pending.intent, pending.to, pending.value)
       }
-      const result = await resolveFlatPayment(env, local, pending.hash, step)
+      const result = await resolveFlatPayment(env, local, pending.hash, step).catch(async e => {
+        // Found in a block that isn't final yet, where no block was known (the person's own account
+        // sent it, say): read again, the screen then names the block and checks by itself.
+        if (!(e instanceof FlatWaitingError)) throw e
+        const now = await readPendingFlat(env, local, pending.hash).catch(() => undefined)
+        if (!now || standing(now) === standing(pending)) throw e
+      })
+      if (!result) return reload()
       if (result.status === 'paid' && !pending.original) return payee(pending.intent, pending.to, pending.value)
       reopen()
     })

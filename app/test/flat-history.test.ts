@@ -4,7 +4,7 @@
 // pending with a reason when the RPC has no old state.
 
 import { existsSync } from 'node:fs'
-import { type Hex, TransactionNotFoundError, encodeFunctionData, parseAbi, parseEther } from 'viem'
+import { type Hex, encodeFunctionData, parseAbi, parseEther, TransactionReceiptNotFoundError } from 'viem'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import manifest from '../../contracts/flat-owner.json'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
@@ -161,7 +161,7 @@ localTest('records a payment only once 3 blocks follow it, and shows it included
   expect((await pending())?.included).toEqual(included)
 
   // an RPC that still has the block but not the transaction is behind: the hint stays
-  vi.spyOn(local.client, 'getTransaction').mockRejectedValueOnce(new TransactionNotFoundError({ hash: receipt.transactionHash }))
+  vi.spyOn(local.client, 'getTransactionReceipt').mockRejectedValueOnce(new TransactionReceiptNotFoundError({ hash: receipt.transactionHash }))
   await expect(check(hash)).rejects.toThrow('did not return the transaction')
   expect((await pending())?.included?.transaction).toBe(receipt.transactionHash)
 
@@ -213,7 +213,7 @@ localTest('a reorganization returns an included payment to pending, never to los
   expect(await paidTo()).toBe(100n)
 }, 120_000)
 
-localTest('an RPC without the old state keeps the approval pending, and says why', async () => {
+localTest('an RPC without the old state finds the payment by the Safe’s event; without its logs too, it keeps the approval pending and says why', async () => {
   const { env, local, mine, tx, check, pending, paidTo } = await funded()
   const { client } = local
   const requests: Parameters<typeof local.send>[] = []
@@ -232,11 +232,17 @@ localTest('an RPC without the old state keeps the approval pending, and says why
       throw new Error('missing trie node c767b9d1 (path ) state 0xc767b9d1 is not available, not found')
     return real(args)
   }) as any)
+  // neither the Safe's events nor its state at past blocks: nothing names the transaction
+  const logs = vi.spyOn(client, 'getLogs').mockResolvedValue([])
   await expect(check(hash)).rejects.toBeInstanceOf(HistoryUnavailableError)
   await expect(check(hash)).rejects.toThrow('archive node')
   expect((await pending())?.hash).toBe(hash)
-  reads.mockRestore()
+  // with the chain's logs the Safe's own event names it, and no old state is read
+  logs.mockRestore()
+  reads.mockClear()
   expect(await check(hash)).toMatchObject({ status: 'paid', hash })
+  expect(reads.mock.calls.every(([a]: any) => a.functionName !== 'nonce' || a.blockNumber === undefined || a.blockNumber >= head)).toBe(true)
+  reads.mockRestore()
   expect(await paidTo()).toBe(100n)
 }, 120_000)
 

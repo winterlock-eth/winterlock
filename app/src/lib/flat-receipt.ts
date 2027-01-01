@@ -1,15 +1,16 @@
-// Local SafeL2 1.4.1. Historical state narrows an arbitrarily old payment to
-// one block. The nonce alone never tells us which call won, or if it paid.
+// Local SafeL2 1.4.1. How a Safe transaction ended is read from the Safe's own event for it, whoever
+// called the Safe. Historical state narrows an arbitrarily old payment to one block. The nonce
+// alone never tells us which transaction won, or if it paid.
 //
 // An outcome counts as final only once its block is final on the chain (flat-chain-params.ts):
 // under the chain's finality tag, or enough blocks deep. Before that a reorganization can still
 // take it away, and the approval stays pending.
-import { type Address, type Hex, type TransactionReceipt, getAddress, parseEventLogs } from 'viem'
-import { flatChainParams } from './flat-chain-params'
+import { type Address, type Hex, type Log, type TransactionReceipt, getAddress, parseEventLogs } from 'viem'
+import { flatChainParams, logBlocks } from './flat-chain-params'
 import type { Local } from './flat-owner'
 import type { FlatToken } from './flat-tokens'
-import { HistoryUnavailableError, isHistoryUnavailable } from './log-range'
-import { SAFE_ABI, splitExec } from './safe'
+import { HistoryUnavailableError, isHistoryUnavailable, readChainLogs } from './log-range'
+import { SAFE_ABI } from './safe'
 
 type Client = Local['client']
 
@@ -49,46 +50,51 @@ function stateGone(block: bigint, nonce: bigint, e: unknown): never {
     'Check again with an RPC that keeps the chain\'s history (an archive node).', { cause: e })
 }
 
+/** A Safe transaction as the Safe ran it: the Safe's own event for it, in a transaction's receipt. */
 export interface Execution {
   safeHash: Hex
-  input: Hex
   receipt: TransactionReceipt
   success: boolean
   refund: bigint
   logIndex: number
 }
 
-/** The direct Safe call in transaction `hash`, if it executed this Safe's transaction at `nonce`:
- * its SafeTx hash, input, receipt, success and refund. Undefined for anything else. */
-export async function executionOf(local: Pick<Local, 'client'>, safe: Address, nonce: bigint, hash: Hex): Promise<Execution | undefined> {
-  const { client } = local
-  const sent = await client.getTransaction({ hash })
-  if (!sent.to || getAddress(sent.to) !== safe || sent.value !== 0n || sent.hash !== hash || !sent.blockHash) return
-  const call = splitExec(sent.input)
-  if (!call || call.rest !== '0x') return
-  const t = call.tx
-  // A pure function of the call, the chain and the Safe's address: read at the head, it needs no
-  // historical state.
-  const safeHash = await client.readContract({
-    address: safe, abi: SAFE_ABI, functionName: 'getTransactionHash',
-    args: [t.to, t.value, t.data, t.operation, t.safeTxGas, t.baseGas, t.gasPrice, t.gasToken, t.refundReceiver, nonce],
-  })
-  const receipt = await client.getTransactionReceipt({ hash })
-  const found = parseEventLogs({ abi: SAFE_ABI, eventName: ['ExecutionSuccess', 'ExecutionFailure'], logs: receipt.logs, strict: true })
-    .filter(e => getAddress(e.address) === safe && e.args.txHash === safeHash)
-  if (receipt.status !== 'success' || receipt.transactionHash !== hash || receipt.blockHash !== sent.blockHash ||
-      !receipt.to || getAddress(receipt.to) !== safe || found.length !== 1) return
-  const [event] = found
-  return {
-    safeHash, input: sent.input, receipt, success: event.eventName === 'ExecutionSuccess', refund: event.args.payment,
-    logIndex: event.logIndex,
-  }
+/** The Safe's two events for a transaction it ran. */
+const RAN = SAFE_ABI.filter(x => x.type === 'event' && (x.name === 'ExecutionSuccess' || x.name === 'ExecutionFailure'))
+
+/** The Safe's events for the transactions it ran, among `logs`, in the chain's order. Only the
+ * Safe's own code writes a log at the Safe's address, and a Safe transaction's hash holds the
+ * Safe, the chain and the nonce. So its event says that this Safe transaction ran and how it
+ * ended, whoever called the Safe and however: directly, through a contract, with ETH attached, or
+ * with bytes after the call. */
+const ranIn = (safe: Address, logs: readonly Log[]) =>
+  parseEventLogs({ abi: SAFE_ABI, eventName: ['ExecutionSuccess', 'ExecutionFailure'], logs: logs as Log[], strict: true })
+    .filter(e => getAddress(e.address) === getAddress(safe))
+    .sort((x, y) => Number(x.logIndex) - Number(y.logIndex))
+
+/** Each transaction of `safe` that the chain's transaction `hash` ran, in order. None where that
+ * transaction failed as a whole. */
+export async function executionsIn(local: Pick<Local, 'client'>, safe: Address, hash: Hex): Promise<Execution[]> {
+  const receipt = await local.client.getTransactionReceipt({ hash })
+  if (receipt.status !== 'success' || receipt.transactionHash !== hash) return []
+  return ranIn(safe, receipt.logs).map(e => ({
+    safeHash: e.args.txHash, receipt, success: e.eventName === 'ExecutionSuccess', refund: e.args.payment, logIndex: Number(e.logIndex),
+  }))
 }
 
-/** The transaction that used `nonce`, from the first block whose state shows it used, searched
+/** The Safe transaction `safeHash` as the chain's transaction `hash` ran it. Undefined where it
+ * didn't. The Safe writes its event after the transaction's own calls: of several for one hash, the
+ * last is it. */
+export async function executionOf(local: Pick<Local, 'client'>, safe: Address, safeHash: Hex, hash: Hex): Promise<Execution | undefined> {
+  return (await executionsIn(local, safe, hash)).filter(r => r.safeHash.toLowerCase() === safeHash.toLowerCase()).at(-1)
+}
+
+/** The Safe transaction that used `nonce`, from the first block whose state shows it used, searched
  * from `start` (a block where the nonce was still open: at it, or under it where a reorganization
- * dropped an earlier payment signed before this one) to `latest`. Needs the Safe's state at
- * past blocks: an RPC without it throws HistoryUnavailableError. */
+ * dropped an earlier payment signed before this one) to `latest`. Each Safe transaction that runs
+ * takes the next nonce and writes one event, so in that block the Safe's events count up from the
+ * nonce the block began with: the one at `nonce` is it, whoever called the Safe. Needs the Safe's
+ * state at past blocks: an RPC without it throws HistoryUnavailableError. */
 export async function consumedNonce(local: Local, safe: Address, nonce: bigint, start: bigint, latest: bigint) {
   const { client } = local
   const at = (blockNumber: bigint) => client.readContract({
@@ -103,25 +109,60 @@ export async function consumedNonce(local: Local, safe: Address, nonce: bigint, 
     if (await at(mid) <= nonce) low = mid
     else high = mid
   }
-  if (await at(low) > nonce) throw new Error(`Inconsistent Safe history for nonce ${nonce}. Check again.`)
+  const began = await at(low)
+  if (began > nonce) throw new Error(`Inconsistent Safe history for nonce ${nonce}. Check again.`)
   const block = await client.getBlock({ blockNumber: high })
   const logs = await client.getLogs({ address: safe, blockHash: block.hash }).catch(e => stateGone(high, nonce, e))
-  const events = parseEventLogs({ abi: SAFE_ABI, eventName: ['ExecutionSuccess', 'ExecutionFailure'], logs, strict: true })
-  const matches = []
-  for (const event of events) {
-    const hash = event.transactionHash
-    if (!hash || getAddress(event.address) !== safe) continue
-    // Multiple nonces may execute in one block. Match the Safe's event to
-    // this exact nonce and direct call, independent of transaction ordering.
-    const run = await executionOf(local, safe, nonce, hash)
-    if (!run || run.receipt.blockHash !== block.hash || run.safeHash !== event.args.txHash || run.logIndex !== event.logIndex ||
-        run.refund !== event.args.payment || run.success !== (event.eventName === 'ExecutionSuccess')) continue
-    matches.push(run)
-  }
-  if (matches.length !== 1 || (await client.getBlock({ blockNumber: high })).hash !== block.hash)
-    throw new Error(`No unique direct execution at Safe nonce ${nonce}. Check what executed on chain before paying again.`)
-  return matches[0]
+  const events = ranIn(safe, logs)
+  const unclear = () => new Error(`No unique execution at Safe nonce ${nonce}. Check what executed on chain before paying again.`)
+  // As many events as nonces the block used: else the count doesn't say which one is this nonce's.
+  const event = events[Number(nonce - began)]
+  if (await at(high) - began !== BigInt(events.length) || !event?.transactionHash) throw unclear()
+  const run = (await executionsIn(local, safe, event.transactionHash)).find(r => r.logIndex === Number(event.logIndex))
+  if (!run || run.receipt.blockHash !== block.hash || run.safeHash !== event.args.txHash || run.refund !== event.args.payment ||
+      run.success !== (event.eventName === 'ExecutionSuccess') || (await client.getBlock({ blockNumber: high })).hash !== block.hash) throw unclear()
+  return run
 }
+
+/** How many windows of logs the search by the Safe's event reads, the newest first: each as wide
+ * as the chain's cap for one request (flat-chain-params.ts, logBlocks). */
+export const EVENT_WINDOWS = 24
+
+/** One of the Safe transactions `hashes` as it ran after block `start`, found by the Safe's own
+ * event for it, the newest blocks first. It needs the chain's logs and no state at past blocks,
+ * which a public RPC keeps for minutes or hours only: so a transaction whose hash the wallet was
+ * never told (the person's own account sent it, say) is found without an archive node. Undefined
+ * where the logs read show none of them (another transaction may have used the nonce, or it ran
+ * before the windows read), or the RPC doesn't give them: consumedNonce then says which. */
+export async function executionInLogs(local: Pick<Local, 'client' | 'chain'>, safe: Address, hashes: readonly Hex[],
+  start: bigint, latest: bigint): Promise<Execution | undefined> {
+  const { client, chain } = local
+  const wanted = hashes.map(h => h.toLowerCase())
+  const size = logBlocks(chain)
+  let to = latest
+  for (let windows = 0; to > start && windows < EVENT_WINDOWS; windows++) {
+    const from = to - size + 1n > start + 1n ? to - size + 1n : start + 1n
+    let sent: Hex[]
+    try {
+      const logs = await readChainLogs(chain, range => client.getLogs({ address: safe, events: RAN, ...range, strict: true }),
+        { fromBlock: from, toBlock: to, floor: from, maxRequests: 4 })
+      sent = [...new Set(logs.flatMap(l => (l.transactionHash && wanted.includes((l.args as { txHash: Hex }).txHash.toLowerCase()) ? [l.transactionHash] : [])))]
+    } catch {
+      return undefined
+    }
+    const runs: Execution[] = []
+    for (const hash of sent) runs.push(...(await executionsIn(local, safe, hash)).filter(r => wanted.includes(r.safeHash.toLowerCase())))
+    if (runs.length) return runs.length === 1 ? runs[0] : undefined
+    to = from - 1n
+  }
+  return undefined
+}
+
+/** The Safe transaction that used `nonce` after block `start`: one of `hashes` where the Safe's
+ * event shows that it ran (executionInLogs), else whichever the Safe's state at past blocks leads
+ * to (consumedNonce). */
+export const usedNonce = async (local: Local, safe: Address, nonce: bigint, hashes: readonly Hex[], start: bigint, latest: bigint) =>
+  await executionInLogs(local, safe, hashes, start, latest) ?? consumedNonce(local, safe, nonce, start, latest)
 
 /** One outcome alone: the same payment can be signed again at a nonce still open and end another way,
  * under the same hash. */

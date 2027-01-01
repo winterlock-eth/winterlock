@@ -2,10 +2,11 @@
 // (lib/flat-receipt.ts, finalBlock and confirmation), against fake RPCs: a viem client over a custom
 // transport that answers as public nodes do.
 
-import { type Hex, createPublicClient, custom, numberToHex, parseAbiItem, toHex } from 'viem'
+import { type Hex, createPublicClient, custom, numberToHex, parseAbiItem, toHex, encodeAbiParameters, encodeEventTopics } from 'viem'
 import { afterEach, describe, expect, it } from 'vitest'
 import { FLAT_CHAIN_PARAMS, historyFloor, logBlocks } from '../src/lib/flat-chain-params'
-import { confirmation, consumedNonce, finalBlock } from '../src/lib/flat-receipt'
+import { SAFE_ABI } from '../src/lib/safe'
+import { EVENT_WINDOWS, confirmation, consumedNonce, executionInLogs, finalBlock } from '../src/lib/flat-receipt'
 import {
   HistoryUnavailableError, LongReadError, MAX_HALVINGS, isHistoryUnavailable, isPrunedHistory, isRangeError, readChainLogs, readLogRange,
 } from '../src/lib/log-range'
@@ -261,13 +262,89 @@ describe('consumedNonce error messages', () => {
     expect((err3 as Error).message).toContain('Inconsistent Safe history')
     expect((err3 as Error).message).not.toMatch(/approval is still pending/i)
 
-    // 4) No unique direct execution in the block where the nonce changed
+    // 4) No unique execution in the block where the nonce changed
     const noDirect = localWith({
       readContract: async ({ blockNumber }: { blockNumber: bigint }) => (blockNumber <= 10n ? 3n : 4n),
       getLogs: async () => [],
     })
     const err4 = await consumedNonce(noDirect, SAFE, 3n, 10n, 11n).catch((e: unknown) => e)
-    expect((err4 as Error).message).toContain('unique direct')
+    expect((err4 as Error).message).toContain('No unique execution')
     expect((err4 as Error).message).not.toMatch(/approval is still pending/i)
+  })
+})
+
+describe('executionInLogs: the search by the Safe’s own event', () => {
+  const SAFE = '0x0000000000000000000000000000000000005afe' as const
+  const HASH = word(7n)
+  const asked: [bigint, bigint][] = []
+  const localWith = (chain: number, getLogs: (range: { fromBlock: bigint; toBlock: bigint }) => Promise<unknown[]>) =>
+    ({ chain, client: { getLogs: async (args: { fromBlock: bigint; toBlock: bigint }) => { asked.push([args.fromBlock, args.toBlock]); return getLogs(args) } } }) as never
+
+  it('reads the newest blocks first, in windows of the chain’s cap, and never at or under the block named', async () => {
+    asked.length = 0
+    // Arbitrum Sepolia: 10,000 blocks a request (flat-chain-params.ts)
+    expect(await executionInLogs(localWith(421614, async () => []), SAFE, [HASH], 100_000n, 125_000n)).toBeUndefined()
+    expect(asked).toEqual([[115_001n, 125_000n], [105_001n, 115_000n], [100_001n, 105_000n]])
+    asked.length = 0
+    expect(await executionInLogs(localWith(421614, async () => []), SAFE, [HASH], 20n, 20n)).toBeUndefined()
+    expect(asked).toEqual([])
+  })
+
+  it('stops after its windows, and where the RPC gives no logs', async () => {
+    asked.length = 0
+    expect(await executionInLogs(localWith(421614, async () => []), SAFE, [HASH], 0n, 10_000_000n)).toBeUndefined()
+    expect(asked).toHaveLength(EVENT_WINDOWS)
+    expect(asked.at(-1)).toEqual([10_000_000n - BigInt(EVENT_WINDOWS) * 10_000n + 1n, 10_000_000n - BigInt(EVENT_WINDOWS - 1) * 10_000n])
+    asked.length = 0
+    expect(await executionInLogs(localWith(421614, async () => { throw new Error('history is unavailable') }), SAFE, [HASH], 0n, 50_000n)).toBeUndefined()
+    expect(asked).toHaveLength(1)
+  })
+
+  it('takes no event of another Safe transaction for this one', async () => {
+    asked.length = 0
+    const other = [{ transactionHash: word(9n), args: { txHash: word(8n), payment: 0n } }]
+    // an event for another hash never has its transaction read (the stand-in has no getTransaction)
+    expect(await executionInLogs(localWith(421614, async () => other), SAFE, [HASH], 0n, 5_000n)).toBeUndefined()
+    expect(asked).toEqual([[1n, 5_000n]])
+  })
+})
+
+describe('consumedNonce: the Safe’s events in the block where the nonce was used', () => {
+  const SAFE = '0x0000000000000000000000000000000000005afe' as const
+  const OTHER = '0x0000000000000000000000000000000000000bad' as const
+  const ran = (address: string, name: 'ExecutionSuccess' | 'ExecutionFailure', safeHash: bigint, payment: bigint, logIndex: number, transaction: bigint) => ({
+    address, blockHash: word(11n), blockNumber: 11n, logIndex, transactionIndex: Number(transaction), transactionHash: word(transaction), removed: false,
+    topics: encodeEventTopics({ abi: SAFE_ABI, eventName: name, args: { txHash: word(safeHash) } }),
+    data: encodeAbiParameters([{ type: 'uint256' }], [payment]),
+  })
+  /** Block 11 began with nonce 3 and ended with 3 + `used`; `logs` are the block's. */
+  const localWith = (used: bigint, logs: ReturnType<typeof ran>[]) => ({
+    chain: 11155111,
+    client: {
+      readContract: async ({ blockNumber }: { blockNumber: bigint }) => (blockNumber <= 10n ? 3n : 3n + used),
+      getBlock: async ({ blockNumber }: { blockNumber: bigint }) => ({ number: blockNumber, hash: word(blockNumber) }),
+      getLogs: async () => logs,
+      getTransactionReceipt: async ({ hash }: { hash: string }) => ({
+        status: 'success', transactionHash: hash, blockHash: word(11n), blockNumber: 11n, logs: logs.filter(l => l.transactionHash === hash),
+      }),
+    },
+  }) as never
+
+  it('takes the event at the nonce’s place, whoever called the Safe: two Safe transactions in one block, and other contracts’ logs between', async () => {
+    const logs = [
+      ran(OTHER, 'ExecutionSuccess', 90n, 0n, 0, 100n),
+      ran(SAFE, 'ExecutionFailure', 70n, 5n, 1, 100n),
+      ran(SAFE, 'ExecutionSuccess', 71n, 6n, 4, 101n),
+    ]
+    expect(await consumedNonce(localWith(2n, logs), SAFE, 3n, 10n, 11n)).toMatchObject({ safeHash: word(70n), success: false, refund: 5n, logIndex: 1, receipt: { transactionHash: word(100n) } })
+    expect(await consumedNonce(localWith(2n, logs), SAFE, 4n, 10n, 11n)).toMatchObject({ safeHash: word(71n), success: true, refund: 6n, logIndex: 4, receipt: { transactionHash: word(101n) } })
+  })
+
+  it('names none where the events don’t count up with the nonce', async () => {
+    const logs = [ran(SAFE, 'ExecutionSuccess', 70n, 0n, 1, 100n), ran(SAFE, 'ExecutionSuccess', 71n, 0n, 2, 100n)]
+    // two events, one nonce used: which one is this nonce’s isn’t said
+    await expect(consumedNonce(localWith(1n, logs), SAFE, 3n, 10n, 11n)).rejects.toThrow('No unique execution at Safe nonce 3')
+    // one event, two nonces used
+    await expect(consumedNonce(localWith(2n, logs.slice(0, 1)), SAFE, 4n, 10n, 11n)).rejects.toThrow('No unique execution at Safe nonce 4')
   })
 })

@@ -26,7 +26,7 @@ import { signFlatTree } from './flat-tree'
 import { EMPTY_HEAD, type Key, flatBootstrap, grantStamps } from './flat-bootstrap'
 import { checkCoApproval, parseFlatRequest } from './flat-request'
 import { historyFloor, logBlocks } from './flat-chain-params'
-import { type Execution, type FlatOutcome, FlatWaitingError, confirmation, consumedNonce, executionOf, finalBlock, isNotice, outcomeId } from './flat-receipt'
+import { type Execution, type FlatOutcome, FlatWaitingError, confirmation, executionOf, finalBlock, isNotice, outcomeId, usedNonce } from './flat-receipt'
 import { ASKS_AGAIN, type FlatQuote, deliverFlat, flatRelayUrl, flatTxJson, grantFlat, heldRefusal, sponsorFlat, withFlatRefund } from './flat-relay'
 import { type Core, Refused, recordStatelessThen } from './keylog'
 import { askWords } from './words-ask'
@@ -1733,9 +1733,9 @@ const notFound = (e: unknown) =>
  * transaction is behind or inconsistent: the hint stays, and the check fails. */
 async function recheckIncluded(local: Local, saved: PendingPayment & { included: Included }) {
   const { included } = saved
-  const run = await executionOf(local, saved.safe, BigInt(saved.safeTx.nonce), included.transaction)
+  const run = await executionOf(local, saved.safe, included.winner, included.transaction)
     .catch(e => { if (notFound(e)) return undefined; throw e })
-  if (run?.safeHash === included.winner) return run
+  if (run) return run
   const block = await local.client.getBlock({ blockNumber: BigInt(included.block) })
     .catch(e => { if (notFound(e)) return undefined; throw e })
   if (block?.hash === included.blockHash)
@@ -2148,11 +2148,10 @@ export async function resolveFlatPayment(env: Env, local: Local, expected: Hex, 
       let floor = 0n
       try { floor = walletFloor(k) } catch {}
       const start = BigInt(saved.block) > floor ? BigInt(saved.block) : floor
-      run = await consumedNonce(local, safe, intended, start, blockNumber)
+      run = await usedNonce(local, safe, intended, saved.original ? [saved.hash, saved.original.hash] : [saved.hash], start, blockNumber)
     }
     const winner = run
     const match = winner.safeHash === saved.hash ? saved : saved.original?.hash === winner.safeHash ? saved.original : undefined
-    if (match && approvedInput(match) !== winner.input) throw new Error('The transaction does not match the saved signatures. Check the receipt.')
     await unchanged()
     const outcome = await recordFinal(env, local, saved, winner, {
       status: !match ? 'superseded' : outcomeOf(match, winner.receipt, winner.success),
@@ -2191,8 +2190,8 @@ async function checkSaved(env: Env, local: Local, pending: PendingPayment, step:
   if (state.nonce > tx.nonce) {
     // A transaction seen earlier needs no history; otherwise search for it.
     const winner = (saved.included && await recheckIncluded(local, saved as PendingPayment & { included: Included })) ||
-      await consumedNonce(local, safe, tx.nonce, BigInt(saved.block), blockNumber)
-    if (winner.input !== data || winner.safeHash !== hash || !winner.success)
+      await usedNonce(local, safe, tx.nonce, [hash], BigInt(saved.block), blockNumber)
+    if (winner.safeHash !== hash || !winner.success)
       throw new Error('Another outcome used this nonce. Check the chain without retrying.')
     return { saved, included: { hash: winner.receipt.transactionHash, payment: winner.refund } }
   }
@@ -2260,9 +2259,9 @@ async function finishPayment(env: Env, local: Local, step: typeof stepNone, resu
     included = found
     receipt = await client.getTransactionReceipt({ hash: included.hash })
   }
-  const sent = await client.getTransaction({ hash: included.hash })
-  if (receipt.status !== 'success' || receipt.transactionHash !== included.hash || sent.to?.toLowerCase() !== safe.toLowerCase() ||
-      sent.value !== 0n || sent.input !== data) throw new Error('The transaction does not match the signed payment.')
+  // The Safe's own event for this payment, in a transaction that went through: whoever sent it, and
+  // however it reached the Safe.
+  if (receipt.status !== 'success' || receipt.transactionHash !== included.hash) throw new Error('The transaction does not match the signed payment.')
   checkSuccess(receipt, safe, hash, included.payment)
   const status = outcomeOf(saved, receipt, true)
   // Before its block is final the payment stays pending, with this transaction as a hint
