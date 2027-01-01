@@ -58,6 +58,19 @@ export function accountHeadline(r: AccountReport): string | null {
 export function safeLine(r: SafeReport): string | null {
   const v = r.verdict
   if (v.kind !== 'exposed' || r.owners.some((o) => o.facts.kind === 'safe')) return null
+  const published = r.owners.filter((o) => o.class === 'exposed' && (o.facts.kind === 'key' || o.facts.kind === 'delegated-key') && o.facts.published).length
+  if (published >= v.threshold) {
+    if (v.owners === 1) return 'Its only signer’s private key is public: anyone can sign for it.'
+    return published === 1
+      ? `It needs ${v.threshold} of its ${v.owners} signers, and 1 has a published private key: anyone can sign for it and reach the threshold.`
+      : `It needs ${v.threshold} of its ${v.owners} signers, and ${published} have published private keys: anyone can sign for them and reach the threshold.`
+  }
+  if (published > 0) {
+    const rest = v.exposed - published
+    const pub = published === 1 ? '1 has a published private key, so anyone can sign for it' : `${published} have published private keys, so anyone can sign for them`
+    const other = rest === 1 ? '1 more has shown its public key' : `${rest} more have shown their public key`
+    return `It needs ${v.threshold} of its ${v.owners} signers. ${pub}; ${other}. A strong enough computer could work out the private ${rest === 1 ? 'key' : 'keys'} from that. None that we know of can.`
+  }
   if (v.owners === 1) return 'Its only signer has already shown its public key. A strong enough computer could work out the private key from it. None that we know of can.'
   return `It needs ${v.threshold} of its ${v.owners} signers, and ${v.exposed} ${v.exposed === 1 ? 'has' : 'have'} already shown ${v.exposed === 1 ? 'its' : 'their'} public key. A strong enough computer could work out the private ${v.exposed === 1 ? 'key' : 'keys'} from that. None that we know of can.`
 }

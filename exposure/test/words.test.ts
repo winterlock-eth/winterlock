@@ -101,6 +101,39 @@ describe('the answer and what to do', () => {
     expect(safeLine(safe(1, ['exposed']))).toContain('Its only signer has already shown its public key.')
   })
 
+  it('an exposed Safe with published private keys says anyone can sign for them', () => {
+    const pub = (list = 'the keys that are the numbers 1 to 10'): OwnerFacts => ({ kind: 'key', nonce: 0, published: list })
+    const key: OwnerFacts = { kind: 'key', nonce: 1 }
+
+    // Enough published keys to reach the threshold (matches sep:0x89A6…5687: 3 of 4, 3 published)
+    const threeOfFour = safe(3, ['exposed', 'exposed', 'exposed', 'not-known'], 0, {}, [pub(), pub(), pub(), { kind: 'key', nonce: 0 }])
+    expect(safeHeadline(threeOfFour)).toBe('Some of this Safe’s private keys are public')
+    expect(safeLine(threeOfFour)).toBe('It needs 3 of its 4 signers, and 3 have published private keys: anyone can sign for them and reach the threshold.')
+    expect(safeLine(threeOfFour)).not.toContain('None that we know of can.')
+
+    const oneOfOne = safe(1, ['exposed'], 0, {}, [pub()])
+    expect(safeLine(oneOfOne)).toBe('Its only signer’s private key is public: anyone can sign for it.')
+
+    const oneOfTwo = safe(1, ['exposed', 'not-known'], 0, {}, [pub(), { kind: 'key', nonce: 0 }])
+    expect(safeLine(oneOfTwo)).toBe('It needs 1 of its 2 signers, and 1 has a published private key: anyone can sign for it and reach the threshold.')
+
+    // Fewer published keys than the threshold
+    const mixedOne = safe(2, ['exposed', 'exposed', 'not-known'], 0, {}, [pub(), key, { kind: 'key', nonce: 0 }])
+    expect(safeLine(mixedOne)).toBe('It needs 2 of its 3 signers. 1 has a published private key, so anyone can sign for it; 1 more has shown its public key. A strong enough computer could work out the private key from that. None that we know of can.')
+
+    const mixedTwo = safe(3, ['exposed', 'exposed', 'exposed', 'not-known'], 0, {}, [pub(), pub(), key, { kind: 'key', nonce: 0 }])
+    expect(safeLine(mixedTwo)).toBe('It needs 3 of its 4 signers. 2 have published private keys, so anyone can sign for them; 1 more has shown its public key. A strong enough computer could work out the private key from that. None that we know of can.')
+
+    const mixedRestPlural = safe(3, ['exposed', 'exposed', 'exposed', 'not-known'], 0, {}, [pub(), key, key, { kind: 'key', nonce: 0 }])
+    expect(safeLine(mixedRestPlural)).toBe('It needs 3 of its 4 signers. 1 has a published private key, so anyone can sign for it; 2 more have shown their public key. A strong enough computer could work out the private keys from that. None that we know of can.')
+
+    for (const r of [threeOfFour, oneOfOne, oneOfTwo, mixedOne, mixedTwo, mixedRestPlural]) {
+      const s = safeLine(r)!
+      expect(s.replace(/Safe’s|Safes?\b/g, '')).not.toMatch(/\bsafe\b|\bsecure\b|quantum-proof|quantum-safe/i)
+      expect(s).not.toMatch(/\bscore\b|\d+\s*%|\byears?\b|\bnow\b|\burgent|never signed/i)
+    }
+  })
+
   it('leaves the numbers to the other sentences where a Safe is among the signers', () => {
     expect(safeLine(safe(1, ['exposed'], 0, {}, [{ kind: 'safe', report: five } as OwnerFacts]))).toBeNull()
   })
