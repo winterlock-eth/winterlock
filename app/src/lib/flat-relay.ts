@@ -88,6 +88,9 @@ export function heldRefusal(path: string, post: boolean, chain?: number) {
 /** Forget every Retry-After, for tests. */
 export const forgetHeldRefusals = () => held.clear()
 
+/** Refusals that name the time they end as `resetsAt`, also where no Retry-After came with them. */
+const RESET_CODES = ['setup_daily_cap', 'removal_failed_often', 'words_too_often', 'removals_daily_cap', 'changes_daily_cap']
+
 /** Retry-After in seconds: a number, or an HTTP date. A page reads it only where the relayer
  * exposes it to other origins (Access-Control-Expose-Headers); without it, the wait a refusal
  * carries in its body (the day's reset) or the relayer's documented one for its code. */
@@ -96,7 +99,7 @@ export function retryAfterOf(header: string | null, status: number, code?: strin
   if (header && /^\d+$/.test(header.trim())) return Number(header.trim())
   if (header && Number.isFinite(Date.parse(header))) return seconds(Date.parse(header))
   const reset = Date.parse(String(extra.resetsAt ?? ''))
-  if ((code === 'setup_daily_cap' || code === 'removal_failed_often' || code === 'words_too_often') && Number.isFinite(reset)) return seconds(reset)
+  if (code !== undefined && RESET_CODES.includes(code) && Number.isFinite(reset)) return seconds(reset)
   if (code === 'rate_limited' || code === 'busy_new_safes' || code === 'busy_node_calls') return 60
   if (status === 503) return 30
   return undefined

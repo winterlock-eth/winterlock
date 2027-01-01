@@ -2,6 +2,7 @@
 // device" in the wallet, from Devices that pay (screens/devices.tsx), and "Join a wallet" in the new
 // browser, from the welcome's More options; and what a browser shows once its key was removed.
 
+import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import type { Address } from 'viem'
 import { flatManagerSession } from '../core/flat-manager-client'
@@ -10,11 +11,14 @@ import { FLAT_TESTNETS, flatTestnets } from '../lib/flat-networks'
 import { JOIN_REFUSED, type Joining, type NewDevice, addDevice, checkJoin, currentJoin, inviteDevice, joinWallet, readAnswer, readInvite } from '../lib/flat-device-join'
 import { connectFlat, selectFlatNetwork, stored } from '../lib/flat-owner'
 import { noManager } from '../lib/flat-phone'
+import { relayerFailed } from '../lib/flat-relay'
 import { Refused } from '../lib/keylog'
+import { relayerConfigured } from '../lib/own-send'
 import { Addr, CopyButton, ErrorLine, HoldButton, Progress, Screen, ScreenFoot, go, useAction } from '../ui'
 import { useWallet } from '../wallet-context'
 import { DEVICE_TEXTS, DEVICES } from './devices'
 import { hasLocalWallet } from './intro'
+import { OwnManage } from './own-manage'
 import { Fact, SECURITY_TEXTS } from './security'
 import { JOIN_SETUP } from './side-doors'
 
@@ -89,10 +93,11 @@ function Copy(props: { label: string; note: string; value: string; button: strin
   )
 }
 
-/** The wallet's side: its code and the answer to it, then the new device's words and the hold. */
+/** The wallet's side: its code and the answer to it, then the new device's words and the hold.
+ * `own`: the fold for sending the grant from the person's own account, where the build has a relayer. */
 export function AddDeviceView(p: {
   chain: number; code: string; answer: string; device?: NewDevice; done?: boolean; holder?: 'phone'; act?: Act
-  onAnswer: (v: string) => void; onNext: () => void; onAdd: () => void
+  onAnswer: (v: string) => void; onNext: () => void; onAdd: () => void; own?: ComponentChildren
 }) {
   const T = JOIN_TEXTS
   const network = shownName(p.chain)
@@ -118,6 +123,7 @@ export function AddDeviceView(p: {
         </dl>
       </div>
       <ErrorLine error={p.act?.error ?? null} />
+      {p.own}
       {p.act?.busy ? <Progress step={p.act.step} started={p.act.started} />
         : <ScreenFoot><HoldButton label={T.hold} testid="device-add-hold" onDone={p.onAdd} /></ScreenFoot>}
     </Screen>
@@ -147,6 +153,8 @@ export function AddDevice({ onAdded }: { onAdded: () => void }) {
   // what was read, with the answer it was read from: the words shown and the key granted are one
   const [device, setDevice] = useState<NewDevice>()
   const [done, setDone] = useState(false)
+  // the relayer didn't send the grant: the way from the own account opens
+  const [ownOpen, setOwnOpen] = useState(false)
   const connect = async () => {
     const { chain, holder } = await stored(env.db)
     if (flatTestnets()) selectFlatNetwork(chain)
@@ -176,11 +184,29 @@ export function AddDevice({ onAdded }: { onAdded: () => void }) {
       try {
         await addDevice(env, manager, local, made.code, device!, step)
         setDone(true)
+      } catch (e) {
+        if (relayerFailed(e)) setOwnOpen(true)
+        throw e
       } finally {
         onAdded()
         manager.end()
       }
-    })} />
+    })}
+    own={relayerConfigured() && device ? (
+      <OwnManage open={ownOpen} disabled={act.busy}
+        flow={async (local, step) => {
+          const manager = made.holder === 'phone' || local.own === 'check' ? noManager : flatManagerSession()
+          try {
+            await addDevice(env, manager, local, made.code, device, step)
+          } finally {
+            manager.end()
+          }
+        }}
+        onDone={() => {
+          onAdded()
+          setDone(true)
+        }} />
+    ) : undefined} />
 }
 
 /** The new browser's side: the wallet's code, then this browser's answer and what to compare. */

@@ -22,7 +22,7 @@ import {
   type Env, FLAT_VAULT_LOCK, type Local, NotShownError, OWNER_ABI, type Root, TEAM_RIGHTS, WORDS_ROW, addresses, connectFlat, context,
   editBody, readMember, savedKeys, sendFlatBatch, stored, whenShown, wordsChanged,
 } from './flat-owner'
-import { flatRelayUrl, flatSigners, wordsFlat } from './flat-relay'
+import { RelayError, flatRelayUrl, flatSigners, wordsFlat } from './flat-relay'
 import { OwnCallReady } from './own-manage'
 import { type Core, Refused, recordStatelessThen } from './keylog'
 import { type Sealed, openRecord } from './sealed'
@@ -67,6 +67,8 @@ export interface WordsNetwork {
   /** missing where it couldn't be read: `error` says why */
   state?: WordsState
   error?: string
+  /** the relayer's code for `error`, where it refused */
+  code?: string
   /** signed requests for it wait here, so it goes on without any words */
   ready?: boolean
   /** Only the wallet's first words can sign for it: its signer isn't there yet, or never changed. */
@@ -387,7 +389,7 @@ export async function sendWords(env: Env, networks: Connected[], step: (label: s
         result = { chain: n.chain, state, ...(state === 'new' ? { others: await othersAt(place).catch(() => undefined) } : {}) }
         await settle(env.db, j, result)
       } catch (e) {
-        result = { chain: n.chain, error: short(e) }
+        result = { chain: n.chain, error: short(e), ...(e instanceof RelayError && e.code ? { code: e.code } : {}) }
       }
       out.push(result)
       seen(result)

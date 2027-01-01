@@ -4,6 +4,7 @@
 // wallet's phone's comes from this browser's record, and any other is told by its date and its
 // check code.
 
+import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Address } from 'viem'
 import { flatManagerSession } from '../core/flat-manager-client'
@@ -12,9 +13,12 @@ import { type ListedDevice, type OtherKeys, type WalletDevices, paysFrom, remove
 import { flatTestnets } from '../lib/flat-networks'
 import { NO_WORDS, blockRow, connectFlat, selectFlatNetwork, stored } from '../lib/flat-owner'
 import { noManager } from '../lib/flat-phone'
+import { relayerFailed } from '../lib/flat-relay'
+import { relayerConfigured } from '../lib/own-send'
 import { ErrorLine, HoldButton, Progress, Screen, ScreenFoot, useAction } from '../ui'
 import { useWallet } from '../wallet-context'
 import { AddDevice } from './device-join'
+import { OwnManage } from './own-manage'
 import { Fact, Row, SECURITY_TEXTS } from './security'
 
 export const DEVICES = '/security/devices'
@@ -158,9 +162,11 @@ export function DevicesView({ read, block }: { read: WalletDevices; block?: stri
 }
 
 /** A device's removal: what goes and on which network, then the hold; `done` once the chain has it.
- * `act`: the removal as it runs, or why it stopped, after which the hold goes on where it was. */
-export function RemoveView({ read, block, act, done, onRemove }: {
+ * `act`: the removal as it runs, or why it stopped, after which the hold goes on where it was.
+ * `own`: the fold for sending it from the person's own account, where the build has a relayer. */
+export function RemoveView({ read, block, act, done, onRemove, own }: {
   read: WalletDevices; block: string; act?: Pick<ReturnType<typeof useAction>, 'step' | 'started' | 'busy' | 'error'>; done?: boolean; onRemove: () => void
+  own?: ComponentChildren
 }) {
   const T = DEVICE_TEXTS
   const { chain, safe, holder, devices } = read
@@ -188,6 +194,7 @@ export function RemoveView({ read, block, act, done, onRemove }: {
         </dl>
       </div>
       <ErrorLine error={act?.error ?? null} />
+      {own}
       {act?.busy ? <Progress step={act.step} started={act.started} />
         : <ScreenFoot><HoldButton label={T.hold} tone="danger" testid="removal-hold" onDone={onRemove} /></ScreenFoot>}
     </Screen>
@@ -203,6 +210,8 @@ export default function Devices({ path }: { path: string }) {
   const [read, setRead] = useState<WalletDevices | null>(null)
   // the device whose removal was last started, and whether it is done
   const [last, setLast] = useState<{ block: string; done?: true } | null>(null)
+  // the relayer didn't send a removal: the way from the own account opens
+  const [ownOpen, setOwnOpen] = useState(false)
   const stale = useRef(false)
   const [block, action] = path.split('/').slice(3)
   const load = () => act.run(async step => {
@@ -219,11 +228,32 @@ export default function Devices({ path }: { path: string }) {
     try {
       await removeDevice(env, manager, await connectFlat(), d, step)
       setLast({ block, done: true })
+    } catch (e) {
+      if (relayerFailed(e)) setOwnOpen(true)
+      throw e
     } finally {
       stale.current = true
       manager.end()
     }
   })
+  /** The same removal for the person's own account (own-manage.tsx): signed here, handed out, and
+   * found on the chain once their account has sent it. A look at the chain needs no manager key. */
+  const ownFold = relayerConfigured() ? (
+    <OwnManage open={ownOpen} disabled={removal.busy}
+      flow={async (local, step) => {
+        const d = read!.devices.find(d => String(d.block) === block)!
+        const manager = read!.holder === 'phone' || local.own === 'check' ? noManager : flatManagerSession()
+        try {
+          await removeDevice(env, manager, local, d, step)
+        } finally {
+          manager.end()
+        }
+      }}
+      onDone={() => {
+        stale.current = true
+        setLast({ block, done: true })
+      }} />
+  ) : undefined
   useEffect(() => { void load() }, [env])
   // The list as it was serves the removal's own screen until it is left.
   useEffect(() => {
@@ -236,7 +266,7 @@ export default function Devices({ path }: { path: string }) {
   if (block === 'add') return <AddDevice onAdded={() => { stale.current = true }} />
   if (read && block && action === 'remove') return (
     <RemoveView read={read} block={block} act={removal.busy || last?.block === block ? removal : undefined} done={last?.block === block && last.done}
-      onRemove={() => void remove()} />
+      onRemove={() => void remove()} own={ownFold} />
   )
   if (read) return <DevicesView read={read} block={block} />
   return (

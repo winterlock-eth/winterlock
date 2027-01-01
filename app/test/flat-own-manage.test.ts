@@ -14,13 +14,14 @@ import { flatNetworkName } from '../src/lib/flat-networks'
 import { addDevice, checkJoin, inviteDevice, joinWallet, readAnswer } from '../src/lib/flat-device-join'
 import { removeDevice, walletDevices } from '../src/lib/flat-devices'
 import { type Local, OWNER_ABI, WORDS_ROW, blockRow, connectFlat, flatPayment, readFlat, setupFlat, stored } from '../src/lib/flat-owner'
-import { WORDS_CHANGE_REFUSED, makeWords, ownWords, readWords, signWords, takeOldWords, unfinishedWords } from '../src/lib/flat-words'
+import { WORDS_CHANGE_REFUSED, makeWords, ownWords, readWords, sendWords, signWords, takeNewWords, takeOldWords, unfinishedWords } from '../src/lib/flat-words'
 import type { Core } from '../src/lib/keylog'
 import { type OwnCallOf, OwnCallReady, OwnNotSent, mayOwnSign, ownCallDeadline, ownLocal, timeLeft } from '../src/lib/own-manage'
 import { callJson, sendPageLink } from '../src/lib/own-send'
 import { MULTISEND } from '../src/lib/safe'
 import * as admin from '../src/wasm/admin.js'
 import { directCore, freshDb, wasm } from './flat-helpers'
+import { another } from './second-chain'
 import { plain, sendPage } from './send-page-script'
 
 await vi.hoisted(async () => {
@@ -229,6 +230,62 @@ describe.skipIf(!built)('a management call from the own account', () => {
     // and again: nothing left to do
     await ownWords(env, ownLocal(local))
   }, 120_000)
+
+  it('changes the words network by network: where one approval runs out, only that network is approved again', async () => {
+    const [here, there] = [await chain(), await another()]
+    const a = await browser()
+    const { env, manager } = a
+    await setupFlat(env, manager, here)
+    const first = (await manager.call<string[]>('managerWords', { seed: hexToBytes((await stored(env.db) as unknown as { managerSeed: Hex }).managerSeed) })).join(' ')
+    const networks = [{ chain: here.chain, local: here }, { chain: there.chain, local: there }]
+    const shown = async () => (await readWords(env, networks)).networks.map(n => [n.chain, n.state, !!n.ready])
+    // A first change, sent directly, sets the wallet up on the second network too.
+    const start = await readWords(env, networks)
+    const second = await makeWords(manager)
+    await signWords(env, manager, start, { old: await takeOldWords(manager, start, first), next: second.seed }, quiet)
+    expect((await sendWords(env, networks, quiet)).map(n => n.state)).toEqual(['new', 'new'])
+    const secondText = second.words.join(' ')
+
+    // The next one is approved for both, and the own account sends the first network's call.
+    const read = await readWords(env, networks)
+    const third = await makeWords(manager)
+    await signWords(env, manager, read, { old: await takeOldWords(manager, read, secondText), next: third.seed }, quiet)
+    expect(await shown()).toEqual([[31337, 'old', true], [31338, 'old', true]])
+    const call = await handedOut(ownWords(env, ownLocal(here)))
+    expect(call.chain).toBe(31337)
+    await here.send(call.to, call.data)
+    await ownWords(env, ownLocal(here, true))
+    // which networks are done, and which are still open
+    expect(await unfinishedWords(env.db)).toEqual([31338])
+    expect(await shown()).toEqual([[31337, 'new', false], [31338, 'old', true]])
+
+    // Too late on the second network: nothing is handed out there, and it shows as not approved.
+    await there.client.request({ method: 'evm_increaseTime' as never, params: [7200] as never })
+    await there.client.request({ method: 'evm_mine' as never, params: [] as never })
+    await expect(ownWords(env, ownLocal(there))).rejects.toThrow(WORDS_CHANGE_REFUSED.ownStale(flatNetworkName(31338)))
+    expect(await shown()).toEqual([[31337, 'new', false], [31338, 'old', false]])
+    expect(await unfinishedWords(env.db)).toEqual([31338])
+
+    // The change goes on: approved again for that network alone, with both sets of words.
+    const late = await readWords(env, networks)
+    const block = await here.client.getBlockNumber()
+    await signWords(env, manager, late, { old: await takeOldWords(manager, late, secondText), next: await takeNewWords(manager, late, third.words.join(' ')) }, quiet)
+    expect(await shown()).toEqual([[31337, 'new', false], [31338, 'old', true]])
+    // nothing more for the network that has the new words
+    await ownWords(env, ownLocal(here))
+    const again = await handedOut(ownWords(env, ownLocal(there)))
+    expect(again.chain).toBe(31338)
+    expect(ownCallDeadline(again)).toBeGreaterThan(ownCallDeadline(call))
+    await there.send(again.to, again.data)
+    await ownWords(env, ownLocal(there, true))
+    expect(await unfinishedWords(env.db)).toBeUndefined()
+    // both networks have the same new words, and nothing was sent twice where it had landed
+    const done = (await readWords(env, networks)).networks
+    expect(done.map(n => [n.chain, n.state, !!n.ready])).toEqual([[31337, 'old', false], [31338, 'old', false]])
+    expect(done[0].key).toBe(done[1].key)
+    expect(done[0].key).not.toBe(read.networks[0].key)
+    expect(await here.client.getBlockNumber()).toBe(block)
+  }, 240_000)
 
   it('hands out nothing for words whose approval no longer counts', async () => {
     const local = await chain()

@@ -11,6 +11,7 @@
 
 import { type Address, type Hex, decodeFunctionData, hexToBytes, bytesToHex, parseAbi } from 'viem'
 import { type Local, OWNER_ABI } from './flat-owner'
+import { clockTime } from './flat-refusals'
 import { MULTISEND } from './safe'
 
 /** The call a management flow would send, handed out for the person's own account. */
@@ -83,7 +84,7 @@ export function ownCallDeadline(call: Pick<OwnCallOf, 'to' | 'data'>): bigint {
 /** "14:05", and how long that is from `now` (ms): for the fold's line about the time left. */
 export function timeLeft(deadline: bigint, now: number): { over: boolean; at: string; left: string } {
   const seconds = Number(deadline) - Math.floor(now / 1000)
-  const at = new Date(Number(deadline) * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  const at = clockTime(new Date(Number(deadline) * 1000))
   const minutes = Math.floor(seconds / 60)
   return { over: seconds <= 0, at, left: minutes >= 2 ? `${minutes} minutes` : seconds >= 60 ? '1 minute' : `${Math.max(seconds, 0)} seconds` }
 }
@@ -91,8 +92,10 @@ export function timeLeft(deadline: bigint, now: number): { over: boolean; at: st
 /** Words for a management call from the own account. */
 export const OWN_MANAGE_TEXTS = {
   title: 'Send it yourself',
-  /** `what`: "removal", "new device", "change of words", "payment key" */
-  note: (what: string) => `An ordinary account of yours can send this ${what} in the relayer’s place. It is signed here as usual, and the account that sends it pays the network fee. The relayer is not asked.`,
+  /** `signed`: the signing is done already (a change of words) */
+  note: (signed: boolean) => (signed
+    ? 'An ordinary account of yours can send this in the relayer’s place, as you approved it. That account pays the network fee. The relayer is not asked.'
+    : 'An ordinary account of yours can send this in the relayer’s place. It is signed as usual, and that account pays the network fee. The relayer is not asked.'),
   prepare: 'Sign and prepare it for my account',
   /** where the signing is done already (a change of words) */
   prepareSigned: 'Prepare it for my account',
