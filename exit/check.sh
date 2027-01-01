@@ -178,11 +178,13 @@ passes w3 pay --to "$R1" --value 250000000000000000 --safe "$s3"
 send "$tmp/tx.json" "$A0"
 same "$(balance "$R1")" 250000000000000000 "balance of the receiver"
 same "$(balance "$s3")" 750000000000000000 "balance of the Safe"
-# More than the Safe holds: the tool says that it would fail, and ends with exit code 3.
+# More than the Safe holds: the tool says that it would fail, ends with exit code 3, and writes
+# no file for --out.
 code=0
-tool w3 pay --to "$R1" --value 5000000000000000000 --safe "$s3" --rpc "$url" --records "$tmp/records" > "$tmp/out.txt" || code=$?
+tool w3 pay --to "$R1" --value 5000000000000000000 --safe "$s3" --rpc "$url" --records "$tmp/records" --out "$tmp/failed.json" > "$tmp/out.txt" || code=$?
 [ "$code" = 3 ] && grep -q "It would FAIL on the latest block" "$tmp/out.txt" || fail "a payment of more than the Safe holds was not said to fail"
-echo "   a payment of more than the Safe holds: said to fail"
+[ ! -e "$tmp/failed.json" ] || fail "a transaction that failed its test was written to the file of --out"
+echo "   a payment of more than the Safe holds: said to fail, and not written to a file"
 
 echo "== (d) two approvals: the member and an ordinary owner, who sends or signs"
 passes w3 add-owner --owner "$A1" --safe "$s3"

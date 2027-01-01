@@ -265,7 +265,7 @@ The records hold no words and no keys. They hold 32-byte digests of what was sig
 | 0 | Done. |
 | 1 | Refused. The reason is on standard error. Nothing was printed to send. |
 | 2 | The command line is wrong. |
-| 3 | The transaction was printed, but the test says that it would fail. |
+| 3 | The transaction was printed, but the test says that it would fail. No file is written for `--out`. |
 
 ## Tests
 

@@ -47,7 +47,8 @@ fn configuration(url: &str, bodies: &[String]) -> String {
         if n > 0 {
             out.push_str("next\n");
         }
-        out.push_str("silent\nshow-error\nmax-time = 60\nproto = \"=http,https\"\n");
+        // globoff: the URL is one address, also with brackets or braces in it.
+        out.push_str("silent\nshow-error\ngloboff\nmax-time = 60\nproto = \"=http,https\"\n");
         out.push_str("header = \"Content-Type: application/json\"\n");
         out.push_str(&format!("url = {}\ndata = {}\n", quoted(url), quoted(body)));
     }
@@ -105,8 +106,9 @@ impl Rpc for Curl {
             .map(|(id, (method, params))| json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }).to_string())
             .collect();
         let failed = |why: String| format!("Asking the endpoint failed: {why}");
+        // -q first: only this configuration, not a .curlrc of the user.
         let mut child = Command::new("curl")
-            .args(["--config", "-"])
+            .args(["-q", "--config", "-"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -228,6 +230,7 @@ pub mod tests {
         assert!(lines.contains(&r#"url = "http://h/?a=\"b\\""#));
         assert!(lines.contains(&r#"data = "{\"method\":\"eth_chainId\"}""#));
         assert_eq!(lines.iter().filter(|l| l.starts_with("proto = ")).count(), 2);
+        assert_eq!(lines.iter().filter(|l| **l == "globoff").count(), 2);
     }
 
     #[test]

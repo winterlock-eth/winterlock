@@ -378,16 +378,21 @@ fn test(rpc: Option<&dyn Rpc>, from: Option<&Address>, to: &Address, data: &[u8]
     })
 }
 
+/// Prints the report and writes the file of `--out`: never a transaction that failed its test, so
+/// that whatever takes the file gets one that passed or could not be tested.
 fn finish(env: &mut Env, action: &Action, report: &Report) -> Result<Done, Failure> {
-    if let Some(path) = &action.out {
-        write_file(path, &format!("{}\n", report.line()))?;
-    }
+    let failed = matches!(report.test, Test::Fail(_));
     let mut text = report.text()?;
-    if let Some(path) = &action.out {
-        text += &format!("\nWrote the transaction to {}.", path.display());
+    match &action.out {
+        Some(path) if failed => text += &format!("\nNothing was written to {}, because the test failed.", path.display()),
+        Some(path) => {
+            write_file(path, &format!("{}\n", report.line()))?;
+            text += &format!("\nWrote the transaction to {}.", path.display());
+        }
+        None => (),
     }
     print(env.out, &text)?;
-    Ok(if matches!(report.test, Test::Fail(_)) { Done::WouldFail } else { Done::Ok })
+    Ok(if failed { Done::WouldFail } else { Done::Ok })
 }
 
 /// A transaction of the Safe, approved through the member by the words' payment key.
@@ -1052,11 +1057,21 @@ mod tests {
         let member = wallet(ABANDON_12, SAFE);
         let held = state(Some(safe_state(vec![member.address], 1)), vec![member.clone()]);
         let rpc = network_of(held, Some("execution reverted: GS013"));
-        let line = format!("pay --to {} --value 1 --rpc http://x --safe {} --records {} --from {}", checksum(&NEW), checksum(&SAFE), folder.0.display(), checksum(&EOA));
+        let out = folder.0.join("tx.json");
+        let line = format!(
+            "pay --to {} --value 1 --rpc http://x --safe {} --records {} --from {} --out {}",
+            checksum(&NEW),
+            checksum(&SAFE),
+            folder.0.join("r").display(),
+            checksum(&EOA),
+            out.display()
+        );
         let done = ran(&line, ABANDON_12, Some(&rpc));
         assert_eq!(done.end, Ok(Done::WouldFail));
         assert!(done.out.contains("It would FAIL on the latest block: execution reverted: GS013"), "{}", done.out);
         assert!(done.out.contains("Do not send it as it is."));
+        // the file of --out never holds a transaction that failed its test
+        assert!(done.out.contains("Nothing was written to") && !out.exists());
     }
 
     /// Contracts that compute another hash than this tool: nothing is signed.
