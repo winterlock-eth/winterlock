@@ -97,7 +97,7 @@ describe('whether the own account can send in the relayer’s place', () => {
       throw new TypeError('Failed to fetch')
     }))
     const unanswered = await quoteFlat(CHAIN, WALLET, tx).catch((e: unknown) => e)
-    expect((unanswered as Error).message).toBe('Failed to fetch')
+    expect((unanswered as Error).message).toBe('The relayer can’t be reached right now. Check your connection, or try again in a minute.')
     expect(relayerFailed(unanswered)).toBe(true)
     expect(port().p.ownAfter!(unanswered)).toBe(true)
     expect(relayerFailed(await flatRelayerTerms(CHAIN).catch((e: unknown) => e))).toBe(true)

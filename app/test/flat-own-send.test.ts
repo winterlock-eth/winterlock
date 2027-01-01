@@ -156,7 +156,7 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a payment goes ou
       args: [to, tx.value, tx.data, tx.operation, tx.safeTxGas, tx.baseGas, tx.gasPrice, tx.gasToken, receiver, 1n],
     })
     const reviewed = { ...state, nonce: 1n, balance: await client.getBalance({ address: safe }) }
-    await expect(flatPayment(env, local, intent, undefined, quote, undefined, reviewed)).rejects.toThrow('fetch failed')
+    await expect(flatPayment(env, local, intent, undefined, quote, undefined, reviewed)).rejects.toThrow('can’t be reached')
     expect(asked).toEqual(['POST /transactions'])
     const relayed = await ownSendCall(env, local, quote.hash)
     expect(relayed.fee).toEqual({ total: 100_000n, receiver })
@@ -213,7 +213,7 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a payment goes ou
       args: [c.to, c.value, c.data, c.operation, c.safeTxGas, c.baseGas, c.gasPrice, c.gasToken, receiver, 3n],
     })
     asked.length = 0
-    await expect(cancelPendingFlat(env, local, open, undefined, cancelQuote)).rejects.toThrow('fetch failed')
+    await expect(cancelPendingFlat(env, local, open, undefined, cancelQuote)).rejects.toThrow('can’t be reached')
     expect(asked).toEqual(['POST /transactions'])
     expect(await readPendingFlat(env, local)).toMatchObject({ hash: cancelQuote.hash, receiver, original: { hash: open } })
   } finally {

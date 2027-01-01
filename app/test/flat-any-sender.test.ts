@@ -96,7 +96,7 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a payment that re
       args: [to, tx.value, tx.data, tx.operation, tx.safeTxGas, tx.baseGas, tx.gasPrice, tx.gasToken, receiver, nonce],
     })
     const reviewed = { ...state, nonce, balance: await client.getBalance({ address: safe }) }
-    await expect(flatPayment(env, local, { kind: 'eth', nonce, to, value: 100n }, undefined, quote, undefined, reviewed)).rejects.toThrow('fetch failed')
+    await expect(flatPayment(env, local, { kind: 'eth', nonce, to, value: 100n }, undefined, quote, undefined, reviewed)).rejects.toThrow('can’t be reached')
     const relayed = await ownSendCall(env, local, quote.hash)
     const fees = await client.getBalance({ address: receiver })
     const four = await mined({ ...throughContract(relayed), gasPrice: parseEther('0.000000003') })

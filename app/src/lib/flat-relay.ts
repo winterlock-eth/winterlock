@@ -111,14 +111,22 @@ export class RelaySlowError extends Error {
   }
 }
 
-/** Requests that ended without any answer of the relayer's: the connection failed. */
+/** The relayer can't be reached: the browser's request failed before any answer ("Failed to
+ * fetch", a TypeError). Said in plain words, with the browser's own as the cause. */
+export class RelayAwayError extends Error {
+  constructor(cause: unknown) {
+    super('The relayer can’t be reached right now. Check your connection, or try again in a minute.', { cause })
+  }
+}
+
+/** Requests that ended without any answer of the relayer's, and answers the wallet can't go on with. */
 const unanswered = new WeakSet<object>()
 
 /** Whether `e` says the relayer didn't do what it was asked: it refused, it was slow, or it gave no
  * answer at all. Where that stands in the way of a review, the person's own account can send in the
  * relayer's place (own-send.ts): their choice, never what the wallet does by itself. */
 export const relayerFailed = (e: unknown): boolean =>
-  e instanceof RelayError || e instanceof RelaySlowError || (typeof e === 'object' && e !== null && unanswered.has(e))
+  e instanceof RelayError || e instanceof RelaySlowError || e instanceof RelayAwayError || (typeof e === 'object' && e !== null && unanswered.has(e))
 
 async function request<T>(url: string, path: string, body?: unknown, timeout = 15_000, chain?: number): Promise<T> {
   const testnets = flatTestnets()
@@ -130,6 +138,7 @@ async function request<T>(url: string, path: string, body?: unknown, timeout = 1
     ...body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) },
   }).catch((e: unknown) => {
     if ((e as Error)?.name === 'TimeoutError') throw new RelaySlowError(path.startsWith('/flat/') || (path === '/transactions' && body !== undefined), e)
+    if ((e as Error)?.name === 'TypeError') throw new RelayAwayError(e)
     if (typeof e === 'object' && e !== null) unanswered.add(e)
     throw e
   })
