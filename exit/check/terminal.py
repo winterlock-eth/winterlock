@@ -12,6 +12,7 @@ import os
 import pty
 import select
 import subprocess
+from shutil import rmtree
 import sys
 import tempfile
 import termios
@@ -89,6 +90,24 @@ class Terminal:
         """Whether the terminal shows what is typed."""
         return bool(termios.tcgetattr(self.fd)[3] & termios.ECHO)
 
+    def line_mode(self):
+        """Whether the terminal gives what is typed a line at a time."""
+        return bool(termios.tcgetattr(self.fd)[3] & termios.ICANON)
+
+    def until(self, reached, what, seconds=180):
+        """Waits until `reached()` says yes, and looks every few thousandths of a second."""
+        end = time.time() + seconds
+        while not reached():
+            check(time.time() < end and self.pump(0.003), what, self.shown())
+
+    def waits(self, seconds=1.0):
+        """Whether the program is still running after `seconds`."""
+        end = time.time() + seconds
+        while time.time() < end:
+            if not self.pump(0.05):
+                return False
+        return True
+
     def end(self, seconds=180):
         """Waits for the program to end. Its exit code."""
         end = time.time() + seconds
@@ -133,6 +152,18 @@ def in_a_shell(tool, folder, typed):
     return terminal.shown(), open(history).read() if os.path.exists(history) else ""
 
 
+def as_it_was(shown, after):
+    """The terminal's settings, as `stty -a` printed them after the line `after`: the echo is on,
+    the terminal gives a line at a time, and its keys stop a program."""
+    settings = shown.split(after, 1)[1].replace(";", " ").split()
+    for name in ["echo", "icanon", "isig"]:
+        check(name in settings and "-" + name not in settings, f"The terminal was left without {name}", shown)
+
+
+# Runs a command, says how it ended, and prints the terminal's settings after it.
+THEN_SETTINGS = '"$@"; echo "ended $?"; stty -a'
+
+
 def nothing_leaked(shown, history):
     check("abandon" not in shown and "about" not in shown.replace("about to", ""), "The terminal showed a word", shown)
     check("abandon" not in history, "The shell's history holds a word", history)
@@ -153,8 +184,49 @@ def typed_words_are_not_shown(tool, folder, member):
     shown = terminal.shown()
     check("abandon" not in shown, "The terminal showed a word", shown)
     check(field(shown, "Member") == member[12], "Not the member of the 12 words", shown)
-    settings = shown.split("ended 0")[1].replace(";", " ").split()
-    check("echo" in settings and "-echo" not in settings and "icanon" in settings, "The terminal was not left as it was", shown)
+    as_it_was(shown, "ended 0")
+
+
+def a_refusal_leaves_the_terminal_as_it_was(tool, folder, member):
+    # Too few words, a word with a NUL byte in it, and the answer no to the question.
+    for typed, said in [
+        (" ".join(WORDS.split()[:11]) + "\n", "Recovery words are 12 or 24 words. 11 came"),
+        (WORDS.replace(" ", "\x00 ", 3).replace("\x00 ", " ", 2) + "\n", "Word 3 is not a word of the BIP-39 English list."),
+        (WORDS.replace(" ", " \x00 ", 1) + "\n", "Recovery words are 12 or 24 words. 13 came"),
+    ]:
+        terminal = Terminal(["sh", "-c", THEN_SETTINGS, "sh", tool, "addresses"])
+        terminal.expect(PROMPT)
+        terminal.send(typed)
+        terminal.expect("ended 1")
+        terminal.end()
+        shown = terminal.shown()
+        check(said in shown and "abandon" not in shown and "Member:" not in shown, f"No refusal that says: {said}", shown)
+        as_it_was(shown, "ended 1")
+    terminal = Terminal(["sh", "-c", THEN_SETTINGS, "sh", *add_owner(tool, folder)])
+    terminal.expect(PROMPT)
+    terminal.send(WORDS + "\n")
+    terminal.expect(QUESTION)
+    terminal.send("no\n")
+    terminal.expect("ended 1")
+    terminal.end()
+    check("You did not answer yes. Nothing is signed." in terminal.shown() and not signed(folder), "No refusal", terminal.shown())
+    as_it_was(terminal.shown(), "ended 1")
+
+
+def a_stop_key_right_after_the_words_is_no_stop(tool, folder, member):
+    # For a fifth of a second after the first line the terminal gives no lines, and the tool
+    # takes what is waiting. A stop in that state would leave the terminal in it, so the key
+    # that stops a program is a plain byte meanwhile: one more thing that is no word.
+    terminal = Terminal(["sh", "-c", THEN_SETTINGS, "sh", tool, "addresses"])
+    terminal.expect(PROMPT)
+    terminal.send(WORDS + "\n")
+    terminal.until(lambda: not terminal.line_mode(), "The tool did not take what was waiting")
+    terminal.send("\x03")
+    terminal.expect("ended 1")
+    terminal.end()
+    shown = terminal.shown()
+    check("Recovery words are 12 or 24 words. 13 came" in shown and "abandon" not in shown, "No refusal", shown)
+    as_it_was(shown, "ended 1")
 
 
 def no_stty_no_words(tool, folder, member):
@@ -183,6 +255,14 @@ def a_stty_that_leaves_the_echo_on(tool, folder, member):
 def words_on_two_lines(tool, folder, member):
     words = WORDS.split()
     shown, history = in_a_shell(tool, folder, " ".join(words[:6]) + "\n" + " ".join(words[6:]) + "\n")
+    nothing_leaked(shown, history)
+    check(field(shown, "Member") == member[12], "Not the member of the 12 words", shown)
+
+
+def line_ends_of_another_kind(tool, folder, member):
+    # The Enter key of some terminals and the line ends of some files: a carriage return.
+    words = WORDS.split()
+    shown, history = in_a_shell(tool, folder, " ".join(words[:6]) + "\r" + " ".join(words[6:]) + "\r\n")
     nothing_leaked(shown, history)
     check(field(shown, "Member") == member[12], "Not the member of the 12 words", shown)
 
@@ -219,6 +299,56 @@ def marks_of_a_paste_are_no_words(tool, folder, member):
 # --- the question before signing ---
 
 
+def answers_only_after_the_question(terminal, folder):
+    """The question is on the terminal, and something was typed before it came: that is thrown
+    away and said, the tool waits, and an answer typed now counts."""
+    terminal.expect("What was typed before the question is not taken.")
+    terminal.expect(QUESTION)
+    check(terminal.waits() and not signed(folder), "An answer from before the question counted", terminal.shown())
+    terminal.send("yes\n")
+    code = terminal.end()
+    check(code == 0 and signed(folder) and "Signed. The transaction to send" in terminal.shown(), f"Exit code {code}, or no signature after the answer", terminal.shown())
+
+
+def a_yes_before_the_question_is_not_taken(tool, folder, member):
+    # The words are taken, the echo is back, and the plan is not on the screen yet: about a
+    # quarter of a second after the words. A yes typed now was not an answer to any plan.
+    terminal = Terminal(add_owner(tool, folder))
+    terminal.expect(PROMPT)
+    terminal.send(WORDS + "\n")
+    terminal.until(lambda: not terminal.line_mode(), "The tool did not take what was waiting")
+    terminal.until(lambda: terminal.line_mode() and terminal.echo(), "The echo did not come back")
+    early = QUESTION not in terminal.shown()
+    terminal.send("yes\n")
+    check(early, "The question was there before the early answer: the case shows nothing", terminal.shown())
+    answers_only_after_the_question(terminal, folder)
+    check("abandon" not in terminal.shown(), "The terminal showed a word", terminal.shown())
+
+
+def a_yes_before_the_question_is_not_taken_with_words_from_a_file(tool, folder, member):
+    # The answer is typed before the tool has read anything.
+    command = " ".join(f"'{part}'" for part in add_owner(tool, folder))
+    terminal = Terminal(["sh", "-c", f"exec {command} < '{os.path.join(folder, 'words')}'"])
+    terminal.send("yes\n")
+    answers_only_after_the_question(terminal, folder)
+    # And a line that is no yes, typed before the question, does not stop the run either.
+    rmtree(os.path.join(folder, "records"))
+    terminal = Terminal(["sh", "-c", f"exec {command} < '{os.path.join(folder, 'words')}'"])
+    terminal.send("no\nno\n")
+    answers_only_after_the_question(terminal, folder)
+
+
+def the_question_needs_a_terminal_that_can_be_emptied(tool, folder, member):
+    # Without stty the tool can't throw away what was typed before the question: it does not ask.
+    command = " ".join(f"'{part}'" for part in add_owner(tool, folder))
+    env = dict(os.environ, PATH=os.path.join(folder, "empty"))
+    terminal = Terminal(["/bin/sh", "-c", f"exec {command} < '{os.path.join(folder, 'words')}'"], env)
+    code = terminal.end()
+    shown = terminal.shown()
+    check(code == 1 and not signed(folder) and QUESTION not in shown, f"Exit code {code}, or the question was asked", shown)
+    check("could not throw away what was typed before the question" in shown and "--yes" in shown, "No refusal that says how to go on", shown)
+
+
 def add_owner(tool, folder, *more):
     return [tool, "add-owner", "--owner", OWNER, "--state", STATE, "--records", os.path.join(folder, "records"), *more]
 
@@ -226,6 +356,21 @@ def add_owner(tool, folder, *more):
 def signed(folder):
     records = os.path.join(folder, "records")
     return os.path.isdir(records) and bool(os.listdir(records))
+
+
+def the_exit_codes_of_the_program(tool, folder, member):
+    # 0, 1 and 2 without a network. 3 and 4 need an endpoint: check.sh has 3, the crate's tests both.
+    check(piped(tool, WORDS, "addresses").returncode == 0, "addresses did not end with 0")
+    check(piped(tool, "abandon", "addresses").returncode == 1, "a refusal did not end with 1")
+    check(piped(tool, "", "pay", "--nonce", "1").returncode == 2, "a wrong command line did not end with 2")
+    # 5: a signature was made, and standard output takes nothing.
+    if not os.path.exists("/dev/full"):
+        return
+    with open(os.path.join(folder, "words")) as words, open("/dev/full", "w") as full:
+        run = subprocess.run(add_owner(tool, folder, "--yes"), stdin=words, stdout=full, stderr=subprocess.PIPE, start_new_session=True)
+    errors = run.stderr.decode()
+    check(run.returncode == 5 and signed(folder), f"Exit code {run.returncode}, not 5", errors)
+    check("A signature was made, but the transaction could not be printed." in errors, "The end does not say that a signature was made", errors)
 
 
 def yes_signs(tool, folder, member):
@@ -289,17 +434,24 @@ def no_terminal_needs_yes(tool, folder, member):
 
 CASES = [
     typed_words_are_not_shown,
+    a_refusal_leaves_the_terminal_as_it_was,
+    a_stop_key_right_after_the_words_is_no_stop,
     no_stty_no_words,
     a_stty_that_leaves_the_echo_on,
     words_on_two_lines,
+    line_ends_of_another_kind,
     a_line_break_first,
     twelve_and_twelve_are_24,
     typed_ahead_is_taken_and_refused,
     marks_of_a_paste_are_no_words,
     yes_signs,
     anything_else_signs_nothing,
+    a_yes_before_the_question_is_not_taken,
+    a_yes_before_the_question_is_not_taken_with_words_from_a_file,
+    the_question_needs_a_terminal_that_can_be_emptied,
     words_from_a_file_and_the_question_on_the_terminal,
     no_terminal_needs_yes,
+    the_exit_codes_of_the_program,
 ]
 
 

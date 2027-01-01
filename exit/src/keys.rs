@@ -128,17 +128,30 @@ fn input() -> Box<dyn Read> {
     }
 }
 
-/// `stty` on the terminal of standard input: what it printed, if it ran and succeeded.
-fn stty(args: &[&str]) -> Option<String> {
-    let output = Command::new("stty").args(args).stdin(Stdio::inherit()).stderr(Stdio::null()).output().ok()?;
+/// `stty` on a terminal: what it printed, if it ran and succeeded. The terminal is the one of
+/// standard input, or the one given.
+fn stty(terminal: Option<&File>, args: &[&str]) -> Option<String> {
+    let input = match terminal {
+        Some(terminal) => Stdio::from(terminal.try_clone().ok()?),
+        None => Stdio::inherit(),
+    };
+    let output = Command::new("stty").args(args).stdin(input).stderr(Stdio::null()).output().ok()?;
     output.status.success().then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// Whether `stty -a` says that the echo is off: it lists the setting as `-echo` then, and as
-/// `echo` when it is on.
-fn echo_is_off(settings: &str) -> bool {
+/// Whether `stty -a` says that a setting is off: it lists it as `-name` then, and as `name` when
+/// it is on.
+fn is_off(settings: &str, name: &str) -> bool {
     let names = || settings.split(|c: char| c.is_whitespace() || c == ';');
-    names().any(|name| name == "-echo") && !names().any(|name| name == "echo")
+    names().any(|listed| listed.strip_prefix('-') == Some(name)) && !names().any(|listed| listed == name)
+}
+
+/// Sets a terminal to give what is waiting in it without a wait for the end of a line, and for
+/// no longer than `tenths` of a second without a key. The keys that stop a program are plain
+/// bytes meanwhile: a stop in this state would leave the terminal in it. Whether the terminal
+/// says that it is so now.
+fn no_line_mode(terminal: Option<&File>, tenths: &str) -> bool {
+    stty(terminal, &["-icanon", "-isig", "min", "0", "time", tenths]).is_some() && stty(terminal, &["-a"]).is_some_and(|settings| is_off(&settings, "icanon"))
 }
 
 const NO_ECHO_OFF: &str = "The terminal's echo could not be switched off, so the recovery words would show on the screen while you type them. \
@@ -169,9 +182,9 @@ fn without_paste_marks(text: &mut [u8]) {
 /// history.
 fn typed() -> Result<Vec<u8>, String> {
     // The settings as they are, to put back afterwards.
-    let saved = stty(&["-g"]).map(|settings| settings.trim().to_string()).filter(|settings| !settings.is_empty()).ok_or(NO_ECHO_OFF)?;
-    let restore = || drop(stty(&[&saved]));
-    if stty(&["-echo"]).is_none() || !stty(&["-a"]).is_some_and(|settings| echo_is_off(&settings)) {
+    let saved = stty(None, &["-g"]).map(|settings| settings.trim().to_string()).filter(|settings| !settings.is_empty()).ok_or(NO_ECHO_OFF)?;
+    let restore = || drop(stty(None, &[&saved]));
+    if stty(None, &["-echo"]).is_none() || !stty(None, &["-a"]).is_some_and(|settings| is_off(&settings, "echo")) {
         restore();
         return Err(NO_ECHO_OFF.into());
     }
@@ -182,7 +195,7 @@ fn typed() -> Result<Vec<u8>, String> {
     let first = take(&mut *input, &mut text, true, MAX_WAITING);
     // No waiting for a whole line from here on: a read gives what is there, or nothing after a
     // fifth of a second without a key.
-    let taking = stty(&["-icanon", "min", "0", "time", "2"]).is_some();
+    let taking = no_line_mode(None, "2");
     let rest = if taking { take(&mut *input, &mut text, false, MAX_WAITING) } else { Ok(true) };
     restore();
     eprintln!();
@@ -237,15 +250,47 @@ pub fn read_words() -> Result<Vec<u8>, String> {
 
 const NO_TERMINAL: &str = "There is no terminal to ask on before signing. Read the plan above. If it is what you want, run the command again with --yes. Nothing is signed.";
 
+const NOT_EMPTIED: &str = "The tool could not throw away what was typed before the question, so an answer from before the plan was shown could count. \
+                           Nothing is signed. The tool does this with the program stty, which is missing or failed here. \
+                           Install stty, or run the command again with --yes when the plan above is what you want.";
+
+/// Throws away what is waiting in the terminal's input. Whether anything was.
+fn discard(terminal: &mut File) -> Result<bool, String> {
+    let saved = stty(Some(terminal), &["-g"]).map(|settings| settings.trim().to_string()).filter(|settings| !settings.is_empty()).ok_or(NOT_EMPTIED)?;
+    let mut any = None;
+    // A read gives what is there, or nothing at once.
+    if no_line_mode(Some(terminal), "0") {
+        let mut byte = [0u8];
+        let mut taken = 0usize;
+        any = loop {
+            match terminal.read(&mut byte) {
+                Ok(0) => break Some(taken > 0),
+                Ok(_) if taken < MAX_WAITING => taken += 1,
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => (),
+                _ => break None,
+            }
+        };
+        // It may have been a word that came late.
+        clear(&mut byte);
+    }
+    drop(stty(Some(terminal), &[&saved]));
+    any.ok_or_else(|| NOT_EMPTIED.into())
+}
+
 /// Asks on the terminal whether to sign, and reads the answer there: not from standard input,
-/// which may hold the words. `plan` is what was just printed on standard error. An error where
-/// there is no terminal to ask on.
+/// which may hold the words. `plan` is what was just printed on standard error. Only an answer
+/// that is typed after the question counts: what waits in the terminal when the question comes
+/// was typed before the plan could be read, and it is thrown away. An error where there is no
+/// terminal to ask on.
 pub fn ask_to_sign(plan: &str) -> Result<bool, String> {
     let mut terminal = OpenOptions::new().read(true).write(true).open("/dev/tty").map_err(|_| NO_TERMINAL)?;
     let asked = |e: io::Error| format!("The question before signing could not be asked on the terminal: {e}. Nothing is signed.");
     // Where standard error goes elsewhere, the one who answers has not seen the plan yet.
     if !io::stderr().is_terminal() {
         writeln!(terminal, "{plan}").map_err(asked)?;
+    }
+    if discard(&mut terminal)? {
+        writeln!(terminal, "What was typed before the question is not taken.").map_err(asked)?;
     }
     write!(terminal, "Sign this? Type yes and press Enter. Anything else stops here, and nothing is signed: ").and_then(|()| terminal.flush()).map_err(asked)?;
     let mut answer = Vec::new();
@@ -405,9 +450,15 @@ pub mod tests {
     fn the_echo_setting_is_read_from_stty() {
         let gnu = "speed 38400 baud; rows 24; columns 80; line = 0;\nisig icanon iexten -echo echoe echok -echonl -noflsh -xcase -tostop -echoprt echoctl echoke -flusho -extproc";
         let bsd = "speed 9600 baud; 24 rows; 80 columns;\nlflags: icanon isig iexten -echo echoe -echok echoke -echonl echoctl\n\t-echoprt -altwerase";
+        let echo_is_off = |settings: &str| is_off(settings, "echo");
         assert!(echo_is_off(gnu) && echo_is_off(bsd));
         assert!(!echo_is_off(&gnu.replace("-echo echoe", "echo echoe")) && !echo_is_off(&bsd.replace("-echo echoe", "echo echoe")));
         assert!(!echo_is_off("") && !echo_is_off("stty: standard input: Inappropriate ioctl for device"));
+        // and the same for the mode that waits for the end of a line
+        assert!(!is_off(gnu, "icanon") && !is_off(bsd, "icanon") && !is_off(gnu, "isig"));
+        assert!(is_off(&gnu.replace("isig icanon", "-isig -icanon"), "icanon") && is_off(&bsd.replace("icanon isig", "-icanon -isig"), "icanon"));
+        // a name is the whole name: -echonl says nothing about echo
+        assert!(!is_off("icanon echo -echonl -echoprt", "echo"));
     }
 
     #[test]
