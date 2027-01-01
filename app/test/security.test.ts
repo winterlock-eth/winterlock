@@ -11,11 +11,12 @@ import { page } from '../src/play/catalog'
 import { SECURITY_STATES } from '../src/play/states-security'
 import { STATES } from '../src/play/states'
 import { KEY_TIPS, keyTerms } from '../src/screens/key-terms'
-import { CHANGE_WORDS_TEXTS, ChangeDone, ChangeStart, ownSendable } from '../src/screens/change-words'
+import { CHANGE_WORDS_TEXTS, ChangeDone, ChangeStart, ownDone, ownSendable } from '../src/screens/change-words'
 import { AddDeviceView, JOIN_TEXTS, JoinView, SAMPLE_CODE, SAMPLE_JOIN } from '../src/screens/device-join'
 import { DEVICE_TEXTS, DevicesView, RemoveView, SAMPLE_DEVICES } from '../src/screens/devices'
 import { NO_WORDS } from '../src/lib/flat-owner'
-import { WORDS_CHANGE_REFUSED, type WordsNetwork, type WordsRead } from '../src/lib/flat-words'
+import { WORDS_CHANGE_REFUSED, WORDS_UNREAD, type WordsNetwork, type WordsRead, handedOn } from '../src/lib/flat-words'
+import { clockTime } from '../src/lib/flat-refusals'
 import { FLOWS, LockPanel, ONETIME_PAYMENTS, SAMPLES, SECURITY_TEXTS, SecurityPage, WordEntry, codeBlocks, feeTotal, flowRoute, securityGroups, typedWords } from '../src/screens/security'
 import { BAR_TEXTS, HoldButton, NetworkMark, Progress, Qr, Screen, ScreenFoot, Term, barActions } from '../src/ui'
 
@@ -533,6 +534,19 @@ describe('the way from the own account on Security’s changes', () => {
     expect([slots(view({ own: slot })), slots(view({ device })), slots(view({ device, own: slot })), slots(view({ device, own: slot, done: true }))]).toEqual([0, 0, 1, 0])
   })
 
+  it('once a call is prepared for the own account, the review says who pays then and when it is sent', () => {
+    const lines = (screen: unknown, ids: [string, string]) => ids.map((id) => text(find(expand(screen), testid(id))[0]))
+    const removal = (ownCall?: boolean) => lines(RemoveView({ read: SAMPLE_DEVICES, block: '1', onRemove: () => {}, own: slot, ownCall }), ['removal-fee', 'removal-signed'])
+    expect(removal()).toEqual(['Network feePaid by the relayer: nothing leaves your wallet', 'Signed withYour manager key, in this browserWith a deadline, and sent at once'])
+    expect(removal(true)).toEqual(['Network feePaid by the account that sends it: nothing leaves your wallet', 'Signed withYour manager key, in this browserWith a deadline, and sent when your account sends it'])
+    const device = { ...SAMPLE_JOIN, type: 'leanSphincs160' as const, material: `0x${'11'.repeat(32)}` as const }
+    const added = (ownCall?: boolean) => lines(AddDeviceView({
+      chain: SAMPLE_JOIN.chain, code: SAMPLE_CODE, answer: '', onAnswer: () => {}, onNext: () => {}, onAdd: () => {}, act, device, own: slot, ownCall }), ['device-add-fee', 'device-add-signed'])
+    expect(added()).toEqual(removal())
+    expect(added(true)).toEqual(removal(true))
+    expect([SECURITY_TEXTS.feeOwn, SECURITY_TEXTS.signedNoteOwn]).toEqual(['Paid by the account that sends it: nothing leaves your wallet', 'With a deadline, and sent when your account sends it'])
+  })
+
   const word = (n: number) => `0x${n.toString(16).padStart(64, '0')}` as const
   const read = (networks: WordsNetwork[]): WordsRead => ({ genesis: word(1), safe: SAMPLE_DEVICES.safe, networks, places: [], to: word(2), payment: word(3), newest: word(2) })
   const start = (networks: WordsNetwork[], own?: (n: WordsNetwork) => unknown) =>
@@ -565,6 +579,61 @@ describe('the way from the own account on Security’s changes', () => {
     expect(WORDS_CHANGE_REFUSED.ownAbsent('Base Sepolia')).toBe(text(find(tree, testid('words-own-absent'))[0]))
     // nothing of it without the fold
     expect(find(start(networks), testid('words-own-absent'))).toEqual([])
+  })
+
+  it('a change handed out for the own account that can still be sent: no other new words before its time, with why', () => {
+    const until = 1_800_003_600
+    const at = clockTime(new Date(until * 1000))
+    const open: WordsNetwork[] = [{ chain: 11155111, state: 'new' }, { chain: 84532, state: 'old', ready: true }, { chain: 421614, state: 'old', ready: true }]
+    // nothing handed out: other new words can be made
+    const before = start(open, () => slot)
+    expect(text(find(before, testid('change-words-anew'))[0])).toBe('Make other new words instead')
+    expect(find(before, testid('words-handed'))).toEqual([])
+    expect(handedOn(open)).toBeUndefined()
+    // handed out on one network, and on two: the latest of their times
+    const one = open.map((n) => (n.chain === 84532 ? { ...n, handed: String(until) } : n))
+    expect(handedOn(one)).toEqual({ chains: [84532], at })
+    const tree = start(one, () => slot)
+    expect(find(tree, testid('change-words-anew'))).toEqual([])
+    expect(text(find(tree, testid('words-handed'))[0])).toBe(`You prepared this change on Base Sepolia for your own account to send. It can still be sent until ${at}, so other new words can’t be made before then.`)
+    // the change itself goes on
+    expect(find(tree, testid('change-words-go'))).toHaveLength(1)
+    const two = one.map((n) => (n.chain === 421614 ? { ...n, handed: String(until - 600) } : n))
+    expect(handedOn(two)).toEqual({ chains: [84532, 421614], at })
+    expect(text(find(start(two, () => slot), testid('words-handed'))[0])).toContain('on Base Sepolia and Arbitrum Sepolia for your own account')
+    // a network that can't be read keeps what was handed out for it
+    expect(handedOn([{ chain: 84532, error: WORDS_UNREAD, handed: String(until) }])).toEqual({ chains: [84532], at })
+    // the phone makes its new words itself: no such button there, and no sentence about it
+    const phone = expand(ChangeStart({ read: { ...read(one), holder: 'phone' }, act, onGo: () => {}, onAnew: () => {}, own: (() => slot) as never })) as Node
+    expect([find(phone, testid('change-words-anew')), find(phone, testid('words-handed'))]).toEqual([[], []])
+  })
+
+  it('a network whose endpoint gave no answer says so in plain words', () => {
+    expect(WORDS_UNREAD).toBe('This network can’t be read right now.')
+    const row = find(start([{ chain: 84532, error: WORDS_UNREAD }, { chain: 421614, state: 'old', first: true }]), testid('words-network'))[0]
+    expect(text(row)).toContain('Base SepoliaThis network can’t be read right now.')
+    expect(row.props['data-state']).toBe('unread')
+  })
+
+  it('after the own account’s call landed, the change shows as done only where the chain, as just read, shows its new words on every network', () => {
+    const [to, payment] = [word(2), word(3)]
+    const place = (chain: number, manager: string, pay: string) => ({ local: { chain }, there: true, root: { manager }, pays: true, payment: pay })
+    const now = (places: ReturnType<typeof place>[], networks: WordsNetwork[]) => ({ ...read(networks), to: undefined, payment: undefined, places: places as never }) as WordsRead
+    const both = now([place(84532, to, payment), place(421614, to, payment)], [{ chain: 84532, state: 'old', ready: true }, { chain: 421614, state: 'old' }])
+    // the change is forgotten here, and both networks show its words
+    expect(ownDone(both, to, payment, undefined)?.map((n) => [n.chain, n.state, n.ready])).toEqual([[84532, 'new', undefined], [421614, 'new', undefined]])
+    // this browser still keeps it for a network: the change goes on
+    expect(ownDone(both, to, payment, [421614])).toBeUndefined()
+    // forgotten, but one network shows other words (another view of the wallet made other new
+    // ones), or only their first half: nothing shows as done
+    const other = now([place(84532, to, payment), place(421614, word(9), word(8))], both.networks)
+    expect(ownDone(other, to, payment, undefined)).toBeUndefined()
+    const half = now([place(84532, to, payment), place(421614, to, word(8))], both.networks)
+    expect(ownDone(half, to, payment, undefined)).toBeUndefined()
+    // a network that couldn't be read stays as it is in the list, and the screen never knew the change's words
+    const unread = now([place(84532, to, payment)], [{ chain: 84532, state: 'old' }, { chain: 421614, error: WORDS_UNREAD }])
+    expect(ownDone(unread, to, payment, undefined)?.map((n) => n.state ?? n.error)).toEqual(['new', WORDS_UNREAD])
+    expect(ownDone(both, undefined, undefined, undefined)).toBeUndefined()
   })
 
   it('the relayer’s daily limit on changes of words names the own account only where the screen offers it', () => {

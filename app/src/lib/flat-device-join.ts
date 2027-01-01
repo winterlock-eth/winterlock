@@ -229,7 +229,8 @@ export function addDevice(env: Env, manager: Core, local: Local, code: string, r
     const now = await standing(local, invite, wallet)
     if (now.there.stamp !== stamp) {
       if (now.devices.some(d => d.block === invite.block) || !sameHead(now.head, head)) throw new Refused(JOIN_REFUSED.moved)
-      if (deadline < now.time + ANSWER_LEFT) throw new Refused(JOIN_REFUSED.stale)
+      // a look at the chain for the own account asks for no time to spare: what was handed out can land until its deadline
+      if (deadline < now.time + (local.own === 'check' ? 0n : ANSWER_LEFT)) throw new Refused(JOIN_REFUSED.stale)
       const intent = { ctx, op: 1, body: editBody(row, head, key, deadline) }
       const digest = await core.call<Uint8Array>('flatOperationDigest', intent)
       if (await client.readContract({ ...now.member, functionName: 'editDigest', args: [0n, row, key, false, deadline] }) !== bytesToHex(digest))

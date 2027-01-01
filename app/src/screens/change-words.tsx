@@ -4,13 +4,14 @@
 // networks are read again each time it opens. Neither set of words outlives this screen.
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
+import type { Hex } from 'viem'
 import { flatManagerSession } from '../core/flat-manager-client'
 import { flatNetworkName, flatTestnets } from '../lib/flat-networks'
 import { connectFlat } from '../lib/flat-owner'
 import { orOwnAccount } from '../lib/flat-refusals'
 import {
-  type WordsNetwork, type WordsRead, WORDS_CHANGE_REFUSED, askPhoneWords, connectAll, keyShort, makeWords, needsOld, ownWords, readWords, sendWords, signWords,
-  takeNewWords, takeOldWords, unfinishedWords, watchWords,
+  type WordsNetwork, type WordsRead, WORDS_CHANGE_REFUSED, askPhoneWords, connectAll, handedOn, keyShort, makeWords, needsOld, ownWords, readWords, sendWords, signWords,
+  standsAt, takeNewWords, takeOldWords, unfinishedWords, watchWords,
 } from '../lib/flat-words'
 import { relayerConfigured } from '../lib/own-send'
 import type { Core } from '../lib/keylog'
@@ -85,6 +86,17 @@ export const CHANGE_WORDS_TEXTS = {
 }
 const T = CHANGE_WORDS_TEXTS
 
+/** After a network's change landed from the person's own account: the networks for the done
+ * screen, or undefined where the change goes on. `unfinished`: the networks this browser still
+ * keeps the change for. None kept means that the change is forgotten here: with its last network,
+ * or in another view of the wallet, which may have finished it or made other new words. So it is
+ * done only where every network's chain, as `now` read it, shows the new words `to`. */
+export function ownDone(now: WordsRead, to: Hex | undefined, payment: Hex | undefined, unfinished: number[] | undefined): WordsNetwork[] | undefined {
+  if (unfinished?.length || !to) return undefined
+  const networks = standsAt(now, to, payment)
+  return networks.some(n => n.state !== undefined && n.state !== 'new') ? undefined : networks
+}
+
 /** Whether the signed change of this network can go out from the person's own account: signed
  * requests wait for it, and the wallet is there (lib/flat-words.ts, ownWords). */
 export const ownSendable = (n: WordsNetwork) => !!n.ready && (n.state === 'old' || n.state === 'half')
@@ -135,6 +147,8 @@ export function ChangeStart({ read, act, onGo, onAnew, own }: {
   // before its first change the phone always knows the words in use
   const keys = read.holder === 'phone' && (half || read.networks.some(n => n.first === false))
   const second = left.length > 0 && left.every(n => n.state === 'half')
+  // what was handed out for the own account can still be sent: no other new words before its time
+  const handed = handedOn(read.networks)
   return (
     <Screen title={half ? T.half : T.title} back={act.busy ? undefined : '/security'} testid="change-words" data={{ half: String(half) }}>
       {half ? <p class="note note--pending" data-testid="words-left">{(second ? T.halfSecond : T.halfLead)(names(left.map(n => n.chain)))}</p> : <p>{T.lead}</p>}
@@ -145,12 +159,15 @@ export function ChangeStart({ read, act, onGo, onAnew, own }: {
       <Networks of={read.networks} created half={half} keys={keys} own={!!own} />
       {own && left.filter(n => n.ready).map(n => ownSendable(n) ? own(n)
         : <p key={n.chain} class="t-small t-muted" data-testid="words-own-absent" data-chain={n.chain}>{WORDS_CHANGE_REFUSED.ownAbsent(flatNetworkName(n.chain))}</p>)}
+      {half && read.holder !== 'phone' && handed && (
+        <p class="t-small t-muted" data-testid="words-handed">{WORDS_CHANGE_REFUSED.handed(names(handed.chains), handed.at)}</p>
+      )}
       <ErrorLine error={act.error} />
       {act.busy ? <Progress step={act.step} started={act.started} /> : (
         <ScreenFoot>
           <button type="button" class="btn btn--primary" data-testid="change-words-go" onClick={onGo}>{half ? T.goOn : T.start}</button>
           {/* the phone makes its new words with its first approval, so only here */}
-          {half && read.holder !== 'phone' && <button type="button" class="btn btn--secondary" data-testid="change-words-anew" onClick={onAnew}>{T.anew}</button>}
+          {half && read.holder !== 'phone' && !handed && <button type="button" class="btn btn--secondary" data-testid="change-words-anew" onClick={onAnew}>{T.anew}</button>}
         </ScreenFoot>
       )}
     </Screen>
@@ -251,14 +268,19 @@ export default function ChangeWords() {
   const ownFold = relayerConfigured() ? (n: WordsNetwork) => (
     <OwnManage key={n.chain} testid="words-own" signed network={flatNetworkName(n.chain)} open={n.error !== undefined} disabled={act.busy}
       connect={() => connectFlat(flatTestnets() ? n.chain : undefined)}
+      // handed out: the screen knows at once until when it can be sent, as a later read will (lib/flat-words.ts, handedOn)
+      onCall={deadline => deadline !== undefined && setRead(r => r && { ...r, networks: r.networks.map(m => (m.chain === n.chain ? { ...m, handed: String(deadline) } : m)) })}
       flow={local => ownWords(env, local)}
       onDone={() => void act.run(async step => {
         const left = (read?.networks ?? []).filter(m => m.state !== undefined && m.state !== 'new')
+        const to = read?.to
+        const payment = read?.payment
+        // the chain is read before anything shows as done (ownDone)
         const now = await load(step)
-        // the last network: the change is forgotten, and every network has the new words
-        if ((await unfinishedWords(env.db))?.length) return setAt('start')
+        const networks = ownDone(now, to, payment, await unfinishedWords(env.db))
+        if (!networks) return setAt('start')
         setFirst(left.every(m => m.first))
-        setRead({ ...now, networks: now.networks.map(m => (m.state === undefined ? m : { ...m, state: 'new' as const, ready: undefined })) })
+        setRead({ ...now, networks })
         setAt('done')
       })} />
   ) : undefined

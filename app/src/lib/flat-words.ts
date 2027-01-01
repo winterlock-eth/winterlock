@@ -22,8 +22,10 @@ import {
   type Env, FLAT_VAULT_LOCK, type Local, NotShownError, OWNER_ABI, type Root, TEAM_RIGHTS, WORDS_ROW, addresses, connectFlat, context,
   editBody, readMember, savedKeys, sendFlatBatch, stored, whenShown, wordsChanged,
 } from './flat-owner'
+import { clockTime } from './flat-refusals'
 import { RelayError, flatRelayUrl, flatSigners, wordsFlat } from './flat-relay'
 import { OwnCallReady } from './own-manage'
+import { fromEndpoint, reverted } from './rpc-errors'
 import { type Core, Refused, recordStatelessThen } from './keylog'
 import { type Sealed, openRecord } from './sealed'
 import { askPhone } from './signer-exchange'
@@ -71,6 +73,9 @@ export interface WordsNetwork {
   code?: string
   /** signed requests for it wait here, so it goes on without any words */
   ready?: boolean
+  /** Its signed change was handed out for the person's own account (ownWords) and can still be
+   * sent: until when, in seconds. */
+  handed?: string
   /** Only the wallet's first words can sign for it: its signer isn't there yet, or never changed. */
   first?: boolean
   /** The key of the words that manage it now; missing where its signer isn't there yet. */
@@ -105,6 +110,10 @@ interface Part {
   /** missing where the new manager was there already */
   change?: { grant: Hex; possession: Hex }
   words: { grant: Hex; possession: Hex }
+  /** Signed requests of this network were handed out for the person's own account (ownWords):
+   * whoever has them can send them until this time (seconds), also after the wallet was closed.
+   * This part's own deadline, or that of an earlier part for the same new words. */
+  handed?: string
 }
 interface Journal {
   genesis: Hex
@@ -134,7 +143,14 @@ export const WORDS_CHANGE_REFUSED = {
   // for the person's own account (lib/own-manage.ts)
   ownStale: (network: string) => `What you approved for ${network} no longer counts there. Go on with the change to approve it again.`,
   ownAbsent: (network: string) => `Your wallet isn’t set up on ${network} yet. Only the relayer can send the change there.`,
+  /** no other new words while a change handed out for the own account can still be sent */
+  handed: (networks: string, at: string) => `You prepared this change on ${networks} for your own account to send. It can still be sent until ${at}, so other new words can’t be made before then.`,
 }
+
+/** In a network's row where its endpoint gave no answer. */
+export const WORDS_UNREAD = 'This network can’t be read right now.'
+/** Why a network couldn't be read: an endpoint's failure in plain words, else the error's own. */
+const unread = (e: unknown) => (fromEndpoint(e) && !reverted(e) ? WORDS_UNREAD : short(e))
 
 async function journal(db: IDBDatabase): Promise<Journal | undefined> {
   const raw = await get<{ key: string; sealed?: Sealed; value?: Journal }>(db, 'settings', WORDS_SETTING)
@@ -162,7 +178,7 @@ export type Connected = { chain: number; local: Local } | { chain: number; error
 export async function connectAll(db: IDBDatabase): Promise<Connected[]> {
   const chains = flatTestnets() ? [...FLAT_TESTNETS] : [(await stored(db)).chain]
   return Promise.all(chains.map(chain => connectFlat(flatTestnets() ? chain : undefined)
-    .then(local => ({ chain, local }), (e: unknown) => ({ chain, error: short(e) }))))
+    .then(local => ({ chain, local }), (e: unknown) => ({ chain, error: unread(e) }))))
 }
 
 const managerKey = (material: Hex): Key => ({ profile: F, material, scope: zeroAddress, start: 0n, height: 0, rights: 3 })
@@ -199,10 +215,25 @@ const stateOf = (p: Place, to?: Hex, payment?: Hex): WordsState =>
 /** With less than this left before its deadline, a request isn't sent any more: the whole change, or
  * the rest of one. The relayer asks for the same. */
 const LEFT = { whole: 300n, rest: 60n }
-/** Whether the signed requests of `part` still count on the network as it is now. */
-const usable = (part: Part, p: Place, state: WordsState, time: bigint) =>
-  BigInt(part.deadline) >= time + (state === 'half' ? LEFT.rest : LEFT.whole) && part.wordsHead === p.wordsHead.digest &&
+/** Whether the signed requests of `part` still count on the network as it is now. `own`: for the
+ * person's own account, which sends them itself, so up to the deadline. */
+const usable = (part: Part, p: Place, state: WordsState, time: bigint, own = false) =>
+  BigInt(part.deadline) >= time + (own ? 0n : state === 'half' ? LEFT.rest : LEFT.whole) && part.wordsHead === p.wordsHead.digest &&
   (state === 'half' || (!!part.change && part.from === p.root.manager && part.head === p.head.digest))
+
+/** Until when (seconds) what was handed out of `part` for the person's own account can still be
+ * sent on the network as it is now; undefined where it can't be any more. `state`: against the
+ * part's own new words. */
+const handedUntil = (part: Part | undefined, p: Place, state: WordsState, time: bigint) =>
+  part?.handed && state !== 'new' && BigInt(part.handed) >= time && (part.handed !== part.deadline || usable(part, p, state, time, true)) ? part.handed : undefined
+
+/** The networks of `read` where a handed-out change can still be sent, and the latest time of them, as the clock shows it. */
+export function handedOn(networks: readonly WordsNetwork[]): { chains: number[]; at: string } | undefined {
+  const on = networks.filter(n => n.handed !== undefined)
+  if (!on.length) return undefined
+  const last = on.map(n => Number(n.handed)).reduce((a, b) => Math.max(a, b))
+  return { chains: on.map(n => n.chain), at: clockTime(new Date(last * 1000)) }
+}
 
 /** Every network as it is, against the unfinished change if there is one: this browser's own, or one
  * that shows because the networks have different words. `fresh`: for other new words than that one's. */
@@ -217,26 +248,45 @@ export async function readWords(env: Env, networks: Connected[], fresh = false):
       const others = place.there ? await othersAt(place) : undefined
       return { chain: n.chain, place, others, time: await blockTime(n.local.client) }
     } catch (e) {
-      return { chain: n.chain, error: short(e) }
+      return { chain: n.chain, error: unread(e) }
     }
   }))
+  // what was handed out for the own account, where its network can't be read: until its time, by this computer's clock
+  const handedUnread = (chain: number) => {
+    const handed = j?.parts.find(p => p.chain === chain)?.handed
+    return handed !== undefined && BigInt(handed) >= BigInt(Math.floor(Date.now() / 1000)) ? { handed } : {}
+  }
   const places = read.flatMap(r => 'place' in r ? [r.place] : [])
   if (!places.length) throw new Error((read[0] as { error: string }).error)
   const latest = places.reduce((a, b) => b.changes > a.changes ? b : a)
   const differ = latest.changes > 0n && places.some(p => !p.there || p.root.manager !== latest.root.manager)
   const { to, payment } = fresh ? {} as Partial<Journal> : j ?? { to: differ ? latest.root.manager : undefined, payment: undefined }
+  const all: WordsNetwork[] = read.map(r => {
+    if (!('place' in r)) return { ...r, ...handedUnread(r.chain) }
+    const state = stateOf(r.place, to, payment)
+    const kept = j?.parts.find(p => p.chain === r.chain)
+    const part = fresh ? undefined : kept
+    const handed = j && handedUntil(kept, r.place, stateOf(r.place, j.to, j.payment), r.time)
+    return { chain: r.chain, state, first: r.place.changes === 0n, ...(r.place.there ? { key: r.place.root.manager, others: r.others } : {}),
+      ...(state !== 'new' && part && usable(part, r.place, state, r.time) ? { ready: true } : {}), ...(handed ? { handed } : {}) }
+  })
+  // Other new words would leave what was handed out valid for the earlier ones: whoever sent it
+  // would put a network under words that this change no longer knows.
+  const out = handedOn(all)
+  if (fresh && out) throw new Refused(WORDS_CHANGE_REFUSED.handed(out.chains.map(flatNetworkName).join(' and '), out.at))
   return {
     genesis: k.manager, safe: places[0].safe, ...(k.holder ? { holder: k.holder } : {}), places, to, payment,
     newest: j?.to ?? latest.root.manager,
-    networks: read.map(r => {
-      if (!('place' in r)) return r
-      const state = stateOf(r.place, to, payment)
-      const part = fresh ? undefined : j?.parts.find(p => p.chain === r.chain)
-      return { chain: r.chain, state, first: r.place.changes === 0n, ...(r.place.there ? { key: r.place.root.manager, others: r.others } : {}),
-        ...(state !== 'new' && part && usable(part, r.place, state, r.time) ? { ready: true } : {}) }
-    }),
+    networks: all,
   }
 }
+
+/** Each network of `now` as its chain stands against new words `to` and their payment key,
+ * whatever this browser still keeps of that change. */
+export const standsAt = (now: WordsRead, to: Hex, payment?: Hex): WordsNetwork[] => now.networks.map(n => {
+  const place = now.places.find(p => p.local.chain === n.chain)
+  return place && n.state !== undefined ? { ...n, ready: undefined, state: stateOf(place, to, payment) } : n
+})
 
 /** Whether the old words are needed too: not where only the new ones' own key is missing. */
 export const needsOld = (read: WordsRead) => read.networks.some(n => n.state === 'old' || n.state === 'absent')
@@ -368,9 +418,26 @@ export async function askPhoneWords(env: Env, read: WordsRead, chain: number): P
 /** Seals new signed requests, beside those of the same change that are still here. */
 async function keep(db: IDBDatabase, read: WordsRead, to: Hex, payment: Hex, parts: Part[]) {
   const j = await journal(db)
-  const others = j?.to === to ? j.parts.filter(p => !parts.some(q => q.chain === p.chain)) : []
+  const same = j?.to === to ? j.parts : []
+  const others = same.filter(p => !parts.some(q => q.chain === p.chain))
+  // signed again for the same new words: what was handed out of the earlier requests stays valid until its own time
+  const fresh = parts.map(q => {
+    const handed = same.find(p => p.chain === q.chain)?.handed
+    return handed === undefined ? q : { ...q, handed }
+  })
   const done = read.places.filter(p => stateOf(p, to, payment) === 'new').map(p => p.local.chain)
-  await save(db, { genesis: read.genesis, to, payment, parts: [...others, ...parts], left: read.networks.map(n => n.chain).filter(c => !done.includes(c)) })
+  await save(db, { genesis: read.genesis, to, payment, parts: [...others, ...fresh], left: read.networks.map(n => n.chain).filter(c => !done.includes(c)) })
+}
+
+/** Remembers that a network's signed change was handed out for the person's own account: whoever
+ * has it can send it until its deadline, also after the wallet was closed. */
+async function handedOut(db: IDBDatabase, j: Journal, chain: number) {
+  await navigator.locks.request(FLAT_VAULT_LOCK, { mode: 'exclusive' }, async () => {
+    const now = await journal(db)
+    if (now?.to !== j.to) return
+    const parts = now.parts.map(p => (p.chain === chain && p.handed !== p.deadline ? { ...p, handed: p.deadline } : p))
+    if (parts.some((p, i) => p !== now.parts[i])) await save(db, { ...now, parts })
+  })
 }
 
 /** Sends what is signed, one network after another. One that fails doesn't stop the next, and stays
@@ -406,9 +473,12 @@ export function ownWords(env: Env, local: Local) {
   if (!local.own) throw new Error('Expected a connection for the own account.')
   return navigator.locks.request(SENDING, { mode: 'exclusive' }, async () => {
     const j = await journal(env.db)
-    // finished meanwhile, from elsewhere
+    // finished meanwhile, from elsewhere: the screen reads the chain before it shows anything as done
     if (!j) return
-    const { state, place } = await deliver(local, j)
+    const { state, place } = await deliver(local, j).catch(async e => {
+      if (e instanceof OwnCallReady) await handedOut(env.db, j, local.chain)
+      throw e
+    })
     await settle(env.db, j, { chain: local.chain, state, ...(state === 'new' ? { others: await othersAt(place).catch(() => undefined) } : {}) })
     if (state !== 'new') throw new Refused(WORDS_CHANGE_REFUSED.ownStale(flatNetworkName(local.chain)))
   })
@@ -422,7 +492,7 @@ async function deliver(local: Local, j: Journal): Promise<{ state: WordsState; p
   for (let tries = 1; ; tries++) {
     const place = await placeOf(local, j.genesis, false)
     const state = stateOf(place, j.to, j.payment)
-    if (state === 'new' || !part || !usable(part, place, state, await blockTime(local.client))) return { state, place }
+    if (state === 'new' || !part || !usable(part, place, state, await blockTime(local.client), !!local.own)) return { state, place }
     const { owner, safe } = place
     try {
       if (url) await wordsFlat(url, {

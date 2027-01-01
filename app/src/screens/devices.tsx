@@ -163,10 +163,11 @@ export function DevicesView({ read, block }: { read: WalletDevices; block?: stri
 
 /** A device's removal: what goes and on which network, then the hold; `done` once the chain has it.
  * `act`: the removal as it runs, or why it stopped, after which the hold goes on where it was.
- * `own`: the fold for sending it from the person's own account, where the build has a relayer. */
-export function RemoveView({ read, block, act, done, onRemove, own }: {
+ * `own`: the fold for sending it from the person's own account, where the build has a relayer;
+ * `ownCall`: it shows a prepared call, so the lines say that the account that sends it pays. */
+export function RemoveView({ read, block, act, done, onRemove, own, ownCall }: {
   read: WalletDevices; block: string; act?: Pick<ReturnType<typeof useAction>, 'step' | 'started' | 'busy' | 'error'>; done?: boolean; onRemove: () => void
-  own?: ComponentChildren
+  own?: ComponentChildren; ownCall?: boolean
 }) {
   const T = DEVICE_TEXTS
   const { chain, safe, holder, devices } = read
@@ -189,8 +190,8 @@ export function RemoveView({ read, block, act, done, onRemove, own }: {
           <Fact label={T.code}>{d.code}</Fact>
         </dl>
         <dl class="tx-facts__group">
-          <Fact label={SECURITY_TEXTS.feeLabel}>{SECURITY_TEXTS.feeRelayer}</Fact>
-          <Fact label={SECURITY_TEXTS.signed} note={SECURITY_TEXTS.signedNote}>{holder === 'phone' ? T.phone : T.manager}</Fact>
+          <Fact label={SECURITY_TEXTS.feeLabel} testid="removal-fee">{ownCall ? SECURITY_TEXTS.feeOwn : SECURITY_TEXTS.feeRelayer}</Fact>
+          <Fact label={SECURITY_TEXTS.signed} note={ownCall ? SECURITY_TEXTS.signedNoteOwn : SECURITY_TEXTS.signedNote} testid="removal-signed">{holder === 'phone' ? T.phone : T.manager}</Fact>
         </dl>
       </div>
       <ErrorLine error={act?.error ?? null} />
@@ -212,6 +213,7 @@ export default function Devices({ path }: { path: string }) {
   const [last, setLast] = useState<{ block: string; done?: true } | null>(null)
   // the relayer didn't send a removal: the way from the own account opens
   const [ownOpen, setOwnOpen] = useState(false)
+  const [ownCall, setOwnCall] = useState(false)
   const stale = useRef(false)
   const [block, action] = path.split('/').slice(3)
   const load = () => act.run(async step => {
@@ -239,7 +241,7 @@ export default function Devices({ path }: { path: string }) {
   /** The same removal for the person's own account (own-manage.tsx): signed here, handed out, and
    * found on the chain once their account has sent it. A look at the chain needs no manager key. */
   const ownFold = relayerConfigured() ? (
-    <OwnManage open={ownOpen} disabled={removal.busy}
+    <OwnManage open={ownOpen} disabled={removal.busy} onCall={deadline => setOwnCall(deadline !== undefined)}
       flow={async (local, step) => {
         const d = read!.devices.find(d => String(d.block) === block)!
         const manager = read!.holder === 'phone' || local.own === 'check' ? noManager : flatManagerSession()
@@ -266,7 +268,7 @@ export default function Devices({ path }: { path: string }) {
   if (block === 'add') return <AddDevice onAdded={() => { stale.current = true }} />
   if (read && block && action === 'remove') return (
     <RemoveView read={read} block={block} act={removal.busy || last?.block === block ? removal : undefined} done={last?.block === block && last.done}
-      onRemove={() => void remove()} own={ownFold} />
+      onRemove={() => void remove()} own={ownFold} ownCall={ownCall} />
   )
   if (read) return <DevicesView read={read} block={block} />
   return (

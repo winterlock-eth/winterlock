@@ -134,8 +134,11 @@ export const SECURITY_TEXTS = {
   feeLabel: 'Network fee',
   feePaid: 'Paid from your wallet to the relayer',
   feeRelayer: 'Paid by the relayer: nothing leaves your wallet',
+  /** once the call is prepared for the person's own account (screens/own-manage.tsx) */
+  feeOwn: 'Paid by the account that sends it: nothing leaves your wallet',
   signed: 'Signed with',
   signedNote: 'With a deadline, and sent at once',
+  signedNoteOwn: 'With a deadline, and sent when your account sends it',
   oneEach: 'One transaction per network, each sent at once.',
   sent: 'Sent',
   done: 'Done',

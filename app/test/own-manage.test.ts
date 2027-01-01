@@ -160,7 +160,7 @@ describe('the fold "Send it yourself" of a management call', () => {
     // an hour from now, by the person's own clock
     const at = clockTime(new Date(Number(DEADLINE) * 1000))
     expect(at).toMatch(/^\d\d:\d\d$/)
-    expect(text(one(tree, 'own-manage-until'))).toBe(`Valid until ${at}: 60 minutes left. Anyone who has this data can send it until then.`)
+    expect(text(one(tree, 'own-manage-until'))).toBe(`Valid until ${at}: 60 minutes left. Anyone who has this data can send it until then, also after you leave this screen. Only another change to your wallet’s keys that lands first ends it earlier.`)
     expect(one(tree, 'own-manage-until').props['data-over']).toBe('false')
     // the exact bytes to the copy buttons, and the page's link in a new tab without a referrer
     expect(part(drawn, 'own-manage-copy-data')!.props.text).toBe(CALL.data)
@@ -168,14 +168,23 @@ describe('the fold "Send it yourself" of a management call', () => {
     expect(one(tree, 'own-manage-page').props).toMatchObject({ href: sendPageLink('https://site.example/send/', CALL), target: '_blank', rel: 'noopener noreferrer' })
     expect(text(one(tree, 'own-manage-check'))).toBe('Check the chain')
     expect(one(tree, 'own-manage-prepare')).toBeUndefined()
-    // the time left counts down while it is shown: a timer each second, ended with the fold
-    expect(effects).toHaveLength(1)
+    // the time left counts down while it is shown: a timer each second, ended with the fold.
+    // And the screen hears that a call shows, for its own lines about who pays.
+    expect(effects).toHaveLength(2)
     const timers = vi.spyOn(globalThis, 'setInterval').mockReturnValue(7 as never)
     const cleared = vi.spyOn(globalThis, 'clearInterval').mockImplementation(() => {})
     const end = effects[0]() as () => void
     expect(timers.mock.calls.map(([, ms]) => ms)).toEqual([1000])
     end()
     expect(cleared).toHaveBeenCalledWith(7)
+    const onCall = vi.fn()
+    draw({ onCall }).effects[1]()
+    expect(onCall.mock.calls).toEqual([[DEADLINE]])
+    // and that none shows
+    hooks.seed.clear()
+    draw({ onCall }).effects[1]()
+    expect(onCall.mock.calls).toEqual([[DEADLINE], [undefined]])
+    hooks.seed.set(CALL_STATE, { ...CALL, deadline: DEADLINE })
     // no page named by the build: no link
     vi.stubEnv('VITE_SEND_PAGE', '')
     expect(one(draw().tree, 'own-manage-page')).toBeUndefined()

@@ -97,7 +97,7 @@ function Copy(props: { label: string; note: string; value: string; button: strin
  * `own`: the fold for sending the grant from the person's own account, where the build has a relayer. */
 export function AddDeviceView(p: {
   chain: number; code: string; answer: string; device?: NewDevice; done?: boolean; holder?: 'phone'; act?: Act
-  onAnswer: (v: string) => void; onNext: () => void; onAdd: () => void; own?: ComponentChildren
+  onAnswer: (v: string) => void; onNext: () => void; onAdd: () => void; own?: ComponentChildren; ownCall?: boolean
 }) {
   const T = JOIN_TEXTS
   const network = shownName(p.chain)
@@ -118,8 +118,8 @@ export function AddDeviceView(p: {
           <Fact label={DEVICE_TEXTS.network}>{network}</Fact>
         </dl>
         <dl class="tx-facts__group">
-          <Fact label={SECURITY_TEXTS.feeLabel}>{SECURITY_TEXTS.feeRelayer}</Fact>
-          <Fact label={SECURITY_TEXTS.signed} note={SECURITY_TEXTS.signedNote}>{p.holder === 'phone' ? DEVICE_TEXTS.phone : DEVICE_TEXTS.manager}</Fact>
+          <Fact label={SECURITY_TEXTS.feeLabel} testid="device-add-fee">{p.ownCall ? SECURITY_TEXTS.feeOwn : SECURITY_TEXTS.feeRelayer}</Fact>
+          <Fact label={SECURITY_TEXTS.signed} note={p.ownCall ? SECURITY_TEXTS.signedNoteOwn : SECURITY_TEXTS.signedNote} testid="device-add-signed">{p.holder === 'phone' ? DEVICE_TEXTS.phone : DEVICE_TEXTS.manager}</Fact>
         </dl>
       </div>
       <ErrorLine error={p.act?.error ?? null} />
@@ -155,6 +155,7 @@ export function AddDevice({ onAdded }: { onAdded: () => void }) {
   const [done, setDone] = useState(false)
   // the relayer didn't send the grant: the way from the own account opens
   const [ownOpen, setOwnOpen] = useState(false)
+  const [ownCall, setOwnCall] = useState(false)
   const connect = async () => {
     const { chain, holder } = await stored(env.db)
     if (flatTestnets()) selectFlatNetwork(chain)
@@ -173,7 +174,7 @@ export function AddDevice({ onAdded }: { onAdded: () => void }) {
       {act.error && <button type="button" class="btn btn--secondary" onClick={() => void make()}>{DEVICE_TEXTS.again}</button>}
     </Screen>
   )
-  return <AddDeviceView {...made} answer={answer} device={device} done={done} act={act} onAnswer={setAnswer}
+  return <AddDeviceView {...made} answer={answer} device={device} done={done} act={act} onAnswer={setAnswer} ownCall={ownCall}
     onNext={() => void act.run(async step => {
       step(JOIN_TEXTS.reading)
       setDevice(await readAnswer(env, (await connect()).local, made.code, answer))
@@ -193,7 +194,7 @@ export function AddDevice({ onAdded }: { onAdded: () => void }) {
       }
     })}
     own={relayerConfigured() && device ? (
-      <OwnManage open={ownOpen} disabled={act.busy}
+      <OwnManage open={ownOpen} disabled={act.busy} onCall={deadline => setOwnCall(deadline !== undefined)}
         flow={async (local, step) => {
           const manager = made.holder === 'phone' || local.own === 'check' ? noManager : flatManagerSession()
           try {

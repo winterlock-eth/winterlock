@@ -106,7 +106,7 @@ export const OWN_MANAGE_TEXTS = {
   copyData: 'Copy the data',
   copyAll: 'Copy all as text',
   open: 'Open the sending page',
-  until: (at: string, left: string) => `Valid until ${at}: ${left} left. Anyone who has this data can send it until then.`,
+  until: (at: string, left: string) => `Valid until ${at}: ${left} left. Anyone who has this data can send it until then, also after you leave this screen. Only another change to your wallet’s keys that lands first ends it earlier.`,
   over: (at: string) => `It was valid until ${at}. That time is over: prepare it again.`,
   check: 'Check the chain',
   checking: 'Checking the chain',

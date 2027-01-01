@@ -19,7 +19,8 @@ import { Addr, CopyButton, ErrorLine, Progress, useAction } from '../ui'
  * signing is done before (a change of words), so the button only prepares. `connect`: the
  * connection the flow runs on, the wallet's own network where the screen names none. `onDone`: the
  * chain shows it. `open`: the fold starts open, after the relayer failed. `disabled`: while the
- * screen's own action runs. */
+ * screen's own action runs. `onCall`: the deadline of the prepared call that shows, or undefined
+ * where none does: the screen's own lines then say who pays and when it is sent. */
 export function OwnManage(props: {
   flow: (local: Local, step: (label: string) => void) => Promise<unknown>
   onDone: () => void
@@ -29,6 +30,7 @@ export function OwnManage(props: {
   disabled?: boolean
   /** a change of words: the network the fold is for, in its title */
   network?: string
+  onCall?: (deadline: bigint | undefined) => void
   testid?: string
 }) {
   const act = useAction()
@@ -41,6 +43,7 @@ export function OwnManage(props: {
     const timer = setInterval(() => tick((n) => n + 1), 1000)
     return () => clearInterval(timer)
   }, [call])
+  useEffect(() => props.onCall?.(call?.deadline), [call?.deadline])
   const page = sendPage()
   const busy = act.busy || !!props.disabled
   /** Runs the screen's flow for the own account. `checkOnly`: it signs nothing new. */
