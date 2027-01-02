@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dormant wallet canary · Winterlock</title>
+  <meta name="description" content="Watches the largest long-dormant Bitcoin and Ethereum wallets whose public key is on the chain and reports every move. Evidence only.">
+  <meta property="og:title" content="Dormant wallet canary · Winterlock">
+  <meta property="og:description" content="Watches the largest long-dormant Bitcoin and Ethereum wallets whose public key is on the chain and reports every move. Evidence only.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%232E5590%22 d=%22M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z%22/%3E%3Cpath fill=%22%23F0A23A%22 d=%22M17.33 13.8H21.53L20.07 18.2H15.87Z%22/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../design/tokens.css">
+  <link rel="stylesheet" href="../design/base.css">
+  <link rel="stylesheet" href="../design/components.css">
+  <link rel="alternate" type="application/rss+xml" title="Winterlock canary: daily summary" href="https://canary.winterlock.app/feed.xml">
+  <link rel="alternate" type="application/rss+xml" title="Winterlock canary: every move" href="https://canary.winterlock.app/events.xml">
+  <style>
+    /* Page-local layout. Tokens only. */
+
+    /* What the script hides stays hidden, whatever the element's own display is. */
+    [data-canary-show][hidden] {
+      display: none;
+    }
+
+    /* Figures in a table: at the end of their cell, digits of one width. */
+    .canary-n {
+      text-align: end;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .canary-table th.canary-n,
+    .canary-table td.canary-n {
+      text-align: end;
+    }
+
+    /* Rows of text and figures, one line each: a narrower screen scrolls inside .table-wrap. */
+    .canary-table td,
+    .canary-table th {
+      white-space: nowrap;
+    }
+
+    /* The lists: 200 rows each, kept tight. */
+    .canary-table--list td,
+    .canary-table--list th {
+      padding: var(--space-2) var(--space-3);
+      font-size: var(--text-label);
+      line-height: var(--leading-label);
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap site-header__inner">
+      <a class="brand" href="../">
+        <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/>
+          <path class="mark__light" d="M17.33 13.8H21.53L20.07 18.2H15.87Z"/>
+        </svg>
+        <span>Winterlock</span>
+      </a>
+      <button type="button" class="site-header__toggle" aria-expanded="false" aria-controls="site-menu" aria-label="Menu">
+        <span class="site-header__lines" aria-hidden="true">
+          <span></span>
+          <span></span>
+        </span>
+      </button>
+      <div class="site-header__menu" id="site-menu">
+        <nav class="site-nav" aria-label="Site">
+          <a href="../wallet/">Wallet</a>
+          <a href="../security/">Security</a>
+          <a href="../compare/">Compare</a>
+          <a href="../check/">Check</a>
+          <a href="../docs/">Docs</a>
+        </nav>
+        <div class="site-header__actions">
+          <a class="btn btn--primary" href="../wallet/">Get the wallet</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="stratum stratum--snow stratum--flush stratum--grain" aria-labelledby="page-title">
+      <div class="wrap stack">
+        <p class="t-label">Canary</p>
+        <h1 id="page-title">Dormant wallet canary</h1>
+        <p class="t-lead">If someone could work out a private key from a public key, the largest old wallets with a public key on the chain would be the first targets. This page watches the <span data-canary="bitcoin.top">200</span> largest of them on Bitcoin and the <span data-canary="ethereum.top">200</span> largest on Ethereum, and reports every move. It gives evidence and draws no conclusion.</p>
+        <noscript><div class="note note--pending"><p>This page loads its numbers with a script. Without scripts, read them at <a href="https://canary.winterlock.app/">canary.winterlock.app</a>.</p></div></noscript>
+      </div>
+    </section>
+
+    <section class="stratum stratum--snow" aria-labelledby="h-watched">
+      <div class="wrap stack stack--lg">
+        <h2 id="h-watched" class="sr-only">What is being watched</h2>
+        <div class="note" role="status" data-canary-show="loading"><p>Loading the canary’s data…</p></div>
+        <div class="note note--danger" role="alert" data-canary-show="failed" hidden>
+          <p class="note__title">The canary’s data could not be loaded.</p>
+          <p>This page shows no numbers rather than old ones, and tries again every five minutes. The data itself is at <a href="https://canary.winterlock.app/status.json" rel="noopener noreferrer">canary.winterlock.app</a>.</p>
+        </div>
+        <div class="stack stack--lg" data-canary-show="ready" hidden>
+          <div class="note note--danger" role="alert" data-canary-show="stale" hidden>
+            <p class="note__title">This data is old.</p>
+            <p>It was last written on <span data-canary="generated"></span>, <span data-canary="age"></span> ago by this device’s clock. The watcher may have stopped: a move since then would not show here.</p>
+          </div>
+          <figure class="sourced-figure">
+            <p class="sourced-figure__number" data-canary="figure.number"></p>
+            <figcaption class="sourced-figure__text">
+              <p class="sourced-figure__claim" data-canary="figure.claim"></p>
+              <p>A rough figure, for a sense of scale: what each wallet held when its list was fixed, at today’s prices. No list, move or count depends on a price.</p>
+              <p class="sourced-figure__source"><span data-canary="figure.prices"></span> Bitcoin read up to block <span data-canary="bitcoin.read_block"></span>, Ethereum up to block <span data-canary="ethereum.read_block"></span>. Source: <a href="https://canary.winterlock.app/method.html" rel="noopener noreferrer">canary.winterlock.app, method</a></p>
+            </figcaption>
+          </figure>
+          <div class="columns">
+            <div class="stack stack--sm">
+              <h3>Bitcoin</h3>
+              <p>
+                <span class="state-mark state-mark--protected" data-canary-show="bitcoin_ok"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Data up to date</span>
+                <span class="state-mark state-mark--danger" data-canary-show="bitcoin_bad" hidden><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-no"/></svg>Data not up to date</span>
+              </p>
+              <p class="t-small t-muted">Read from our own node up to block <span data-canary="bitcoin.read_block"></span>, <span data-canary="bitcoin.read_time"></span>.</p>
+            </div>
+            <div class="stack stack--sm">
+              <h3>Ethereum</h3>
+              <p>
+                <span class="state-mark state-mark--protected" data-canary-show="ethereum_ok"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Data up to date</span>
+                <span class="state-mark state-mark--danger" data-canary-show="ethereum_bad" hidden><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-no"/></svg>Data not up to date</span>
+              </p>
+              <p class="t-small t-muted">Read from two public nodes that must agree, up to block <span data-canary="ethereum.read_block"></span>, <span data-canary="ethereum.read_time"></span>.</p>
+            </div>
+            <div class="stack stack--sm">
+              <h3>State</h3>
+              <p data-canary="state"></p>
+              <p class="t-small t-muted">Data written <span data-canary="generated"></span>. This page reads it again every five minutes.</p>
+            </div>
+          </div>
+          <div class="note note--danger" data-canary-show="behind" hidden>
+            <p class="note__title">The watcher is behind.</p>
+            <p>Where the data is not up to date, a move may be missing here until the watcher has caught up. It does not mean that nothing moved.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="stratum stratum--snow" aria-labelledby="h-since" data-canary-show="ready" hidden>
+      <div class="wrap stack stack--lg">
+        <div class="stack">
+          <h2 id="h-since">Since the lists were fixed</h2>
+          <div class="table-wrap" role="region" aria-labelledby="h-since" tabindex="0">
+            <table class="table canary-table">
+              <thead>
+                <tr><th scope="col">Chain</th><th scope="col" class="canary-n">Wallets on the list</th><th scope="col" class="canary-n">Moved so far</th><th scope="col" class="canary-n">Amount moved</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Bitcoin</th><td class="canary-n" data-canary="bitcoin.on_list"></td><td class="canary-n" data-canary="bitcoin.moved"></td><td class="canary-n" data-canary="bitcoin.moved_amount"></td></tr>
+                <tr><th scope="row">Ethereum</th><td class="canary-n" data-canary="ethereum.on_list"></td><td class="canary-n" data-canary="ethereum.moved"></td><td class="canary-n" data-canary="ethereum.moved_amount"></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="columns">
+            <p class="t-small"><b>Bitcoin.</b> The list was fixed at block <span data-canary="bitcoin.list_block"></span> on <span data-canary="bitcoin.list_date"></span>: <span data-canary="bitcoin.fixed"></span> wallets that held <span data-canary="bitcoin.total"></span> BTC together, from <span data-canary="bitcoin.largest"></span> down to <span data-canary="bitcoin.smallest"></span> BTC each. <span data-canary="bitcoin.blocks_read"></span> blocks have been read since, each linked to the one before. Wallets taken off the list because our node showed a spend in the three years before after all: <span data-canary="bitcoin.removed"></span> (earlier blocks checked from block <span data-canary="bitcoin.checked_from"></span>).</p>
+            <p class="t-small"><b>Ethereum.</b> The list was fixed at block <span data-canary="ethereum.list_block"></span> on <span data-canary="ethereum.list_date"></span>: <span data-canary="ethereum.fixed"></span> accounts that held <span data-canary="ethereum.total"></span> ETH together, from <span data-canary="ethereum.largest"></span> down to <span data-canary="ethereum.smallest"></span> ETH each. A move is the next transaction an account sends, whatever amount it carries. Each account’s count of sent transactions has been read <span data-canary="ethereum.readings"></span> since. A count can only rise, so an unchanged count means that nothing was sent.</p>
+          </div>
+        </div>
+
+        <div class="stack">
+          <h2 id="h-moves">Latest moves</h2>
+          <p data-canary-show="no_moves">None yet. No listed wallet has moved since its list was fixed.</p>
+          <div class="table-wrap" role="region" aria-labelledby="h-moves" tabindex="0" data-canary-show="moves" hidden>
+            <table class="table canary-table">
+              <thead>
+                <tr><th scope="col">Time (UTC)</th><th scope="col">Chain</th><th scope="col" class="canary-n">Wallets</th><th scope="col" class="canary-n">Amount</th><th scope="col">Transaction</th></tr>
+              </thead>
+              <tbody data-canary-moves></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="stack">
+          <h2 id="h-lists">The lists</h2>
+          <p class="prose">For each chain, the <span data-canary="bitcoin.top">200</span> largest wallets whose public key is on the chain and that had not spent for <span data-canary="years">3</span> years or more. The balances are those at the block where the list was fixed. A list does not change; its last column does.</p>
+          <div>
+            <details class="disclosure" data-canary-list="bitcoin">
+              <summary class="disclosure__summary">Bitcoin: the wallets on the list</summary>
+              <div class="disclosure__body stack">
+                <p class="t-small t-muted" data-canary-list-note>Loading the list…</p>
+                <div class="table-wrap" role="region" aria-label="The Bitcoin list" tabindex="0">
+                  <table class="table canary-table canary-table--list">
+                    <thead>
+                      <tr><th scope="col" class="canary-n">#</th><th scope="col">Address</th><th scope="col" class="canary-n">BTC</th><th scope="col">Last spend</th><th scope="col">Key public since</th><th scope="col">Now</th></tr>
+                    </thead>
+                    <tbody data-canary-rows="bitcoin"></tbody>
+                  </table>
+                </div>
+                <p class="t-small t-muted">The same list with each wallet’s public key or script, and the transaction that showed it: <a href="https://canary.winterlock.app/data/bitcoin-list-1.json" rel="noopener noreferrer">JSON</a>, <a href="https://canary.winterlock.app/data/bitcoin-list-1.tsv" rel="noopener noreferrer">table file</a>.</p>
+              </div>
+            </details>
+            <details class="disclosure" data-canary-list="ethereum">
+              <summary class="disclosure__summary">Ethereum: the accounts on the list</summary>
+              <div class="disclosure__body stack">
+                <p class="t-small t-muted" data-canary-list-note>Loading the list…</p>
+                <div class="table-wrap" role="region" aria-label="The Ethereum list" tabindex="0">
+                  <table class="table canary-table canary-table--list">
+                    <thead>
+                      <tr><th scope="col" class="canary-n">#</th><th scope="col">Address</th><th scope="col" class="canary-n">ETH</th><th scope="col">Last transaction sent</th><th scope="col">Key public since</th><th scope="col">Now</th></tr>
+                    </thead>
+                    <tbody data-canary-rows="ethereum"></tbody>
+                  </table>
+                </div>
+                <p class="t-small t-muted">The same list with each account’s public key, and the transaction whose signature gives it: <a href="https://canary.winterlock.app/data/ethereum-list-1.json" rel="noopener noreferrer">JSON</a>, <a href="https://canary.winterlock.app/data/ethereum-list-1.tsv" rel="noopener noreferrer">table file</a>.</p>
+              </div>
+            </details>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="stratum stratum--snow" aria-labelledby="h-why">
+      <div class="wrap columns">
+        <div class="stack">
+          <h2 id="h-why">Why these wallets</h2>
+          <p>A Bitcoin signature can only be forged by someone who knows the wallet’s public key and can work out the private key from it. Today nobody can do the second step. If that ever changed, the wallets at risk first would be those whose public key is already on the chain: coins paid straight to a public key in the early years, and addresses that have spent before and still hold coins. Wallets that have only ever shown a hash of their key would be out of reach until they spend.</p>
+          <p>On Ethereum the public key follows from the signature of any transaction. So every account that has sent a transaction has its key on the chain, and only accounts that have never sent one are still behind a hash.</p>
+          <p>The listed wallets have been still for years, so each move stands out.</p>
+        </div>
+        <div class="stack">
+          <h2 id="h-follow">Follow it</h2>
+          <ul class="ruled-list">
+            <li><b>Daily summary</b> One item for each chain and day, also when nothing moved: <a href="https://canary.winterlock.app/feed.xml" rel="noopener noreferrer">RSS feed</a>.</li>
+            <li><b>Every move</b> One item for each transaction that moves a listed wallet: <a href="https://canary.winterlock.app/events.xml" rel="noopener noreferrer">RSS feed</a>, and the same <a href="https://canary.winterlock.app/events.json" rel="noopener noreferrer">as JSON</a> for programs and agents.</li>
+            <li><b>Status</b> Current counts, the value watched, the last block read and the time of the last update: <a href="https://canary.winterlock.app/status.json" rel="noopener noreferrer">JSON</a>.</li>
+            <li><b>Method</b> How the lists were made, where the data comes from and what the canary cannot see: <a href="https://canary.winterlock.app/method.html" rel="noopener noreferrer">method, sources and known gaps</a>.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="stratum stratum--dusk stratum--grain" aria-labelledby="h-read">
+      <div class="wrap stack">
+        <h2 id="h-read">How to read it</h2>
+        <ul class="ruled-list">
+          <li><b>A move by itself proves nothing.</b> Owners tidy up old coins, heirs find keys, custodians reorganise their storage. An owner who moves coins to a safer address looks the same as a thief.</li>
+          <li><b>There is no comparison group.</b> The lists hold only wallets with a public key. If old wallets without a public key wake up at the same time, for example because the price rose, this page does not show it.</li>
+          <li><b>No usual rate yet.</b> For the first 14 complete days the daily summaries only count. After that, each one also gives the average of the 14 days before it. Nothing is ever called unusual here: that judgement is yours.</li>
+          <li><b>Silence must mean something.</b> Every daily summary names the blocks that were read. If a day’s summary is missing, or the data on this page is old, the watcher is down. It does not mean that nothing moved.</li>
+          <li><b>The two chains are not watched the same way.</b> Bitcoin is read from our own node. For Ethereum we run no node and ask public ones. The <a href="https://canary.winterlock.app/method.html" rel="noopener noreferrer">method</a> says what that means.</li>
+          <li><b>“Public key on the chain” is checked, not assumed.</b> For every listed wallet the list file gives the key, or on Bitcoin the script with its keys, that hashes to the address. Anyone can repeat the hash.</li>
+        </ul>
+        <div class="note">
+          <p class="note__title">Who runs this</p>
+          <p>Winterlock makes a wallet with hash-based signing keys, so we have an interest in this question. That is why the method and the data are public and the conclusion is left to you. Nothing here is advice.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="page-end stratum--dusk" data-v="V-17"></div>
+
+  <footer class="stratum stratum--conifer stratum--grain site-footer">
+    <div class="wrap">
+      <div class="site-footer__grid">
+        <div class="stack stack--sm">
+          <a class="brand" href="../">
+            <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+              <path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/>
+              <path class="mark__light" d="M17.33 13.8H21.53L20.07 18.2H15.87Z"/>
+            </svg>
+            <span>Winterlock</span>
+          </a>
+          <p class="t-small t-muted">Post-quantum Ethereum wallet built on Safe</p>
+        </div>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>
+          <a href="../hardware-wallet/">Hardware wallet</a>
+          <a href="../board/">Board diagnostics</a>
+          <a href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Telegram</a>
+          <a href="https://github.com/winterlock-eth/winterlock/blob/main/SECURITY.md" rel="noopener noreferrer">Security policy</a>
+          <a href="https://pq.ethereum.org" rel="noopener noreferrer">Source: Ethereum PQ roadmap</a>
+        </nav>
+        <div class="stack stack--sm" id="contact">
+          <p class="t-small">Managing a treasury or DAO? We can review your Safe and help plan your signer migration.</p>
+          <div class="cluster">
+            <a class="btn btn--secondary" href="https://cal.com/winterlock/30min" rel="noopener noreferrer">Book a 30-minute call</a>
+            <a class="btn btn--quiet" href="https://forum.safefoundation.org/t/post-quantum-owners-for-safe-hash-based-signers-winterlock/7165" rel="noopener noreferrer">Discuss on the Safe forum</a>
+          </div>
+        </div>
+      </div>
+      <div class="site-footer__base">
+        <p class="t-small t-muted">Winterlock is an independent community initiative and is not affiliated with Safe or the Safe Ecosystem Foundation. This page loads the canary’s numbers from canary.winterlock.app, our own server, and nothing else from other servers: no trackers, no external fonts or scripts.</p>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../design/visuals/kit.js"></script>
+  <script src="../design/visuals/mountain.js"></script>
+  <script src="canary.js"></script>
+</body>
+</html>
