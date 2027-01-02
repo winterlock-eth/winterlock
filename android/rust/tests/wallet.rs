@@ -301,7 +301,7 @@ fn refuses_other_words_wallets_and_damage() {
     // A state of an earlier test version isn't damage. The phone says what it is.
     for old in [b"WLP1", b"WLP2", b"WLP3"] {
         let e = wallet_setup_code([old.as_slice(), &f.state[4..]].concat()).unwrap_err();
-        assert!(format!("{e:?}").contains("earlier test version"), "{e:?}");
+        assert!(format!("{e:?}").contains("earlier version"), "{e:?}");
     }
 }
 

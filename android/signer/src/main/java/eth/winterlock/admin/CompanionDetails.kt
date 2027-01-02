@@ -7,10 +7,10 @@ import eth.winterlock.admin.core.TransferReview
 internal fun Page.transferDetails(tx: TransferReview) {
     title(when {
         tx.cancel -> "Cancel at nonce ${tx.nonce}"
-        tx.tokenAmount != null -> "Send ${tx.tokenAmount} test ${tx.tokenSymbol}"
+        tx.tokenAmount != null -> "Send ${tx.tokenAmount} ${tx.tokenSymbol}"
         tx.tokenUnits != null -> "Review an unverified token call"
         tx.rawCall -> "Review a contract call"
-        else -> "Send ${tx.amountEth} test ETH"
+        else -> "Send ${tx.amountEth} ETH"
     })
     callDetails(tx)
     if (tx.cancel) warn("A zero-value call to the Safe can replace a pending transaction at this nonce. The network decides which executes.")
@@ -29,7 +29,7 @@ private fun Page.callDetails(tx: TransferReview) {
     mono(addressText(tx.target))
     tx.tokenUnits?.let { units ->
         if (tx.tokenAmount != null) {
-            text("${tx.tokenAmount} test ${tx.tokenSymbol}")
+            text("${tx.tokenAmount} ${tx.tokenSymbol}")
             note("This address matches the phone's offline token list. Check the recipient.")
         } else {
             warn("These bytes match transfer(address,uint256). Another contract can use the same selector for a different action. Token identity and decimals are unknown.")
@@ -39,7 +39,7 @@ private fun Page.callDetails(tx: TransferReview) {
         heading("TOKEN AMOUNT • RAW UNITS")
         mono(units, 15f)
     }
-    text("CALL · Nonce ${tx.nonce} · ${tx.amountEth} test ETH")
+    text("CALL · Nonce ${tx.nonce} · ${tx.amountEth} ETH")
     mono("${tx.valueWei} wei", 15f)
     if (tx.rawCall) {
         when (tx.selector) {
@@ -64,7 +64,7 @@ private fun Page.refundDetails(tx: TransferReview) {
         return
     }
     heading("NETWORK FEE")
-    text("About ${tx.refundAtLimit} test ETH at most, paid from the Safe.")
+    text("About ${tx.refundAtLimit} ETH at most, paid from the Safe.")
     mono("Call gas   ${tx.safeTxGas}\nBase gas   ${tx.baseGas}\nGas price  ${tx.gasPrice} wei")
     heading("FEE RECEIVER")
     mono(addressText(tx.receiver))
@@ -74,7 +74,7 @@ private fun Page.refundDetails(tx: TransferReview) {
 /** A separate explicit decision for a call whose effects this phone cannot determine. */
 internal fun Page.rawCallConfirmation(tx: TransferReview) {
     check(tx.rawCall)
-    title("Confirm an unverified testnet call")
+    title("Confirm an unverified call")
     warn("Sign only if you independently verified the target and every byte of calldata. This contract could transfer assets or allow someone else to spend them.")
     callDetails(tx)
     refundDetails(tx)

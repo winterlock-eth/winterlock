@@ -175,7 +175,6 @@ class SignerActivity : ComponentActivity() {
             p.button("I have words", primary = false) { withCamera(::restore) }.filterTouchesWhenObscured = true
             p.button("Guard someone's wallet", primary = false) { guardian() }.filterTouchesWhenObscured = true
         }
-        p.warn("For test networks only. Don't use the words of a wallet that holds real money.")
         p.note("Set a screen lock. Unlock the phone with your PIN or password within 15 minutes of signing.")
         p.note("Clearing the app's storage, uninstalling it or removing the screen lock deletes the keys kept on this phone. A wallet's words can then approve new payment keys. A guardian has to be added again by the wallet's owner.")
         show(p) { finish() }
@@ -197,7 +196,7 @@ class SignerActivity : ComponentActivity() {
             p.title("Connect a computer")
             p.text("In the extension, choose to set up with a phone and scan this code. It holds only your public key.")
             if (safe != null) {
-                p.heading("Your Safe on the test networks")
+                p.heading("Your Safe")
                 p.mono(addressText(safe), 15f)
             }
             p.heading("Key of your current words")
@@ -435,6 +434,7 @@ class SignerActivity : ComponentActivity() {
             p.text(d.title)
             d.warnings.forEach { p.warn(it) }
         }
+        d.lines.filter { it.label == "Network" }.forEach { p.heading(it.label); p.text(it.value) }
         confirm(p, "Approve") { approve(request) }
     }
 

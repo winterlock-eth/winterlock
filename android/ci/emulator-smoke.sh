@@ -208,7 +208,7 @@ smoke() {
     done
 }
 smoke "$1" eth.winterlock.admin 'Winterlock Signer' MainActivity 'Signing disabled' admin 3 4
-smoke "$2" eth.winterlock.admin.testnet 'Winterlock Signer (Testnet)' SignerActivity 'Make new words' testnet 5 6
+smoke "$2" eth.winterlock.admin.testnet 'Winterlock Signer' SignerActivity 'Make new words' testnet 5 6
 if [[ -n $fixtures ]]; then
     smoke "$fixtures/preview.apk" eth.winterlock.admin.testnet.preview 'Winterlock Signer (Preview)' SignerActivity 'Make new words'
     check_code eth.winterlock.admin 4
