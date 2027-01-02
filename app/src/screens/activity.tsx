@@ -68,7 +68,7 @@ import { ENS_RESOLVER } from '../lib/ens'
 import { addressBook } from '../lib/recipients'
 import { SAFE_SERVICE_ID } from '../lib/services'
 import { tokenLogo } from '../lib/token-logos'
-import { AddrPic, Glyph, NetworkMark, NetworkMarks, Screen, ShortAddr, icon } from '../ui'
+import { AddrPic, Glyph, NetworkMark, NetworkMarks, Screen, ShortAddr, Term, icon } from '../ui'
 import { ReadAgainContext } from './safe-home'
 import { TokenMark } from './safe-shared'
 import { useJoinedSafesState } from './switcher'
@@ -112,6 +112,8 @@ export const TEXTS = {
   http: (code?: number) => `Safe’s Transaction Service failed${code ? ` (HTTP ${code})` : ''}.`,
   unreadable: 'Safe’s Transaction Service sent something that isn’t a list.',
   again: 'Try again',
+  /** after a line whose reason is in a tip */
+  why: 'Why?',
   more: 'Show more',
   /** a transaction whose call failed, where its amount would be */
   failed: 'Failed',
@@ -378,7 +380,7 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   const nameOf = usePartyNames(props.chain, loaded)
   const home = `/safe/${props.chain}/${props.safe}`
   const you = app.safeAccount?.owner as Address | undefined
-  const row = (r: RowModel, chain: number) => <Row r={r} chain={chain} you={you} name={r.party && (nameOf.reading(r.party) ? 'reading' : nameOf(r.party, chain))} />
+  const row = (r: RowModel, chain: number) => <Row r={r} chain={chain} you={you} name={r.party && (nameOf.reading(r.party) ? 'reading' : nameOf(r.party, chain, r.kind === 'signers'))} />
   // as a row opens its details: what the way back finds (Kept)
   const keep = (e: OnNet<ActivityEntry>) =>
     history && keepActivity({ chain: props.chain, safe: props.safe, nets: order, history, filter, scroll: scroller()?.scrollTop ?? 0, opened: { on: e.chain, id: e.id }, again: props.read && !reading.length ? seen.current : undefined })
@@ -598,11 +600,12 @@ function Stopped(props: { stop: ActivityStop; chain: string }) {
 }
 
 /** A line about a network: its logo (or several networks' stacked) and its sentence, in the danger
- * text where something didn't answer. */
+ * text where something didn't answer; `why`, its reason, behind "Why?". */
 export interface AwayLine {
   chain?: number
   chains?: number[]
   text: string
+  why?: string
   error: boolean
 }
 
@@ -621,7 +624,17 @@ export function Away(props: { lines: AwayLine[]; again: (() => void) | null; bus
           data-chain={l.chain ?? l.chains?.join(' ')}
         >
           {l.chain !== undefined ? <NetworkMark chain={l.chain} /> : <NetworkMarks chains={l.chains ?? []} />}
-          <span>{l.text}</span>
+          <span>
+            {l.text}
+            {l.why && (
+              <>
+                {' '}
+                <Term tip={l.why} testid="activity-why">
+                  {TEXTS.why}
+                </Term>
+              </>
+            )}
+          </span>
         </p>
       ))}
       {props.again && (
@@ -862,10 +875,10 @@ export function FilterView(props: {
 
 /** The names over the other parties of `entries` (lib/activity.ts, partyName): the member's own
  * accounts on each row's network (their list of Safes there, and their own Winterlock Wallet) and
- * their Winterlock signer (ownParties), their address book, read once, and the ENS names of the
+ * their Winterlock signer (ownParties; `signs`: named as one who signs), their address book, read once, and the ENS names of the
  * parties neither names, each address read once on `chain`, the network the screen opened on
  * (partyEnsNames). */
-export function usePartyNames(chain: number, entries: { party: Address | null }[]): ((party: Address, on: number) => PartyName | null) & { reading: (party: Address) => boolean } {
+export function usePartyNames(chain: number, entries: { party: Address | null }[]): ((party: Address, on: number, signs?: boolean) => PartyName | null) & { reading: (party: Address) => boolean } {
   const app = useApp()
   const owner = app.safeAccount?.owner
   const { list: safes, error: safesError } = useJoinedSafesState()
@@ -896,7 +909,7 @@ export function usePartyNames(chain: number, entries: { party: Address | null }[
       live = false
     }
   }, [key, book, accountsOn, safesReady])
-  const name = (party: Address, on: number) => partyName(party, accountsOn(on), book ?? new Map(), ens)
+  const name = (party: Address, on: number, signs?: boolean) => partyName(party, accountsOn(on), book ?? new Map(), ens, signs)
   // a party's name still read (design/components.css, 59): none of the member's own names it yet,
   // and its ENS name, on a network ENS is on, hasn't come
   const reading = (party: Address) => !!ENS_RESOLVER[chain] && !ens.has(party.toLowerCase()) && (!book || !safesReady || !partyName(party, accountsOn(chain), book, ens))

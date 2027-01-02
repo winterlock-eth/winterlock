@@ -292,8 +292,31 @@ describe('the view', () => {
     expect(byId(failed([FEE]), 'activity-detail-moved')).toEqual([])
     const usdc = { value: parseUnits('2', 6), decimals: 6, symbol: 'USDC', token: USDC, way: 'in' } as const
     expect(text(one(failed([FEE, usdc]), 'activity-detail-moved'))).toBe('Also moved+2 USDC')
-    // where the call went through, the fee is still listed
-    expect(text(one(view({ entry: { ...SENT, moved: [FEE] } }), 'activity-detail-moved'))).toBe('Also moved−0.000031 ETH')
+    // nor is it where the call went through
+    expect(byId(view({ entry: { ...SENT, moved: [FEE] } }), 'activity-detail-moved')).toEqual([])
+  })
+
+  it('the wallet’s own payment, failed or not: the relayer’s fee it paid stands in the Network fee line, its amount alone, and nowhere else (#346)', () => {
+    const FEE = { value: parseEther('0.000031'), decimals: 18, symbol: 'ETH', token: null, way: 'out', fee: true } as const
+    const IN_USDC = { value: parseUnits('0.54', 6), decimals: 6, symbol: 'USDC', token: USDC, way: 'out', fee: true } as const
+    const own = (ok: boolean, fee: typeof FEE | typeof IN_USDC) => view({ entry: { ...SENT, safeTx: undefined, ok, moved: [fee] }, fee: undefined, team: false })
+    for (const ok of [true, false]) {
+      expect(text(one(own(ok, FEE), 'activity-detail-fee'))).toBe('Network fee0.000031 ETH · $0.10')
+      expect(text(one(own(ok, IN_USDC), 'activity-detail-fee'))).toBe('Network fee0.54 USDC')
+      expect(byId(own(ok, FEE), 'activity-detail-moved')).toEqual([])
+    }
+    const amount = one(own(false, FEE), 'activity-detail-fee-amount')
+    expect([amount.props['data-value'], amount.props['data-paid'], amount.props.title]).toEqual([FEE.value.toString(), 'account', '0.000031 ETH'])
+  })
+
+  it('who is asked for a name as a signer: a signer change’s signers and those who signed, never a transfer’s other party', () => {
+    const nameOf = (a: Address, signs?: boolean) => (a === YOU ? { name: signs ? 'You' : 'Your signer', from: 'account' as const } : (names[a] ?? null))
+    const party = (o: Partial<ActivityEntry>) => text(one(view({ nameOf, entry: { ...SENT, party: YOU, ...o } }), 'activity-detail-party'))
+    expect(party({}).startsWith('ToYour signer0x')).toBe(true)
+    expect(party({ kind: 'call' }).startsWith('ContractYour signer0x')).toBe(true)
+    expect(party({ kind: 'signers', change: 'add', amount: null }).startsWith('Signer addedYou0x')).toBe(true)
+    expect(text(one(view({ nameOf, entry: { ...SENT, kind: 'signers', change: 'swap', amount: null, party: NEW_SIGNER, replaced: YOU } }), 'activity-detail-replaced')).startsWith('ReplacedYou0x')).toBe(true)
+    expect(text(one(view({ nameOf }), 'activity-detail-signed'))).toContain('2 of 2 signedYou0x')
   })
 
   it('by kind: a swap’s two legs, a signer added and its threshold, what else moved, a batch’s count', () => {

@@ -271,7 +271,7 @@ describe('the flat wallet’s Activity', () => {
     const cases: [string, object, string | null][] = [
       [other, { complete: true, unread: down }, 'HTTP request failed.'],
       [other, { complete: false }, null],
-      [`${other}:4`, { complete: false }, FLAT_TEXTS.range(10_000n)],
+      [`${other}:4`, { complete: false }, `${SHELL_TEXTS.notFound} ${TEXTS.why}${SHELL_TEXTS.searched(10_000n)}`],
       [`${other}:4`, { complete: true, unread: down }, null],
     ]
     for (const [id, read, said] of cases) {
@@ -281,10 +281,30 @@ describe('the flat wallet’s Activity', () => {
       expect(one('activity-error')?.textContent ?? null).toBe(said)
       if (said) expect(missing()).toBeNull()
       else expect(missing()).toContain(SHELL_TEXTS.missing)
+      // Try again stands wherever a read may still bring it
+      expect(!!one('activity-again')).toBe(!!said)
     }
   })
 
-  it('a failed payment still shows the relayer’s fee leaving on its row and in the play sample; its details say it was paid, not that it moved', async () => {
+  it('a transfer in that the blocks read don’t hold: one short sentence, how far back it looked behind “Why?”; under the list the wallet’s line stays', async () => {
+    F.readFlatActivity.mockResolvedValue({ entries: [GOT_ETH], complete: false, blocks: 10_000n })
+    const db = await wallet(detailPage(CHAIN, SAFE, CHAIN, `0x${'33'.repeat(32)}:4`))
+    expect(SHELL_TEXTS.notFound).toBe('We couldn’t find this transfer.')
+    expect(one('activity-why')?.querySelector('.term__label')?.textContent).toBe('Why?')
+    expect(one('activity-why')?.querySelector('.term__tip')?.textContent).toBe('Only the last 10,000 blocks are searched.')
+    await act(() => render(null, root as never))
+    await wallet(`${HOME}/activity`, db)
+    expect(one('activity-range')?.textContent).toBe('Transfers into this Safe are read from the last 10,000 blocks.')
+  })
+
+  it('names the wallet’s own signer contract “Your signer” where a payment went to it, and “You” where it was added as a signer', async () => {
+    const added = { id: `0x${'44'.repeat(32)}`, kind: 'signers', change: 'add', amount: null, party: OWNER, at: NOW - 70_000, hash: TX, explorer: null, ok: true }
+    F.readFlatActivity.mockResolvedValue({ entries: [{ ...SENT, party: OWNER }, added], complete: true, blocks: 10_000n })
+    await wallet(`${HOME}/activity`)
+    expect(all('activity-name').map((n) => n.textContent)).toEqual(['Your signer', 'You'])
+  })
+
+  it('a failed payment still shows the relayer’s fee leaving on its row and in the play sample; its details say it was paid and how much, not that it moved', async () => {
     const FAILED_CALL = { id: `0x${'11'.repeat(32)}` as const, kind: 'call', amount: null, party: TO, at: NOW - 30_000, hash: TX, explorer: null, ok: false, moved: [{ ...eth(31n * 10n ** 12n), way: 'out', fee: true }] }
     const FAILED_SEND = { id: `0x${'22'.repeat(32)}` as const, kind: 'sent', amount: { value: 1_000_000n, decimals: 6, symbol: 'USDC', token: USDC }, party: TO, at: NOW - 40_000, hash: TX, explorer: null, ok: false, moved: [{ ...eth(31n * 10n ** 12n), way: 'out', fee: true }] }
     F.readFlatActivity.mockResolvedValue({ entries: [FAILED_CALL, FAILED_SEND], complete: true, blocks: 10_000n })
@@ -306,6 +326,7 @@ describe('the flat wallet’s Activity', () => {
     expect(all('activity-detail-failed')).toHaveLength(2)
     expect(one('activity-detail-why')?.textContent).toBe(DETAIL_TEXTS.failedWhy)
     expect(one('activity-detail-moved')).toBeNull()
+    expect(one('activity-detail-fee')?.textContent).toBe(`${DETAIL_TEXTS.fee}0.000031 ETH`)
     // the play sample's failed call carries its relayer fee too
     const failedSample = flatSample().entries.find((e) => !e.ok)
     expect(failedSample?.moved).toEqual([{ value: 31_000_000_000_000n, decimals: 18, symbol: 'ETH', token: null, way: 'out', fee: true }])
